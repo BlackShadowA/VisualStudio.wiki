@@ -27,7 +27,7 @@ finaleAll = trainingData.withColumn('Scored_Plus',func_udf(F.col('age4')))
 
 finaleAll.show()
 ```
-# puoi anche fare:
+puoi anche fare:
 ```
 func_udf = F.udf(lambda x: 20 if x < 20 else 10, IntegerType())
 
@@ -36,7 +36,7 @@ finaleAll = finaleAll.withColumn('Scored_Plus2',func_udf(F.col('age4')))
 finaleAll.show()
 ```
 
-# o anche
+o anche
 
 ```
 randGen = lambda x: 20 if x < 20 else 10
