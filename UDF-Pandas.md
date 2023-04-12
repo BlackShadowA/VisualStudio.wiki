@@ -148,7 +148,7 @@ dff.show()
 ![image](https://user-images.githubusercontent.com/18244055/231375375-cb2ee2fc-3fd8-4ab0-a186-c203ac0186b7.png)
 
 
- O anche che un metodo simile a questo:
+O anche che un metodo simile a questo:
 
 ```
 somma_uno_udf = F.udf(lambda  arr: [x + 1 for x in arr], ArrayType(DoubleType()))
@@ -238,6 +238,7 @@ def sommo_ar(arr):
  
 dff = df.withColumn('sommo_uno',sommo_ar(F.col('scores')))
 ```
+
 ![image](https://user-images.githubusercontent.com/18244055/231376337-58e58d6e-534b-4c75-ab05-7d0d9ab602aa.png)
 
 come vedi ad ogni riga in ogni array ho aggiunto 4.0 e 5.0.
