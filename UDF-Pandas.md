@@ -48,7 +48,7 @@ df.printSchema()
 
 La colonna scores è di tipo array.
 
-Prima Parte 
+****Prima Parte****
 
 ESEMPIO 1: voglio sommare ad ogni elemento del Array il valore 1.
 
@@ -260,9 +260,8 @@ dff.show()
 
 
 **Esempio 4 :voglio somma gli elementi man mano che scorrono:**
-
-
 posso fare la somma tra gli elementi
+```
 @udf(ArrayType(DoubleType()))
 def sommo_elementi_arr(arr):
     dm = []
@@ -272,13 +271,12 @@ def sommo_elementi_arr(arr):
  
 dff = df.withColumn('sommo_array',sommo_elementi_arr(F.col('scores')))
 dff.show()
-
-
- 
+```
+![image](https://user-images.githubusercontent.com/18244055/231377363-5901c828-39d5-4ad4-a25c-9ad745deab1c.png)
 
 come vedi nel caso di un solo elemento dell’array mi da null ,devo mettere una condizione se l’array ha dimensione 1 non fare somma:
 
-
+```
 @udf(ArrayType(DoubleType()))
 def sommo_elementi_arr2(arr):
     dm = []
@@ -291,22 +289,14 @@ def sommo_elementi_arr2(arr):
  
 dff = df.withColumn('sommo_array_2',sommo_elementi_arr2(F.col('scores')))
 dff.show()
-
- 
+```
+![image](https://user-images.githubusercontent.com/18244055/231377509-c83bce9d-00eb-4a8e-b887-de0794c25fbe.png)
 
 come vedi in questo caso l’output ha dimensioni diversi dell’array di input 
 
+****Esempio 5: Ordinare la lista contenuta:
 
-
-
-
-
-
-
-
-Esempio 5: Ordinare la lista contenuta:
-
-
+```
 def conta_elementi(listIn):
     total =[]
     for i in range(len(listIn)):
@@ -317,16 +307,14 @@ def conta_elementi(listIn):
 contaUDF = F.udf(conta_elementi,ArrayType(DoubleType()))
 df= df.withColumn("order_array", contaUDF(F.col('scores')))
 df.show()
-
-
-
- 
+```
+![image](https://user-images.githubusercontent.com/18244055/231377712-eaac2e74-71a5-4326-b71e-dd2a05452d4d.png)
 
 essendo total una lista posso usare funzioni tipiche delle liste di python ,in questo caso ho usato sort()
 
 Attendo non mettere la funzione python nel return :
 
-
+```
 def conta_elementi(listIn):
     total =[]
     for i in range(len(listIn)):
@@ -337,25 +325,17 @@ def conta_elementi(listIn):
 contaUDF = F.udf(conta_elementi,ArrayType(DoubleType()))
 df= df.withColumn("order_array", contaUDF(F.col('scores')))
 df.show()
+```
 
-
+![image](https://user-images.githubusercontent.com/18244055/231377802-1caaa037-1742-4a20-9aee-987131949364.png)
  
-
 ti restituisce null
 
-
-
-
-
-
-
-
-
-Seconda Parte: Return singolo valore
+**Seconda Parte: Return singolo valore**
 
 Voglio contare gli elementi dell’array, questo esempio lo avevo visto prima:
 
-
+```
 def conta_elementi(listIn):
     count=0
     dimensione_array=len(listIn)
@@ -366,14 +346,14 @@ def conta_elementi(listIn):
 contaUDF = F.udf(conta_elementi,IntegerType())
 df= df.withColumn("numCol", contaUDF(F.col('scores')))
 df.show()
-
+```
+![image](https://user-images.githubusercontent.com/18244055/231378634-4f461e7d-2041-4e64-9038-63f8b7201bf8.png)
 
 in questo esempio ho usato un ciclo di while ed un output  un solo elemento che è un intero:
 
- 
 se adesso voglio sommare gli elementi dell’array che poi è un tipo lista.
 
-
+```
 def conta_elementi(listIn):
     total=0.0
     n=0
@@ -385,13 +365,12 @@ def conta_elementi(listIn):
 contaUDF = F.udf(conta_elementi,DoubleType())
 df= df.withColumn("sum_array", contaUDF(F.col('scores')))
 df.show()
-
-
- 
+```
+![image](https://user-images.githubusercontent.com/18244055/231380602-e94dd9d4-ce4d-48de-a4c5-199d811f81a1.png)
 
 Attento al tipo di ritorno se nello stesso esempio avessi messo IntegerType:
 
-
+```
 def conta_elementi(listIn):
     total=0.0
     n=0
@@ -403,20 +382,19 @@ def conta_elementi(listIn):
 contaUDF = F.udf(conta_elementi,IntegerType())
 df= df.withColumn("sum_array", contaUDF(F.col('scores')))
 df.show()
-
-
-
+```
 come  vedi ti da null come ritorno
 
- 
+![image](https://user-images.githubusercontent.com/18244055/231380670-1ad71067-36bd-442c-aa61-178b4fe80e04.png)
+
 
 stai attento al tipo di ritorno.
 
-Calcolo della media :
+**Calcolo della media :**
 
 non esiste una funzione tipo mean() per la lista ,almeno non l’ho trovata ,ma posso fare così:
 
-
+```
 def conta_elementi(listIn):
     import statistics
     total =[]
@@ -428,35 +406,25 @@ def conta_elementi(listIn):
 contaUDF = F.udf(conta_elementi,DoubleType())
 df= df.withColumn("media_array", contaUDF(F.col('scores')))
 df.show()
+```
 
-
+![image](https://user-images.githubusercontent.com/18244055/231383032-5bfd523f-17e4-487e-85dd-5400f2dd4a4a.png)
  
 
 come vedi in questo esempio ,si è fatto un passo in avanti ,mi sono importato una libreria esterna ed applicata alla lista total.
 
-
-
-
-
-
-
-
-
-
-
-
-Terza parte.
+**Terza parte.**
 
 Questa è la parte più usata soprattutto su elaborazioni complesse e utilizzo di algoritmi, esempio il calcolo delle medie mobili o altro.
 
 Vedremo come fatto prima:
 
-•	Trasformazione in pd.Series:
-•	Trasformazione in np.Array:
+* Trasformazione in pd.Series:
+* Trasformazione in np.Array:
 
 Trasformazione in pd.Series:
 
-
+```
 def conta_elementi(listIn):
 
     x = pd.Series(listIn)
@@ -466,15 +434,14 @@ def conta_elementi(listIn):
 contaUDF = F.udf(conta_elementi,ArrayType(DoubleType()))
 df= df.withColumn("array_da_pandas", contaUDF(F.col('scores')))
 df.show()
-
+```
 
 come vedi l’output è 
-
- 
+![image](https://user-images.githubusercontent.com/18244055/231383790-c039610e-3038-4af7-b2ba-3932685a24b6.png)
 
 la cosa importante e che trasformo array di input in una series Pandas e poi restituisco come lista.In questo caso mettere il tolist() nel return funziona:
 
-
+```
 def conta_elementi(listIn):
 
     x = pd.Series(listIn)
@@ -483,17 +450,14 @@ def conta_elementi(listIn):
 contaUDF = F.udf(conta_elementi,ArrayType(DoubleType()))
 df= df.withColumn("array_da_pandas", contaUDF(F.col('scores')))
 df.show()
-
-
- 
-
+```
+![image](https://user-images.githubusercontent.com/18244055/231384823-97c256ea-5685-4dcf-a723-2503aa632c2b.png)
 
 la cosa fondamentale e che adesso posso fare quello che voglio.
 
+**Trasformazione in np.Array**
 
-Trasformazione in np.Array
-
-
+```
 def conta_elementi(listIn):
 
     x = np.array(listIn)
@@ -502,17 +466,14 @@ def conta_elementi(listIn):
 contaUDF = F.udf(conta_elementi,ArrayType(DoubleType()))
 df= df.withColumn("array_da_numpy", contaUDF(F.col('scores')))
 df.show()
-
-
-
- 
+```
+![image](https://user-images.githubusercontent.com/18244055/231385105-1bec6f11-d476-4cf5-803d-0b6e25ed52fc.png)
 
 Anche in questo caso importante è tolist().
 
-
 Posso usare delle funzioni delle series Pandas per calcolare esempio il valore massimo dell’array:
 
-
+```
 @udf(DoubleType())
 def valore_massimo(arr):
     series = pd.Series(arr)   
@@ -520,15 +481,12 @@ def valore_massimo(arr):
     return float(ewm)
 
 df = df.withColumn('massimo', valore_massimo(F.col('scores')))
-
-
-
- 
-
+```
+![image](https://user-images.githubusercontent.com/18244055/231385187-a36f98d2-102f-4a8d-b557-479fe52b4ba9.png)
 
 o anche la media:
 
-
+```
 @udf(DoubleType())
 def media(arr):  
     series = pd.Series(arr)   
@@ -536,14 +494,12 @@ def media(arr):
     return float(ewm)
 
 df = df.withColumn('media', media(F.col('scores')))
-
-
-
- 
+```
+![image](https://user-images.githubusercontent.com/18244055/231388508-dd5243db-69de-4c85-a18a-a88205ef397a.png)
 
 anche la media mobile:
 
-
+```
 @udf(DoubleType())
 def arr_to_ewm(arr):
     series = pd.Series(arr)
@@ -551,45 +507,17 @@ def arr_to_ewm(arr):
     return float(ewm)
 
 df = df.withColumn('price_ema_30mins', arr_to_ewm(F.col('scores')))
+```
 
+![image](https://user-images.githubusercontent.com/18244055/231388821-65e9c01f-4a6f-4615-9df5-308ccff6c408.png)
 
- 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-Quarta Parte :Array di Array
+**Quarta Parte :Array di Array**
 
 Una cosa che ho utilizzata per il trend è quello di avere come output un Array[Array()],guarda però anche esempio 2
 
 Esempio 1
 
-
+```
 def holt_fit(y,x):
     Y = np.array(y)
     x = np.array(x)
@@ -611,63 +539,40 @@ trendsFit.select('holt_winters').show()
 trendsFit = trendsFit.withColumn('y', F.col('holt_winters').getItem(1)) \
                      .withColumn('x', F.col('holt_winters').getItem(0))
 trendsFit.show()
-
+```
 
 il return:
 
 return [list_int] + [y_int + predictions_int]
 
-•	list_int è un Array mettendo le parentesi [] 
+* list_int è un Array mettendo le parentesi [] 
 
-•	y_int + predictions_int è una Array 
+* y_int + predictions_int è una Array 
 
 mettendo la + creo un [],[]
 
 nell’udf come ritorno devo mettore ArrayType(ArrayType(FloatType())):
-
-
+```
 udf_holt_fit = F.udf(holt_fit, ArrayType(ArrayType(FloatType())))
-
-
-
+```
 ecco l’output:
 
-
-   
-
-
+![image](https://user-images.githubusercontent.com/18244055/231389131-588c9535-60f2-469c-81f7-b27b27475b86.png)
 
 nel caso dopo voglio dividere le due parti:
 
-
-
+```
 trendsFit = trendsFit.withColumn('y', F.col('holt_winters').getItem(1)) \
                      .withColumn('x', F.col('holt_winters').getItem(0))
 trendsFit.show()
+```
+![image](https://user-images.githubusercontent.com/18244055/231389303-d4e6f244-8ac0-454f-ba33-486ebc0b850e.png)
 
-
- 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-Esempio 2
+**Esempio 2**
 
 A differenza da quello che è stato fatto nell’esempio 1 ,per la parte di trend Prometeia , anche se per me output è un Array di Array ,hanno dato come output un Array :
 
-
+```
 def lin_fit(x, y):
     lm = LinearRegression(n_jobs=-1)
     lm = lm.fit(np.array(x).reshape(np.array(x).shape[0], 1), np.array(y))
@@ -676,7 +581,7 @@ def lin_fit(x, y):
 udf_lin_fit = udf(lin_fit, ArrayType(FloatType()))
 
 trendsFit = df.withColumn('lin_fit_params', udf_lin_fit(df.norm_x, df.norm_y)) 
-
+```
 
 come vedi il return doveva essere Array di Array ma ha funzionato.Secondo me devi provare ed occhio al tipo di ritorno sempre.
 
@@ -684,7 +589,7 @@ Altra udf
 
 Metto ad una colonna 
 
-
+```
     mese_ita = F.udf(mese_ita, StringType())
 
     ss = account.select('snapshot_date').distinct()
@@ -693,5 +598,5 @@ Metto ad una colonna
         .withColumn('ss', F.udf(lambda x: "month_" + str(x))(F.col('index')))\
         .withColumn('tt', F.udf(lambda x: "label_month_" + str(x))(F.col('index')))
     account = account.join(result, on=['snapshot_date'])
-
+```
 
