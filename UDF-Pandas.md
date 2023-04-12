@@ -1,4 +1,4 @@
-
+# UDF Pyspark
 # Lavorare con Array in Pyspark
 
 In questo documento cercherò di trattare i metodi per lavorare con gli Array.
@@ -601,4 +601,6 @@ result = ss.withColumn("index", F.row_number().over(w))\
            .withColumn('tt', F.udf(lambda x: "label_month_" + str(x))(F.col('index')))
 account = account.join(result, on=['snapshot_date'])
 ```
+
+
 
