@@ -1,4 +1,281 @@
 # UDF Pyspark
+
+Puoi utilizzare una funzione semplice senza UDF per agire su una colonna esempio:
+
+```
+def blank_as_null(x):
+        return F.when(F.col(x) != "", F.col(x)).otherwise(None)
+
+
+df = df. withColumn("impieghi_altre_finanziarie", blank_as_null("CODI_RAPP"))
+```
+
+in questo caso ho messo i blank a None 
+
+* Esempio semplice di una UDF in cui hai una solo colonna su cui fare delle trasformazioni:
+
+```
+def scoredOne(column):
+    
+    if column < 20:
+        return 20
+    else:
+        return 10
+
+func_udf = udf(scoredOne,IntegerType())
+finaleAll = trainingData.withColumn('Scored_Plus',func_udf(F.col('age4')))
+
+finaleAll.show()
+```
+# puoi anche fare:
+```
+func_udf = F.udf(lambda x: 20 if x < 20 else 10, IntegerType())
+
+finaleAll = finaleAll.withColumn('Scored_Plus2',func_udf(F.col('age4')))
+
+finaleAll.show()
+```
+
+# o anche
+
+```
+randGen = lambda x: 20 if x < 20 else 10
+
+udfRandGen = udf(randGen, IntegerType())
+trainingData = padCustomer.withColumn("randIndex", udfRandGen(F.col('age4')))
+
+trainingData.show()
+```
+*Udf che lavora su una colonna e un valore predefinto*
+
+```
+def f(x, h):
+    return x + 100 + h
+convert = udf(lambda x , y: f(x,y), IntegerType())
+
+ll = ll.withColumn('app', convert(F.col('key'),F.lit(100)))
+ll.show()
+```
+
+*UDF che lavora su più colonne:*
+lavoro su tre colonne:
+
+```
+    def filter_transaction_type(transaction_type_cd, transaction_type_desc, legacy_origin_desc):
+      if transaction_type_cd in transaction_type_cd_list and legacy_origin_desc != "CONSUMER FINANCE CARD":
+        return True
+      elif transaction_type_desc in transaction_type_desc_list and legacy_origin_desc == "CONSUMER FINANCE CARD":
+        return True
+      else:
+        return False
+
+
+
+.filter(F.udf(filter_transaction_type, BooleanType())(F.col("transaction_type_cd"), F.col("transaction_type_desc"), F.col("legacy_origin_desc")))
+```
+
+
+*udf applicata a collect_list:*
+
+```
+my_dict = {
+    'customer_key': ['2280765901', '2280765901', '2280765901', '2280766201', '2280766201', '2280766401', '2280767701','2280765901', '2280765901', '2280765901', '2280766201', '2280766201', '2280766401', '2280767701'],
+    'amount': [30, 90, 35, None, 20, 25, 35, 30, 90, 35, None, 20, 25, 35],
+    'transaction': [20, 27, 27, 33, 18, 20, 35,20, 27, 27, 33, 18, 20, 35],
+    'volume': [18, 90, 35, 150, 20, 250, 35,18, 90, 35, 150, 20, 250, 35],}
+ 
+dataF = spark.createDataFrame(pd.DataFrame(my_dict))
+dataF.show()
+
+df = dataF.groupBy('customer_key').agg(
+        F.collect_list('volume').alias('array_volume'),
+        F.collect_list('transaction').alias('array_transazione'))
+ 
+df.show()
+
+from pyspark.sql.types import ArrayType
+def somma_lista(x):
+    lst = (pd.Series(x).rolling(window=3, center=True).mean().values).tolist()
+    #clean = [u for u in lst if not np.isnan(u)]
+    return lst
+
+#def somma_(col):
+#    return udf(lambda col :somma_lista(col),ArrayType(FloatType()))
+   
+somma = udf(lambda x :somma_lista(x),ArrayType(FloatType()))
+#df2 = df.withColumn('somma_transazione', somma('transazione'))
+#df2.show(truncate = False)
+
+actual_df = df.select('customer_key', *[somma(F.col(col_name)).name(col_name) for col_name in df.columns if 'array_' in col_name])
+actual_df.show(truncate =False)
+
+# aggiungere tutte le colonne del df e rinominare ler 
+lista = [col_name for col_name in df.columns]
+print lista
+actual_df2 = df.select( *df.columns + [somma(F.col(col_name)).name("all_{0}".format(col_name)) for col_name in df.columns if 'array_' in col_name])
+actual_df2.show(truncate =False)
+```
+
+*Articolo sui tipi di ritorno delle (UDF)*
+https://changhsinlee.com/pyspark-udf/
+Ecco il problema: ho una funzione Python che scorre i miei dati, ma passare attraverso ogni riga del dataframe richiede diversi giorni. Se ho un cluster di elaborazione con molti nodi, come posso distribuire questa funzione Python in PySpark per accelerare questo processo - magari ridurre il tempo totale a meno di qualche ora - con il minimo lavoro?
+
+In altre parole, come posso trasformare una funzione Python in una funzione definita dall'utente Spark o UDF? Spiegherò la mia soluzione qui.
+
+Registering a UDF
+
+Le UDF di PySpark funzionano in modo simile ai metodi pandas .map() e .apply() per le serie di pandas e i dataframes. Se ho una funzione che può utilizzare i valori di una riga nel dataframe come input, posso mapparla all'intero dataframe. L'unica differenza è che con UDF PySpark devo specificare il tipo di dati di output.
+Ad esempio, creerò un dataframe PySpark da un dataframe pandas. 
+```
+# example data
+df_pd = pd.DataFrame(
+    data={'integers': [1, 2, 3],
+     'floats': [-1.0, 0.5, 2.7],
+     'integer_arrays': [[1, 2], [3, 4, 5], [6, 7, 8, 9]]}
+)
+df = spark.createDataFrame(df_pd)
+df.printSchema()
+
+root
+ |-- floats: double (nullable = true)
+ |-- integer_arrays: array (nullable = true)
+ |    |-- element: long (containsNull = true)
+ |-- integers: long (nullable = true)
+ 
+
+df.show()
+
+
++------+--------------+--------+
+|floats|integer_arrays|integers|
++------+--------------+--------+
+|  -1.0|        [1, 2]|       1|
+|   0.5|     [3, 4, 5]|       2|
+|   2.7|  [6, 7, 8, 9]|       3|
++------+--------------+--------+
+
+Primitive type outputs
+```
+Diciamo che ho una funzione python square() che fa il quadrato  un numero e voglio registrare questa funzione come Spark UDF.
+
+```
+def square(x):
+    return x**2
+```
+
+Finché l'output della funzione python ha un tipo di dati corrispondente in Spark, posso trasformarlo in UDF. Quando registro UDF, devo specificare il tipo di dati usando i tipi da pyspark.sql.types. Tutti i tipi supportati da PySpark possono essere trovati qui.
+Ecco un piccolo trucco: poiché Spark UDF non converte i numeri interi in float, a differenza della funzione Python che funziona sia per gli interi che per i float, uno Spark UDF restituirà una colonna di NULL se il tipo di dati di input non corrisponde al tipo di dati di output, come nell'esempio seguente.
+```
+# Integer type output
+from pyspark.sql.types import IntegerType
+square_udf_int = udf(lambda z: square(z), IntegerType())
+
+
+    
+df.select('integers',
+           'floats',
+           square_udf_int('integers').alias('int_squared'),
+           square_udf_int('floats').alias('float_squared'))
+.show()
+
++--------+------+-----------+-------------+
+|integers|floats|int_squared|float_squared|
++--------+------+-----------+-------------+
+|       1|  -1.0|          1|         null|
+|       2|   0.5|          4|         null|
+|       3|   2.7|          9|         null|
++--------+------+-----------+-------------+
+```
+Adesso invece metto il tipo di ritorni Float
+
+```
+# float type output
+from pyspark.sql.types import FloatType
+square_udf_float = udf(lambda z: square(z), FloatType())
+
+df.select('integers',
+          'floats',
+           square_udf_float('integers').alias('int_squared'),
+           square_udf_float('floats').alias('float_squared'))
+.show()
+
++--------+------+-----------+-------------+
+|integers|floats|int_squared|float_squared|
++--------+------+-----------+-------------+
+|       1|  -1.0|       null|          1.0|
+|       2|   0.5|       null|         0.25|
+|       3|   2.7|       null|         7.29|
++--------+------+-----------+-------------+
+```
+
+Specifying float type output in the Python function
+
+Specificare il tipo di dati nell'output della funzione Python è probabilmente il modo più sicuro. Poiché di solito carico i dati in Spark dalle tabelle Hive i cui schemi sono stati creati da altri, specificando il tipo di dati restituiti significa che l'UDF dovrebbe funzionare come previsto anche se lo schema Hive è cambiato.
+
+
+```
+## Force the output to be float
+def square_float(x):
+    return float(x**2)
+
+square_udf_float2 = udf(lambda z: square_float(z), FloatType())
+
+df.select('integers',
+          'floats',
+           square_udf_float2('integers').alias('int_squared'),
+          square_udf_float2('floats').alias('float_squared'))
+.show()
+
++--------+------+-----------+-------------+
+|integers|floats|int_squared|float_squared|
++--------+------+-----------+-------------+
+|       1|  -1.0|        1.0|          1.0|
+|       2|   0.5|        4.0|         0.25|
+|       3|   2.7|        9.0|         7.29|
++--------+------+-----------+-------------+
+
+```
+Composite type outputs
+
+Se l'output della funzione Python è una lista, i valori nell'elenco devono essere dello stesso tipo, specificato in ArrayType() durante la registrazione dell'UDF.
+
+```
+from pyspark.sql.types import ArrayType
+
+def square_list(x):
+    return [float(val)**2 for val in x]
+
+square_list_udf = udf(lambda y: square_list(y), ArrayType(FloatType()))
+
+df.select('integer_arrays', square_list_udf('integer_arrays')).show()
+
++--------------+------------------------+
+|integer_arrays|<lambda>(integer_arrays)|
++--------------+------------------------+
+|        [1, 2]|              [1.0, 4.0]|
+|     [3, 4, 5]|       [9.0, 16.0, 25.0]|
+|  [6, 7, 8, 9]|    [36.0, 49.0, 64.0...|
++--------------+------------------------+
+```
+o anche posso fare lo stesso così:
+```
+def square_array_right(x):
+    return np.square(x).tolist()
+
+spark_square_array_right = udf(square_array_right, ArrayType(IntegerType()))
+
+zz = df_np.withColumn('squared', spark_square_array_right('int_arrays'))
+zz.show()
+
+
++--------------+------------------------+
+|integer_arrays|<lambda>(integer_arrays)|
++--------------+------------------------+
+|        [1, 2]|              [1.0, 4.0]|
+|     [3, 4, 5]|       [9.0, 16.0, 25.0]|
+|  [6, 7, 8, 9]|    [36.0, 49.0, 64.0...|
++--------------+------------------------+
+```
 # Lavorare con Array in Pyspark
 
 In questo documento cercherò di trattare i metodi per lavorare con gli Array.
