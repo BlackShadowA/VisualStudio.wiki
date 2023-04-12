@@ -438,6 +438,7 @@ df.show()
 ```
 
 come vedi l’output è 
+
 ![image](https://user-images.githubusercontent.com/18244055/231383790-c039610e-3038-4af7-b2ba-3932685a24b6.png)
 
 la cosa importante e che trasformo array di input in una series Pandas e poi restituisco come lista.In questo caso mettere il tolist() nel return funziona:
@@ -591,13 +592,13 @@ Altra udf
 Metto ad una colonna 
 
 ```
-    mese_ita = F.udf(mese_ita, StringType())
+mese_ita = F.udf(mese_ita, StringType())
 
-    ss = account.select('snapshot_date').distinct()
-    w = Window.orderBy(F.desc("snapshot_date"))
-    result = ss.withColumn("index", F.row_number().over(w))\
-        .withColumn('ss', F.udf(lambda x: "month_" + str(x))(F.col('index')))\
-        .withColumn('tt', F.udf(lambda x: "label_month_" + str(x))(F.col('index')))
-    account = account.join(result, on=['snapshot_date'])
+ss = account.select('snapshot_date').distinct()
+w = Window.orderBy(F.desc("snapshot_date"))
+result = ss.withColumn("index", F.row_number().over(w))\
+           .withColumn('ss', F.udf(lambda x: "month_" + str(x))(F.col('index')))\
+           .withColumn('tt', F.udf(lambda x: "label_month_" + str(x))(F.col('index')))
+account = account.join(result, on=['snapshot_date'])
 ```
 
