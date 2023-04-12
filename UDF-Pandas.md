@@ -197,15 +197,15 @@ def sommo_ar(arr):
 dff = df.withColumn('sommo_uno',sommo_ar(F.col('scores')))
 dff.show()
 ```
-
  
+![image](https://user-images.githubusercontent.com/18244055/231375944-15478c2e-74c0-4fd9-9f01-6f7263b8e270.png)
 
 Utilizza il primo metodo ti permette di fare molte cose in più dopo vediamo degli esempi.
 
 
 Come detto potevo voler che mi restituisse un Array di Stringhe ,basta fare:
 
-
+```
 @udf(ArrayType(StringType()))
 def sommo_ar(arr):
     dm = []
@@ -215,26 +215,21 @@ def sommo_ar(arr):
  
 dff = df.withColumn('sommo_uno',sommo_ar(F.col('scores')))
 dff.show()
-
+```
 
 ho inserito str per convertire ogni elemento in stringa
 
  
+![image](https://user-images.githubusercontent.com/18244055/231376039-16b5e9bc-be5c-4cf4-87c2-2ddc07dc4b5a.png)
+
 
 come vedi il tipo di sommo_uno è un array di stringhe.
 
-
-
-
-
-
-
-
-Esempio 3 :aggiungere valori all’array
+**Esempio 3 :aggiungere valori all’array**
 
 Essendo arr un lista  posso usare tutte le funzioni sulle liste ,esempio aggiungere elementi :
 
-
+```
 @udf(ArrayType(StringType()))
 def sommo_ar(arr):
     arr.extend([4, 5])
@@ -242,16 +237,14 @@ def sommo_ar(arr):
     return arr
  
 dff = df.withColumn('sommo_uno',sommo_ar(F.col('scores')))
-
-
- 
+```
+![image](https://user-images.githubusercontent.com/18244055/231376337-58e58d6e-534b-4c75-ab05-7d0d9ab602aa.png)
 
 come vedi ad ogni riga in ogni array ho aggiunto 4.0 e 5.0.
 
-
 Concentriamoli solo sul primo metodo .esempio voglio eliminare un valore dall’array se esempio == 2
 
-
+```
 @udf(ArrayType(StringType()))
 def sommo_ar(arr):
     dm = []
@@ -262,23 +255,11 @@ def sommo_ar(arr):
  
 dff = df.withColumn('elimino_valore',sommo_ar(F.col('scores')))
 dff.show()
+```
+![image](https://user-images.githubusercontent.com/18244055/231376437-18ca489a-cf34-4ee7-a3c9-bc575b3932ec.png)
 
 
- 
-
-
-
-
-
-
-
-
-
-
-
-
-
-Esempio 4 :voglio somma gli elementi man mano che scorrono:
+**Esempio 4 :voglio somma gli elementi man mano che scorrono:**
 
 
 # posso fare la somma tra gli elementi
