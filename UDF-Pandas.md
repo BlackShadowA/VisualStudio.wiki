@@ -36,5 +36,17 @@ df.show()
 sc.stop()
 ```
 
+![image](https://user-images.githubusercontent.com/18244055/231369207-e6e4cad1-ec47-4c9a-93ff-c712daf645cc.png)
+
+vediamo il tipo:
+
+```
+df.printSchema()
+```
+
+![image](https://user-images.githubusercontent.com/18244055/231369428-12f8a2e9-5ef3-4c59-a51f-a1b46b47f511.png)
+
+La colonna scores è di tipo array.
+
 
 
