@@ -48,5 +48,669 @@ df.printSchema()
 
 La colonna scores è di tipo array.
 
+Prima Parte 
+
+ESEMPIO 1: voglio sommare ad ogni elemento del Array il valore 1.
+
+ho diversi modi per risolverlo il primo modo è l migliore
+
+**Primo modo**
+
+```
+from pyspark.sql.types import ArrayType, StringType, MapType, DoubleType
+from pyspark.sql.functions import udf
+from pyspark.sql import functions as F
+```
+
+e adesso faccio, questo metodo ti fa capire come entrare in ogni singolo elemento dell’array:
+
+```
+@udf(ArrayType(DoubleType()))
+def sommo_ar(arr):
+    dm = []
+    for i in range(len(arr)):
+        dm.append(arr[i]+1)
+    return dm
+ 
+dff = df.withColumn('sommo_uno',sommo_ar(F.col('scores')))
+dff.show()
+```
+
+
+Le cose più importanti sono due :
+* arr è una lista
+* il return deve essere di tipo list
+
+Cosa voglio in output un ArrayType() di tipo essendo scores un arrray di Double voglio che mi restituisca un array di Double visto che sommo 1.
+con dm = [] inizializzo un lista vuota.P oi con il ciclo di for ciclo tante volte quanto è grande array ,come vedi ogni array per ciascuna riga a dimensione diversa ,ricordati che la udf lavora riga per riga.
+
+La cosa fondamentale che il tipo del return sia una lista, se non lo è puoi nel caso usare tolist().
+
+Nel mio caso :
+ 
+![image](https://user-images.githubusercontent.com/18244055/231374704-58c65f2c-2196-4c6e-8732-8a95bb3bf590.png)
+
+nella prima riga name=’Joe’ array ha dimensione 3 ,la seconda riga 1,quindi ad ogno riga si inizializza un array vuoto dm[] ,poi si cicla per  la dimesione dll’array.con arr[i]  prendo l’isemo elemento dell’array è ci sommo 1.
+Con dm.append (è una appendo ad ogni ciclo il valore iesimo + 1 .
+
+Ecco output:
+
+![image](https://user-images.githubusercontent.com/18244055/231374759-dbcfc523-4cc8-4887-80b4-d24766c0fc9e.png)
+
+ 
+Posso esempio contare quanti elementi contiene ciascun array:
+
+```
+def conta_elementi(listIn):
+    count=0
+    dimensione_array=len(listIn)
+    while (count<dimensione_array):
+        count=count+1
+    return count
+
+contaUDF = F.udf(conta_elementi,IntegerType())
+df= df.withColumn("numCol", contaUDF(F.col('scores')))
+df.show()
+```
+
+in questo esempio ho usato un ciclo di while ed un output  un solo elemento che è un intero:
+
+![image](https://user-images.githubusercontent.com/18244055/231374993-2b80d5ef-aeb8-4db4-9641-13c4fc8cdde4.png)
+
+**Secondo  modo**
+
+```
+@udf(ArrayType(StringType()))
+def sommo_ar(arr):
+    dm = []
+    for i in arr:
+           dm.append(i + 1)                      
+    return dm
+ 
+dff = df.withColumn('sommo_uno',sommo_ar(F.col('scores')))
+dff.show()
+```
+![image](https://user-images.githubusercontent.com/18244055/231375302-cb0f0a14-e2f3-4451-b982-3336df498a25.png)
+
+
+La differenza tra il primo ed il secondo metodo è nel for, sel secondo metodo ciclo ogni volta su un elemento dell’array quindi i è un valore dell’array, nel primo ogno volta con arr[i]  entro in ogni singolo elemento dell’array e arr è di tipo list.
+
+Un altro metodo che spesso vedo usare è ,anche se non è molto flessibile per sommare 1 ad ogni elemento
+
+```
+@udf(ArrayType(DoubleType()))
+def sommo_ar(arr):
+    return [x + 1 for x in arr ]
+
+dff = df.withColumn('sommo_array',sommo_ar(F.col('scores')))
+dff.show()
+```
+![image](https://user-images.githubusercontent.com/18244055/231375375-cb2ee2fc-3fd8-4ab0-a186-c203ac0186b7.png)
+
+
+ O anche che un metodo simile a questo:
+
+```
+somma_uno_udf = F.udf(lambda  arr: [x + 1 for x in arr], ArrayType(DoubleType()))
+dff = df.withColumn('array',somma_uno_udf(F.col('scores')))
+dff.show()
+```
+![image](https://user-images.githubusercontent.com/18244055/231375488-df4604a0-e35e-4067-bf9a-16f659e46d2a.png)
+
+Il primo metodo è il migliore per capire come entrare nell’array.
+
+
+**Eempio 2 :voglio sommare 1 solo all’elemento dell’array == 2**
+
+Il primo metodo è:
+
+```
+@udf(ArrayType(StringType()))
+def sommo_ar(arr):
+    dm = []
+    for i in range(len(arr)):
+        if arr[i] == 2.0:
+           dm.append(arr[i]+1)
+        else:
+           dm.append(arr[i])           
+    return dm
+
+ dff = df.withColumn('sommo_uno',sommo_ar(F.col('scores')))
+dff.show()
+```
+![image](https://user-images.githubusercontent.com/18244055/231375675-8ca2b85b-4cdb-4f68-916c-9926b26fd801.png)
+
+Usando il secondo metodo:
+
+```
+@udf(ArrayType(StringType()))
+def sommo_ar(arr):
+    dm = []
+    for i in arr:
+        if i == 2.0:
+           dm.append(i + 1)
+        else:
+           dm.append(i)  
+           
+    return dm
+ 
+dff = df.withColumn('sommo_uno',sommo_ar(F.col('scores')))
+dff.show()
+```
+
+ 
+
+Utilizza il primo metodo ti permette di fare molte cose in più dopo vediamo degli esempi.
+
+
+Come detto potevo voler che mi restituisse un Array di Stringhe ,basta fare:
+
+
+@udf(ArrayType(StringType()))
+def sommo_ar(arr):
+    dm = []
+    for i in range(len(arr)):
+        dm.append(str(arr[i]))
+    return dm
+ 
+dff = df.withColumn('sommo_uno',sommo_ar(F.col('scores')))
+dff.show()
+
+
+ho inserito str per convertire ogni elemento in stringa
+
+ 
+
+come vedi il tipo di sommo_uno è un array di stringhe.
+
+
+
+
+
+
+
+
+Esempio 3 :aggiungere valori all’array
+
+Essendo arr un lista  posso usare tutte le funzioni sulle liste ,esempio aggiungere elementi :
+
+
+@udf(ArrayType(StringType()))
+def sommo_ar(arr):
+    arr.extend([4, 5])
+        
+    return arr
+ 
+dff = df.withColumn('sommo_uno',sommo_ar(F.col('scores')))
+
+
+ 
+
+come vedi ad ogni riga in ogni array ho aggiunto 4.0 e 5.0.
+
+
+Concentriamoli solo sul primo metodo .esempio voglio eliminare un valore dall’array se esempio == 2
+
+
+@udf(ArrayType(StringType()))
+def sommo_ar(arr):
+    dm = []
+    for i in range(len(arr)):
+        if arr[i] != 2.0:
+           dm.append(arr[i])
+    return dm
+ 
+dff = df.withColumn('elimino_valore',sommo_ar(F.col('scores')))
+dff.show()
+
+
+ 
+
+
+
+
+
+
+
+
+
+
+
+
+
+Esempio 4 :voglio somma gli elementi man mano che scorrono:
+
+
+# posso fare la somma tra gli elementi
+@udf(ArrayType(DoubleType()))
+def sommo_elementi_arr(arr):
+    dm = []
+    for i in range(0,len(arr)-1):
+        dm.append(arr[i] + arr[i+1])
+    return dm
+ 
+dff = df.withColumn('sommo_array',sommo_elementi_arr(F.col('scores')))
+dff.show()
+
+
+ 
+
+come vedi nel caso di un solo elemento dell’array mi da null ,devo mettere una condizione se l’array ha dimensione 1 non fare somma:
+
+
+@udf(ArrayType(DoubleType()))
+def sommo_elementi_arr2(arr):
+    dm = []
+    if len(arr) ==1 :
+        dm.append(arr[0])
+    else:
+        for i in range(0,len(arr)-1):
+            dm.append(arr[i] + arr[i+1])
+    return dm
+ 
+dff = df.withColumn('sommo_array_2',sommo_elementi_arr2(F.col('scores')))
+dff.show()
+
+ 
+
+come vedi in questo caso l’output ha dimensioni diversi dell’array di input 
+
+
+
+
+
+
+
+
+
+Esempio 5: Ordinare la lista contenuta:
+
+
+def conta_elementi(listIn):
+    total =[]
+    for i in range(len(listIn)):
+        total.append(listIn[i])
+    total.sort()
+    return total
+
+contaUDF = F.udf(conta_elementi,ArrayType(DoubleType()))
+df= df.withColumn("order_array", contaUDF(F.col('scores')))
+df.show()
+
+
+
+ 
+
+essendo total una lista posso usare funzioni tipiche delle liste di python ,in questo caso ho usato sort()
+
+Attendo non mettere la funzione python nel return :
+
+
+def conta_elementi(listIn):
+    total =[]
+    for i in range(len(listIn)):
+        total.append(listIn[i])
+    total
+    return total.sort()
+
+contaUDF = F.udf(conta_elementi,ArrayType(DoubleType()))
+df= df.withColumn("order_array", contaUDF(F.col('scores')))
+df.show()
+
+
+ 
+
+ti restituisce null
+
+
+
+
+
+
+
+
+
+Seconda Parte: Return singolo valore
+
+Voglio contare gli elementi dell’array, questo esempio lo avevo visto prima:
+
+
+def conta_elementi(listIn):
+    count=0
+    dimensione_array=len(listIn)
+    while (count<dimensione_array):
+        count=count+1
+    return count
+
+contaUDF = F.udf(conta_elementi,IntegerType())
+df= df.withColumn("numCol", contaUDF(F.col('scores')))
+df.show()
+
+
+in questo esempio ho usato un ciclo di while ed un output  un solo elemento che è un intero:
+
+ 
+se adesso voglio sommare gli elementi dell’array che poi è un tipo lista.
+
+
+def conta_elementi(listIn):
+    total=0.0
+    n=0
+    while (n<len(listIn)):
+        total=total+listIn[n]
+        n= n +1
+    return total
+
+contaUDF = F.udf(conta_elementi,DoubleType())
+df= df.withColumn("sum_array", contaUDF(F.col('scores')))
+df.show()
+
+
+ 
+
+Attento al tipo di ritorno se nello stesso esempio avessi messo IntegerType:
+
+
+def conta_elementi(listIn):
+    total=0.0
+    n=0
+    while (n<len(listIn)):
+        total=total+listIn[n]
+        n= n +1
+    return total
+
+contaUDF = F.udf(conta_elementi,IntegerType())
+df= df.withColumn("sum_array", contaUDF(F.col('scores')))
+df.show()
+
+
+
+come  vedi ti da null come ritorno
+
+ 
+
+stai attento al tipo di ritorno.
+
+Calcolo della media :
+
+non esiste una funzione tipo mean() per la lista ,almeno non l’ho trovata ,ma posso fare così:
+
+
+def conta_elementi(listIn):
+    import statistics
+    total =[]
+    for i in range(len(listIn)):
+        total.append(listIn[i])
+    ll = statistics.mean(total)
+    return ll
+
+contaUDF = F.udf(conta_elementi,DoubleType())
+df= df.withColumn("media_array", contaUDF(F.col('scores')))
+df.show()
+
+
+ 
+
+come vedi in questo esempio ,si è fatto un passo in avanti ,mi sono importato una libreria esterna ed applicata alla lista total.
+
+
+
+
+
+
+
+
+
+
+
+
+Terza parte.
+
+Questa è la parte più usata soprattutto su elaborazioni complesse e utilizzo di algoritmi, esempio il calcolo delle medie mobili o altro.
+
+Vedremo come fatto prima:
+
+•	Trasformazione in pd.Series:
+•	Trasformazione in np.Array:
+
+Trasformazione in pd.Series:
+
+
+def conta_elementi(listIn):
+
+    x = pd.Series(listIn)
+    x = x.tolist()
+    return x
+
+contaUDF = F.udf(conta_elementi,ArrayType(DoubleType()))
+df= df.withColumn("array_da_pandas", contaUDF(F.col('scores')))
+df.show()
+
+
+come vedi l’output è 
+
+ 
+
+la cosa importante e che trasformo array di input in una series Pandas e poi restituisco come lista.In questo caso mettere il tolist() nel return funziona:
+
+
+def conta_elementi(listIn):
+
+    x = pd.Series(listIn)
+    return x.tolist()
+
+contaUDF = F.udf(conta_elementi,ArrayType(DoubleType()))
+df= df.withColumn("array_da_pandas", contaUDF(F.col('scores')))
+df.show()
+
+
+ 
+
+
+la cosa fondamentale e che adesso posso fare quello che voglio.
+
+
+Trasformazione in np.Array
+
+
+def conta_elementi(listIn):
+
+    x = np.array(listIn)
+    return x.tolist()
+
+contaUDF = F.udf(conta_elementi,ArrayType(DoubleType()))
+df= df.withColumn("array_da_numpy", contaUDF(F.col('scores')))
+df.show()
+
+
+
+ 
+
+Anche in questo caso importante è tolist().
+
+
+Posso usare delle funzioni delle series Pandas per calcolare esempio il valore massimo dell’array:
+
+
+@udf(DoubleType())
+def valore_massimo(arr):
+    series = pd.Series(arr)   
+    ewm = series.max()  
+    return float(ewm)
+
+df = df.withColumn('massimo', valore_massimo(F.col('scores')))
+
+
+
+ 
+
+
+o anche la media:
+
+
+@udf(DoubleType())
+def media(arr):  
+    series = pd.Series(arr)   
+    ewm = series.mean()
+    return float(ewm)
+
+df = df.withColumn('media', media(F.col('scores')))
+
+
+
+ 
+
+anche la media mobile:
+
+
+@udf(DoubleType())
+def arr_to_ewm(arr):
+    series = pd.Series(arr)
+    ewm = series.ewm(alpha=0.5).mean().iloc[-1]
+    return float(ewm)
+
+df = df.withColumn('price_ema_30mins', arr_to_ewm(F.col('scores')))
+
+
+ 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Quarta Parte :Array di Array
+
+Una cosa che ho utilizzata per il trend è quello di avere come output un Array[Array()],guarda però anche esempio 2
+
+Esempio 1
+
+
+def holt_fit(y,x):
+    Y = np.array(y)
+    x = np.array(x)
+    X = [x for x in range(0, x.shape[0] + 11)]
+    sesaon = int(Y.shape[0] / 2)
+    triple_model = ExponentialSmoothing(Y, seasonal_periods=sesaon, trend='add', seasonal='add').fit()
+    predictions = triple_model.forecast(10)
+    predictions_list = np.around(predictions, decimals=1).tolist()
+    list_int = [float(s) for s in X]
+    y_int = [float(s) for s in Y]
+    predictions_int = [float(s) for s in predictions_list]
+    return [list_int] + [y_int + predictions_int]
+
+udf_holt_fit = F.udf(holt_fit, ArrayType(ArrayType(FloatType())))
+
+trendsFit = trans.withColumn('holt_winters', udf_holt_fit(trans.y, trans.x))
+trendsFit.select('holt_winters').show()
+
+trendsFit = trendsFit.withColumn('y', F.col('holt_winters').getItem(1)) \
+                     .withColumn('x', F.col('holt_winters').getItem(0))
+trendsFit.show()
+
+
+il return:
+
+return [list_int] + [y_int + predictions_int]
+
+•	list_int è un Array mettendo le parentesi [] 
+
+•	y_int + predictions_int è una Array 
+
+mettendo la + creo un [],[]
+
+nell’udf come ritorno devo mettore ArrayType(ArrayType(FloatType())):
+
+
+udf_holt_fit = F.udf(holt_fit, ArrayType(ArrayType(FloatType())))
+
+
+
+ecco l’output:
+
+
+   
+
+
+
+nel caso dopo voglio dividere le due parti:
+
+
+
+trendsFit = trendsFit.withColumn('y', F.col('holt_winters').getItem(1)) \
+                     .withColumn('x', F.col('holt_winters').getItem(0))
+trendsFit.show()
+
+
+ 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Esempio 2
+
+A differenza da quello che è stato fatto nell’esempio 1 ,per la parte di trend Prometeia , anche se per me output è un Array di Array ,hanno dato come output un Array :
+
+
+def lin_fit(x, y):
+    lm = LinearRegression(n_jobs=-1)
+    lm = lm.fit(np.array(x).reshape(np.array(x).shape[0], 1), np.array(y))
+    return [float(lm.intercept_)] + [float(coeff) for coeff in lm.coef_]
+
+udf_lin_fit = udf(lin_fit, ArrayType(FloatType()))
+
+trendsFit = df.withColumn('lin_fit_params', udf_lin_fit(df.norm_x, df.norm_y)) 
+
+
+come vedi il return doveva essere Array di Array ma ha funzionato.Secondo me devi provare ed occhio al tipo di ritorno sempre.
+
+Altra udf 
+
+Metto ad una colonna 
+
+
+    mese_ita = F.udf(mese_ita, StringType())
+
+    ss = account.select('snapshot_date').distinct()
+    w = Window.orderBy(F.desc("snapshot_date"))
+    result = ss.withColumn("index", F.row_number().over(w))\
+        .withColumn('ss', F.udf(lambda x: "month_" + str(x))(F.col('index')))\
+        .withColumn('tt', F.udf(lambda x: "label_month_" + str(x))(F.col('index')))
+    account = account.join(result, on=['snapshot_date'])
 
 
