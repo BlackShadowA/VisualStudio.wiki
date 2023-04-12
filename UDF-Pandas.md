@@ -1,5 +1,5 @@
 
-Lavorare con Array in Pyspark
+# Lavorare con Array in Pyspark
 
 In questo documento cercherò di trattare i metodi per lavorare con gli Array.
 Al momento ho visto tre metodi:
@@ -262,7 +262,7 @@ dff.show()
 **Esempio 4 :voglio somma gli elementi man mano che scorrono:**
 
 
-# posso fare la somma tra gli elementi
+posso fare la somma tra gli elementi
 @udf(ArrayType(DoubleType()))
 def sommo_elementi_arr(arr):
     dm = []
