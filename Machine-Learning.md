@@ -1,4 +1,4 @@
-# Analisi base delle Variabili
+# Analisi Base delle Variabili
 
 Vediamo adesso alcune analisi fatte per analizzare la base dati .
 Si parte dalla tabella fgfidi perimetrata. Si scelgono i prodotti su cui fare analisi
@@ -414,8 +414,116 @@ def count_IDs(fgfidi):
 ![image](https://user-images.githubusercontent.com/18244055/231669857-8c1a0757-948b-42a9-a81b-fe49c279909c.png)
 
 
+# Relazione con Variabile Target
 
-# Analisi Variabili  e Selezione
+Una cosa che hai nel documento sull’analisi delle variabili continua Age, che viene bucketizzata ed analizzata in funzione della variabile target.
+ 
+```
+age_labels = ['0-9', '10-19', '20-29', '30-39', '40-49', '50-59', '60-69', '70-79']
+titanic_df['age_group'] = pd.cut(titanic_df.Age, range(0, 81, 10), right=False, labels=age_labels)
+print titanic_df.groupby(['age_group']).Survived.mean()
+```
+
+![image](https://user-images.githubusercontent.com/18244055/231670421-f0a7c2ed-bc0e-42ab-bd78-97992f826164.png)
+
+Come vedi la percentuale di sopravvissuti è maggiore nella fascia 0-9 ,i bimbi hanno la più alta probabilità di sopravvivenza
+
+
+In Pyspark per fare la stessa cosa:
+
+Prima bucketizzo:
+
+```
+from pyspark.ml.feature import Bucketizer
+bucketBorders=[0,10,20,30,40,50,60,70,100]
+bucketer=Bucketizer().setSplits(bucketBorders).setInputCol("Age").setOutputCol("Age_Buckets")
+ff = bucketer.transform(dataF)
+ff.show()
+```
+![image](https://user-images.githubusercontent.com/18244055/231670517-94c5f120-be11-4675-b4cc-62fc281bca88.png)
+ 
+e poi faccio la media:
+
+```
+
+cont = ff.select('Age_Buckets').count()
+raggruppo = ff.groupby('Age_Buckets').agg(F.count('*').alias('N'), \
+                                          F.mean(F.col('Survived')).alias('means_surv'),\
+                                          F.sum('Survived').alias('surv'))\
+              .withColumn('%', (F.col('N')/ cont)*100)
+fls =raggruppo.orderBy('Age_Buckets')
+fls.show()
+```
+
+Anche se ho calcolato diverse cose la media è:
+```
+F.mean(F.col('Survived')).alias('means_surv')
+```
+ 
+![image](https://user-images.githubusercontent.com/18244055/231670686-3f626a7c-0e91-4b90-944d-d88bea9b92d8.png)
+
+
+Che poi la media è la somma degli 1 diviso N ,per esempio 0.61 è dato da 38/62.
+
+Posso una volta fatto con Pyspark lo schiacciamento il plot
+
+```
+ist =raggruppo.select('Age_Buckets','means_surv').toPandas()\
+              .sort_values(by='Age_Buckets', ascending=True)
+
+per_plot =ist.plot(kind='bar',x='Age_Buckets',y='means_surv')
+plt.show()
+```
+![image](https://user-images.githubusercontent.com/18244055/231670747-0a328ed2-1dd4-45fb-9d75-99172d2f0a41.png)
+
+
+Come vedi a parte l’ultima 8.0 che prima non era presente ,perché devo raggruppare fino a 79 anni è evidente che chi ha tra 0-10 anni ha una più alta probabilità di sopravvivenza.
+
+Posso anche plottarla così:
+```
+colors_list = ['#5cb85c','#5bc0de'] # nel caso ho una multiclasse con tre o quattro valori devi aggiungere qui altri tre o quattro valori
+# Change this line to plot percentages instead of absolute values
+ax = (percentuale_riga).plot(kind='bar',figsize=(15,4),width = 0.8,color = colors_list,edgecolor=None)
+plt.legend(labels=percentuale_riga.columns,fontsize= 14)
+plt.title("Percentage Survived in Age_group",fontsize= 16)
+
+plt.xticks(fontsize=14)
+for spine in plt.gca().spines.values():
+    spine.set_visible(False)
+plt.yticks([])
+
+# Add this loop to add the annotations
+for p in ax.patches:
+    width, height = p.get_width(), p.get_height()
+    x, y = p.get_xy() 
+    ax.annotate('{:.0%}'.format(height), (x, y + height + 0.01))
+plt.show()
+```
+![image](https://user-images.githubusercontent.com/18244055/231670827-31d03cd3-b0a4-48f2-97c6-4e0989645297.png)
+
+
+Come vedi, i sopravvissuti sono maggiorni nella classe 0-9
+
+
+Posso adesso fare includere insieme ad Age anche Sex:
+
+```
+# adesso lo vedo con un altra variabile
+cont = ff.select('Age_Buckets').count()
+raggruppo = ff.groupby('Age_Buckets','Sex').agg(F.count('*').alias('N'),\
+                                                F.mean(F.col('Survived')).alias('means_surv'),\
+                                                F.sum('Survived').alias('surv'))\
+              .withColumn('%', (F.col('N')/ cont)*100)
+fls =raggruppo.orderBy('Age_Buckets')
+fls.show()
+```
+
+![image](https://user-images.githubusercontent.com/18244055/231670929-0c6ae5a2-1194-42ad-9bec-f27897f0e03c.png)
+ 
+
+Come vedi le donne  a tutte le età hanno una probabilità maggiore di sopravvivenza.
+
+# Analisi Variabili  e Selezione Variabili
 
 * Analisi delle principali statistiche
 * Analisi Grafica
