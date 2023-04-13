@@ -1218,21 +1218,31 @@ df.where(expr &expr2)
 ```
 
 **Standardizzazione delle Varibili**
+
 Quando standardizzare i dati:
+
 1- PRIMA DELLA PCA:
 Nell'analisi dei componenti principali, le funzionalità con varianze elevate / ampie gamme, ottengono più peso rispetto a quelle con varianza bassa e, di conseguenza, finiscono per dominare illegalmente i primi componenti principali (componenti con la varianza massima). Ho usato la parola "Illegittimamente" qui, perché la ragione per cui queste caratteristiche hanno variazioni elevate rispetto alle altre è solo perché sono state misurate su scale diverse.La standardizzazione può impedirlo, dando lo stesso peso a tutte le features.
+
 2- PRIMA DEL CLUSTER:
+
 I modelli di clustering sono algoritmi basati sulla distanza, al fine di misurare le somiglianze tra osservazioni e cluster di moduli usano una metrica della distanza. Pertanto, le funzionalità con intervalli elevati avranno un'influenza maggiore sul clustering. Pertanto, è richiesta la standardizzazione prima di creare un modello di clustering.
+
 3- PRIMA DI KNN:
+
 k-nn è un classificatore basato sulla distanza che classifica le nuove osservazioni in base a misure di somiglianza (ad es. metriche della distanza) con osservazioni etichettate del set di addestramento. La standardizzazione fa sì che tutte le variabili contribuiscano equamente alle misure di somiglianza.
+
 4- PRIMA DI SVM
 Support Vector Machine cerca di massimizzare la distanza tra il piano di separazione e i vettori di supporto. Se una features ha valori molto grandi, dominerà su altre features quando si calcola la distanza. Quindi la standardizzazione dà a tutte le caratteristiche la stessa influenza sulla metrica della distanza.
 5- PRIMA DI MISURARE L'IMPORTANZA VARIABILE NEI MODELLI DI REGRESSIONE (anche la Logistica)
 È possibile misurare l'importanza delle variabili nell'analisi di regressione, adattando un modello di regressione utilizzando le variabili indipendenti standardizzate e confrontando il valore assoluto dei loro coefficienti standardizzati. Ma se le variabili indipendenti non sono standardizzate, il confronto dei loro coefficienti diventa insignificante.
+
 6- PRIMA DELLA REGRESSIONE DI LASSO E RIDGE
 Le regressioni di LASSO e Ridge pongono una penalità sull'entità dei coefficienti associati a ciascuna variabile. E la scala delle variabili influenzerà la penalità che verrà applicata ai loro coefficienti. Perché i coefficienti di variabili con varianza elevata sono piccoli e quindi meno penalizzati. Pertanto, è necessaria la standardizzazione prima di adattare entrambe le regressioni.
 Quando non standardizzare i dati.
+
 1-MODELLI DI REGRESSIONE LOGISTICA E BASATI SU ALBERI
+
 Gli algoritmi di regressione logistica e basati su albero come Albero decisionale, Foresta casuale e potenziamento del gradiente, non sono sensibili all'entità delle variabili. Quindi la standardizzazione non è necessaria prima di montare questo tipo di modelli.Anche se in casi di Regressione per gli alberi ha funzionato scalere le feature.
 Ecco l’articolo letto:
 Ha condotto un buon caso di studio su come l'errore di classificazione viene drasticamente ridotto applicando la standardizzazione e la normalizzazione dei dati delle features. Funzionerà nella maggior parte dei problemi di previsione dell'apprendimento supervisionato.
@@ -1240,7 +1250,7 @@ Tuttavia, ho avuto alcuni problemi quando l'applicazione di questo tipo di pre-e
 La  standardization delle features va fatta post imputazione dei missing.
 Prometeia: per il modello credit Ras ha inputato i missing con la mediana e poi standardizzato:
 Il primo passo che hanno fatto è elimnare le variabili con più del 55% di missing:
-
+```
 def missing(dropColumns):
     result = dropColumns.select([F.count(F.when(F.col(c).isNull(), c)).alias(c) for c in dropColumns.columns if c not in('label','key')]).toPandas().T.reset_index()
     result.columns = ['Variabili', 'count']
@@ -1251,10 +1261,10 @@ def missing(dropColumns):
     print(listdrop)
     df = dropColumns.drop(* listdrop)
     return  df
-
+```
 
 poi inputato i missing con la mediana:
-
+```
 def fill_missing_with_median(drop_na_null_cols):
     '''
     Fills missing values with median value
@@ -1266,14 +1276,11 @@ def fill_missing_with_median(drop_na_null_cols):
             outputCols=float_cols).setStrategy("median")
         out_df = imputer.fit(df).transform(df)
         return out_df 
-
-
-
-
-
+```
 
 poi standardizzato :
 
+```
 def min_max_scaled(Vector_Assembler):
     VectorAssembler = Vector_Assembler
 
@@ -1289,15 +1296,17 @@ def min_max_scaled(Vector_Assembler):
         return out_df
 
     return add_min_max_scaler(VectorAssembler)
-
+```
 
 Nota: la standardizzazione che funziona meglio è quella che :
+![image](https://user-images.githubusercontent.com/18244055/231722781-fa196c6f-64b9-4dec-ae14-b4f5723c85fa.png)
 
  
 Verifica se MinMaxScaler fa qesto di pyspark.
 Attento : il metodo usato da Prometeia non va bene per un modello di Classificazione,una volta che hanno scalato dividono il train dal test e validation ,ma cosi non va bene,il metodo che devi fare e scalare post divisione train ,test e validation ,fai apprendere lo scaler sul train e lo applichi a test e validation.
-Ecco come  Fa Manuel che è la cosa giusta.
 
+**Ecco come  Fa Manuel che è la cosa giusta.**
+```
 label_col = 'label'
 features_col = [col for col in sdf.columns if col != label_col]
 
@@ -1305,109 +1314,97 @@ features_col = [col for col in sdf.columns if col != label_col]
 assembler = VectorAssembler(inputCols=features_col, outputCol='features')
 sdf = assembler.transform(sdf)
 metadata = sdf.schema['features'].metadata  # Take the metadata with the original column names
-
-
+```
 La prima cosa che fa è predere tutto il DataFrames Spark è mette le variabili in un VectorAssembler.
 
-
-
-
-
 Dopo splitta train e test e validation
-
+```
 # Split train/validation/test sets in a stratified way (with Spark)
 sdf_train, sdf_test = model_selection.train_test_split(sdf, test_size=0.20, stratify_col=label_col)
 sdf_train, sdf_val = model_selection.train_test_split(sdf_train, test_size=0.25, stratify_col=label_col)
-
+```
 
 poi Scala sul training:
-
+```
 # Standardize features
 scaler = StandardScaler(inputCol='features', outputCol='scaledFeatures', withStd=True, withMean=True)
 scaler_fit = scaler.fit(sdf_train)  # Fit on the training set
 sdf_train = scaler_fit.transform(sdf_train)
-
+```
 infine applica sul test e validation quello che ha imparato dal training.Questo è fondamentale, è il modo giusto ,non devi rifare il fit su validation e il test e applicare ,ma applicare l’ equazione del test.
-
+```
 sdf_val = scaler_fit.transform(sdf_val)
 sdf_test = scaler_fit.transform(sdf_test)
-
+```
 
 Per estrarre il nome delle colonne per poi metterle nel modello basta che fai:
-
+```
 def extract(row):
     return (row.cust_segment_cd_desc,row.cust_prof_activity_cd_desc,row.ndg_province,row.label, )+tuple(row.scaledFeatures.toArray().tolist())
 
 final_data = scaledData.select("cust_segment_cd_desc","cust_prof_activity_cd_desc","ndg_province","label","scaledFeatures").rdd.map(extract).toDF(["cust_segment_cd_desc","cust_prof_activity_cd_desc","ndg_province","label"] + double_cols)
-
-
-
+```
 la perte importante è row.scaledFeatures che avevi messo nello StandarScaler come output outputCol="scaledFeatures".
 
 Quidi se applichi dopo il VectoAssembler delle trasformazioni di Spark ml devi ricordariti l’output e quindi usare questo metodo di estrazione delle variabili
 
-
-
-
-Tipi di Scaler
+**Tipi di Scaler**
 Nota: Alla fine i due scaling che non sono condizionati dalla presenza degli outliers sono :
-•	RobustScaler
-•	QuantileTrasformer
+* RobustScaler
+* QuantileTrasformer
 
 Vediamo i diversi tipi di scaler.
 Ogni trasformazione viene tracciata mostrando due funzioni trasformate, con il diagramma a sinistra che mostra l'intero set di dati e la destra ingrandita per mostrare il set di dati senza i valori anomali marginali. Una grande maggioranza dei campioni è compattata in un intervallo specifico, [0, 10] per il reddito mediano e [0, 6] per il numero di famiglie. Nota che ci sono alcuni valori anomali marginali (alcuni blocchi hanno più di 1200 famiglie). Pertanto, una pre-elaborazione specifica può essere molto utile a seconda dell'applicazione. Di seguito, presentiamo alcune intuizioni e comportamenti di tali metodi di pre-elaborazione in presenza di valori anomali marginali.
+![image](https://user-images.githubusercontent.com/18244055/231724174-d461f182-cd6f-4f94-bcf9-96e4a7b2f759.png)
  
 il grafico a sinistra è uno zoom di quello a destra.
-StandardScaler
-StandardScaler rimuove la media e ridimensiona i dati in base alla varianza dell'unità. Tuttavia, gli outlier hanno un'influenza nel calcolare la media empirica e la deviazione standard che riducono l'intervallo dei valori delle caratteristiche come mostrato nella figura a sinistra in basso. Si noti in particolare che poiché i valori anomali su ciascuna caratteristica hanno dimensioni diverse, la diffusione dei dati trasformati su ciascuna caratteristica è molto diversa: la maggior parte dei dati si trova nell'intervallo [-2, 4] per la caratteristica di reddito mediano trasformata mentre la stessa i dati vengono compressi nell'intervallo più piccolo [-0,2, 0,2] per il numero trasformato di famiglie.
 
+**StandardScaler**
+StandardScaler rimuove la media e ridimensiona i dati in base alla varianza dell'unità. Tuttavia, gli outlier hanno un'influenza nel calcolare la media empirica e la deviazione standard che riducono l'intervallo dei valori delle caratteristiche come mostrato nella figura a sinistra in basso. Si noti in particolare che poiché i valori anomali su ciascuna caratteristica hanno dimensioni diverse, la diffusione dei dati trasformati su ciascuna caratteristica è molto diversa: la maggior parte dei dati si trova nell'intervallo [-2, 4] per la caratteristica di reddito mediano trasformata mentre la stessa i dati vengono compressi nell'intervallo più piccolo [-0,2, 0,2] per il numero trasformato di famiglie.
+![image](https://user-images.githubusercontent.com/18244055/231724234-455f4bc3-1638-4bd6-a03b-6aacbb70edcf.png)
  
 StandardScaler non può quindi garantire scale di caratteristiche bilanciate in presenza di valori anomali.
 
  
+![image](https://user-images.githubusercontent.com/18244055/231724268-58071a26-5c7e-4b07-8ac9-1d4fec1b33bd.png)
 
-MinMaxScaler
+
+**MinMaxScaler**
 MinMaxScaler ridimensiona il set di dati in modo tale che tutti i valori delle funzionalità siano compresi nell'intervallo [0, 1], come mostrato nel riquadro di destra in basso. Tuttavia, questo ridimensionamento comprime tutti gli inlier nell'intervallo ristretto [0, 0,005] per il numero trasformato di famiglie.
 Come StandardScaler, MinMaxScaler è molto sensibile alla presenza di valori anomali.
 
+![image](https://user-images.githubusercontent.com/18244055/231724329-68d8558e-f44b-4639-b509-2c1d9e12291e.png)
  
-
- 
-
+![image](https://user-images.githubusercontent.com/18244055/231724349-5a3f9914-23b7-4a65-b8f4-d38632797921.png)
 
 Questa trasformazione è la meno indicata ,era quella usata Da Renzo nelle serie,come vedi riduce molto la varianza ,quindi meglio non usarla.
 
 
-Normalizer
+**Normalizer**
 Il normalizzatore ridimensiona il vettore per ogni campione in modo che abbia una norma unitaria, indipendentemente dalla distribuzione dei campioni. Può essere visto su entrambe le figure sottostanti in cui tutti i campioni sono mappati sul cerchio unitario. Nel nostro esempio le due funzionalità selezionate hanno solo valori positivi; pertanto i dati trasformati si trovano solo nel quadrante positivo. Questo non sarebbe il caso se alcune caratteristiche originali avessero un mix di valori positivi e negativi.
 
- 
+![image](https://user-images.githubusercontent.com/18244055/231724414-0134686d-1800-4ebe-ac15-02fc356f580f.png)
 
-RobustScaler
+
+**RobustScaler**
 A differenza dei precedenti scaler, le statistiche di centratura e ridimensionamento di questo scaler si basano su percentili e non sono quindi influenzate da un numero limitato di valori anomali marginali molto grandi. Di conseguenza, l'intervallo risultante dei valori delle feature trasformate è maggiore rispetto ai precedenti scaler e, cosa ancora più importante, sono approssimativamente simili: per entrambe le feature la maggior parte dei valori trasformati si trova in un intervallo [-2, 3] come si vede nello zoom- in figura. Si noti che gli stessi valori anomali sono ancora presenti nei dati trasformati. Se è desiderabile un ritaglio anomalo separato, è necessaria una trasformazione non lineare (vedere di seguito).
 
+![image](https://user-images.githubusercontent.com/18244055/231724464-b64ad0a6-63a9-4a18-85cd-ced85c30ac40.png)
  
 
-
-QuantileTransformer (uniform output)
+**QuantileTransformer (uniform output)**
 
 [QuantileTransformer applica una trasformazione non lineare in modo tale che la funzione di densità di probabilità di ciascuna caratteristica sia mappata su una distribuzione uniforme. In questo caso, tutti i dati saranno mappati nell'intervallo [0, 1], anche gli outlier che non possono più essere distinti dagli inlier.](https://scikit-learn.org/stable/auto_examples/preprocessing/plot_all_scaling.html#quantiletransformer-uniform-output)
 
 [Come RobustScaler, QuantileTransformer è robusto per i valori anomali, nel senso che l'aggiunta o la rimozione di valori anomali nel set di addestramento produrrà all'incirca la stessa trasformazione sui dati dati. Ma contrariamente a RobustScaler, QuantileTransformer farà anche collassare automaticamente qualsiasi valore anomalo impostandoli sui limiti di intervallo definiti a priori (0 e 1).](https://scikit-learn.org/stable/auto_examples/preprocessing/plot_all_scaling.html#quantiletransformer-uniform-output)
 
- 
+ ![image](https://user-images.githubusercontent.com/18244055/231724509-b408fc9e-ab20-4d02-b9d9-5c80b42d29cc.png)
 
 
+**Relazione con variabile Target**
 
-
-
-
-
-
-
-
-Relazione con variabile Target
 Prendo alcune variabili e vedo la relazione con la variabile Target.
+```
 import seaborn as sns
 import matplotlib.pyplot as plt
 sns.set()   
@@ -1428,19 +1425,11 @@ for i in range(X.shape[1]):
 
 plt.tight_layout()
 plt.show()
-
- 
-
-
-
-
-
-
-
-
+```
+![image](https://user-images.githubusercontent.com/18244055/231724697-1feaf08d-2ff4-4704-a8eb-893b0e830743.png)
 
 Prendo ad esempio 2 variabili continue e vedo la relazione con variabile target:
-
+```
 import matplotlib.pyplot as plt
 import seaborn as sns
 def numeric(complete_2019_distinct_df):
@@ -1470,10 +1459,13 @@ def numeric(complete_2019_distinct_df):
                 sns.violinplot(x='label', y=df[row[1]], data=df,legend_out=False) # metto .twinx() e twiny altrimenti i due grafici hanno le stesse scale e non vanno bene
     fig.tight_layout() 
     plt.show()
-
+```
  
+![image](https://user-images.githubusercontent.com/18244055/231724822-5d232ab5-3283-4199-b457-3a9f2ceeecd6.png)
+
 Questi grafici però non ti dicono molto una cosa che puoi fare è analizzare una variabile vs la target.
 Bucketizzo la variabile continua in 6 o più bucket e conto la propozione di 1 all’interno dei singoli bucket
+```
 def quantile(base_model_1, complete_2019_distinct_df):
     from pyspark.ml.feature import QuantileDiscretizer
     
@@ -1492,21 +1484,15 @@ def quantile(base_model_1, complete_2019_distinct_df):
     )
 
     return rr
-
+```
  
+![image](https://user-images.githubusercontent.com/18244055/231724912-e464a16f-acb4-48bf-98a3-262fb22524a5.png)
+
 Come vedi nel primo bucket che va da 0.03 a 12 ho un probabilità di 1 pari al 9%.Se vedi è decresente man mano che aumentanoi mesi.
-
 N:B prova a fare più bucket più di 6,vedi se ci sono picchi o meno cosi si affoga un po’ tutto
-
-
-
-
-
-
-
-
 Posso fare un grafico che ho trovato in un librto.Prima cosa devi trasformare la variabile continua in intero:
 
+```
 import matplotlib.pyplot as plt
 import seaborn as sns
 import pandas as pd
@@ -1521,11 +1507,13 @@ def numeric_1(complete_2019_distinct_df):
     plt.tight_layout()
     plt.show()
     return None
-
+```
 Metto in relazione la variabile target con la variabile 'tan_last_pp'
- 
+![image](https://user-images.githubusercontent.com/18244055/231725089-910258df-44f3-4534-8482-2b8ff31f68d6.png)
+
 La probabilità più alta del 8% la ho tra i tan 5-6%.
 Questa la funzione plot_prob_progression
+```
 def plot_prob_progression(x, y, x_intervals=7, use_quartiles=False,\
                           xlabel=None, ylabel=None, title=None, model=None, X_df=None, x_col=None,\
                          mean_line=False, figsize=(12,6), x_margin=0.01):
@@ -1629,9 +1617,9 @@ def discretize(v, v_intervals, use_quartiles=False, use_continuous_bins=False):
         bins = v_intervals
                        
     return v, bins
-
-Un grafico simile lo puoi fare con la libreria  ,inoltre la variabile non deve avere missing
-
+```
+Un grafico simile lo puoi fare con la libreria  pdpbox,inoltre la variabile non deve avere missing
+```
 from pdpbox import pdp, info_plots
 import pdpbox 
 import matplotlib.pyplot as plt
@@ -1647,17 +1635,16 @@ def unnamed_1_1_1_3_2( outTest):
         df=df, feature='numero_mesi_erogazione_last_pp', feature_name='numero_mesi_erogazione_last_pp', target='label')
     plt.tight_layout()
     plt.show()
-
-
- 
+```
+![image](https://user-images.githubusercontent.com/18244055/231725321-430b8caa-84c6-4127-aa6b-d240967bf34d.png)
 
 Questa è la probabilità media
 Anche se i bims sono diversi è uguale a questo:
  
-
-
+![image](https://user-images.githubusercontent.com/18244055/231725368-056bda24-98ec-42a0-b660-372b5c0794fb.png)
 
 Possiamo fare un grafico separato tra 0 e 1 della variabile continua
+```
 import matplotlib.pyplot as plt
 import seaborn as sns
 def numeric_2(complete_2019_distinct_df):
@@ -1679,20 +1666,15 @@ def numeric_2(complete_2019_distinct_df):
     fig.tight_layout() 
     plt.show()
     return None
+```
+![image](https://user-images.githubusercontent.com/18244055/231725746-395c3f46-09bb-477f-8f31-75cba5ac3112.png)
 
  
 Puoi vedere che gli 1 sono più concentrati intorno a 6 di tan
 
-
-
-
-
-
-
-
-
-Relazione due variabili continue e variabile Target
+**Relazione due variabili continue e variabile Target**
 Un grafico che puoi fare è vedere come duve variabili interaggiscono con la variabile target:
+```
 import matplotlib.pyplot as plt
 import seaborn as sns
 def numeric_2_1_1(complete_2019_distinct_df):
@@ -1712,19 +1694,20 @@ def numeric_2_1_1(complete_2019_distinct_df):
     fig.tight_layout() 
     plt.show()
     return None
+```
+![image](https://user-images.githubusercontent.com/18244055/231727155-32245137-a812-442e-96b9-7ef9ad6a9487.png)
 
- 
 Non ti dice molto ,forse che gli 1 sono la maggior parte prima dei 120 della erogazione del prestito e poi che hai una maggiore concentrazione di 1 dopo un tan di 6 e minore di 11.
 
-
-
-Da quale variabile partire per analisi
+**Da quale variabile partire per analisi**
 Un componente chiave nel flusso di lavoro di modellazione consiste nell'esplorare la relazione tra potenziali predittori e la variabile di target. Per capire da quale variabile iniziare ho diverismi metodi:
-•	Correlazione tra variabili con variabile target 
-•	Feature importance & Shap feature importance
-•	Grafici con variabile target
-Correlazione tra variabili con variabile target 
+* Correlazione tra variabili con variabile target 
+* Feature importance & Shap feature importance
+* Grafici con variabile target
+
+**Correlazione tra variabili con variabile target**
 La prima cosa che ho fatto è inputare i missing  ed eliminare le variabili che presentano più del 60% di missing
+```
 def per_analisi(complete_2019_distinct_df):
     df = complete_2019_distinct_df
     
@@ -1755,15 +1738,12 @@ def per_analisi(complete_2019_distinct_df):
     var_inputate = [col for col,col_type in df.dtypes if '_imputer' in col]
     df = df.select(['label'] + string_cols + var_inputate)
     return df.drop('customer_key','dt_riferimento','modello_di_riferimento','ndg_sige_ptf_tp','hh_key','privacy_profilazione')
-
+```
     
-Importante: Inputer di pyspark va in errore se hai delle variabili che sono completamente a missing.Quindi devi prima escludere eventuali variabili con soli missing.
-
-
-
+**Importante**: Inputer di pyspark va in errore se hai delle variabili che sono completamente a missing.Quindi devi prima escludere eventuali variabili con soli missing.
 
 Adesso ho fatto un one-ho-encoding delle variabili categoriche
-
+```
 def per_analisi_due(per_analisi):
     # variabili categoriche
 
@@ -1793,8 +1773,9 @@ def per_analisi_due(per_analisi):
         fd = fd.drop(f'{cat}_idx',f'{cat}_idx_vec')               
 
     return fd.drop(* categories)
-
+```
 Ed in fine calcolato la correlazione di spearmn su tutte le colonne, Importante devi mettere la colonna label per ultima nel dataframes ,come ultima colonna altrimenti non ti resituisce giusto il dataframes con le correlazioni.
+```
 import pandas as pd
 import scipy 
 import numpy as np
@@ -1812,5 +1793,5 @@ def corr_feature(per_analisi_due):
     return spark.createDataFrame(aa
                       # np.absolute
     )
-
+```
 Come vedi ho dovuto farlo su un campio di 300.000 altrimenti mi andava in errore
