@@ -2873,7 +2873,61 @@ display(temp)
 ```
 
 
- 
+# Missing Numeriche
+
+ L’imputazione dei missing  la posso fare n due modi :
+* Imputer di spark
+* Creare un dataframes tramite spark contenente per ogni variabile il valore da sostituire per ogni variabile
+
+**Imputer di Pyspark**
+La mediana è spesso una scelta migliore della media. La mediana garantisce che metà dei dati sia superiore al valore dato e metà dei dati sia inferiore. La media, al contrario, è vulnerabile agli outlier.Importante se hai una variabile che ha tanti missing va in errore devi eliminare.
+```   
+def get_imputer(df):
+        from pyspark.ml.feature import Imputer
+        float_cols = [col for col,col_type in df.dtypes if col_type == 'double']
+        imputer = Imputer(inputCols=float_cols, \
+            outputCols=float_cols).setStrategy("median")
+        out_df = imputer.fit(df).transform(df)
+        return out_df 
+
+    df = get_imputer(df) 
+```
+
+Inputer lo devo salvare con **foundry_ml** e poi utilizzarlo per applicarlo all’application
+
+**Creare un dataframes tramite spark contenente per ogni variabile il valore da sostituire per ogni variabile**
+Sostituisco i missing con la mediana, posso anche prendere la media.Lo faccio per le sole variabili numeriche:
+```
+def median(unnamed):
+    from pyspark.sql.types import StructField, StructType, StringType, ArrayType
+    num_cols = [f.name for f in unnamed.schema.fields if not isinstance(f.dataType, StringType)]
+    df =  unnamed.select(*num_cols).fillna(0)\
+                 .summary().filter("summary = '50%'").toPandas() #mi estrggo la mediana
+    df_unpivoted = df.T.reset_index()
+    df_unpivoted.columns = ['variabile', 'mediana'] 
+    return spark.createDataFrame(df_unpivoted)
+```
+
+Devi mettere fillna(0) qyesto perché in questo esempio haivariabili con più del 50% di missing ,qui devi capire cosa fare ,lo fai perché latrimenti ti dirà che per alcune variabili la mediana è uguale a none e il passo dopo ti va in errore nel fillna
+mi resituiece il seguente dataframes : 
+
+![image](https://user-images.githubusercontent.com/18244055/231766411-e2e3122d-056b-42f5-b3e4-c4f6ce72f618.png)
+
+
+Lo applico al dataset 
+```
+def unnamed_1(unnamed, median):
+    import pandas as pd
+    median = median.filter(~F.col('variabile').isin(['label','summary']))
+    df = median.toPandas()
+    dizionario = pd.Series(df['mediana'].values,index=df['variabile']).to_dict()
+    print(dizionario)
+    return unnamed.fillna(dizionario)
+```
+
+Adesso non hai missing
+
+
 
 
 
