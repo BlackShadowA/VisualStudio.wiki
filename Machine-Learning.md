@@ -284,14 +284,16 @@ Calcolare i limiti:
 * Limite inferiore (Lower bound): Q1−1.5∗IQR
 * Limite superiore(Upper bound):Q3+1.5∗IQR
 * Segnalare tutti i punti al di fuori dei limiti come  outlier.
+
 La prima cosa che devo fare è creare una lista con le variabili su cui voglio calcolare gli outliers:
 
-
+```
 variabili = ['Age','Fare']
+```
 
 devo usare queste due funzioni:
 
-
+```
 def calculate_bounds(df,features):
     bounds = {
         c: dict(
@@ -320,22 +322,20 @@ def flag_outliers(df ,features):
             for c in features
         ]
     )
-
+```
 
 la prima funzione viene richiamata dalla seconda la seconda funzione vuole un dataframes spark è l’elenco delle variabili su cui voglio trovare gli outliers.
-
-
-
+```
 dataF_con_Outliers = flag_outliers(dataF, variabili)
 dataF_con_Outliers .show()
-
-
-
+```
 variabili l’ho definito prima:
 
+```
 variabili = ['Age','Fare']
-
+```
  
+![image](https://user-images.githubusercontent.com/18244055/231668303-dd0419dd-e5cf-4ed9-981e-1bdfb987cd18.png)
 
 
 come vedi ho due nuove variabili Age_outlier ,fare_outlier in cui ho segnato ad 1 i valori anomali secondo IQR
@@ -343,4 +343,4 @@ come vedi ho due nuove variabili Age_outlier ,fare_outlier in cui ho segnato ad 
 Posso decidere di eliminarli ,io prima li conterei e dopo caipre ,posso anche vedere se ci sono differenze tra gli 1 e gli 0 ,esempio delle Afi molto alte negli ! degli scoperti potrebbero essere degli outliers ,mentre se visti tutti 1 e 0 no. Puoi pensare di escluderli nel caso degli 1.Valuta.
 
 
-Per eliminare tutte le righe le cui colonne presentano degli outliers vedi il documento outliers.
+_Per eliminare tutte le righe le cui colonne presentano degli outliers vedi il documento outliers._
