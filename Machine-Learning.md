@@ -869,3 +869,305 @@ Posso decidere di eliminarli ,io prima li conterei e dopo caipre ,posso anche ve
 
 
 _Per eliminare tutte le righe le cui colonne presentano degli outliers vedi il documento outliers._
+
+# Analisi delle variabili Prima e post modello.
+
+**Variabili numeriche**
+
+Prima di fare un modello devi analizzare le variabili ,esempio puoi concentrati su alcune in particolare o vedere le più importanti del modello.Vediamo esempio la variabile continua Age, labucketizzata ed analzzata in funzione della variabile target prima del modello
+ 
+```
+age_labels = ['0-9', '10-19', '20-29', '30-39', '40-49', '50-59', '60-69', '70-79']
+titanic_df['age_group'] = pd.cut(titanic_df.Age, range(0, 81, 10), right=False, labels=age_labels)
+print(titanic_df.groupby(['age_group']).Survived.mean())
+```
+![image](https://user-images.githubusercontent.com/18244055/231672047-0de29624-0f99-46ca-9576-f5a9e48f666b.png)
+
+
+Come vedi la percentuale di sopravvissuti è maggiore nella fascia 0-9 ,i bimbi hanno la più alta probabilità di sopravvivenza
+
+Adesso faccio il grafico:
+
+```
+per_hist = titanic_df.groupby('age_group').agg({'Survived':'mean'})
+plot = per_hist.reset_index().plot(kind='bar', x='age_group', y='Survived')
+plt.show()
+```
+
+nota bene il groupby è quasi uguale a quello di Pyspark in Pandas
+
+![image](https://user-images.githubusercontent.com/18244055/231672163-4bda17d8-d327-431e-82b6-d85f89fbd7b5.png)
+
+O più elegante è migliore vedere cosi:
+```
+# tr è un dataframes pandas
+tr =titanic_df.groupby(['age_group','Survived']).age_group.count().unstack()
+```
+Importante ricordati di mettere la variabile target per seconda nel group by .
+queto mi restituisce un Dataframes Pandas cosi :
+
+ 
+![image](https://user-images.githubusercontent.com/18244055/231672280-ceca2824-f6e7-4b87-b9db-cc8b41e2bbd7.png)
+
+poi mi calcolo la percentuale di riga
+```
+percentuale_riga = tr.div(tr.sum(1), axis=0)
+```
+![image](https://user-images.githubusercontent.com/18244055/231672349-4377faf5-c55b-4ae0-96ad-9cc81c2014f6.png)
+
+Adesso plotto:
+
+```
+colors_list = ['#5cb85c','#5bc0de'] # nel caso ho una multiclasse con tre o quattro valori devi aggiungere qui altri tre o quattro valori
+# Change this line to plot percentages instead of absolute values
+ax = (percentuale_riga).plot(kind='bar',figsize=(15,4),width = 0.8,color = colors_list,edgecolor=None)
+plt.legend(labels=percentuale_riga.columns,fontsize= 14)
+plt.title("Percentage Survived in Age_group",fontsize= 16)
+
+plt.xticks(fontsize=14)
+for spine in plt.gca().spines.values():
+    spine.set_visible(False)
+plt.yticks([])
+
+# Add this loop to add the annotations
+for p in ax.patches:
+    width, height = p.get_width(), p.get_height()
+    x, y = p.get_xy() 
+    ax.annotate('{:.0%}'.format(height), (x, y + height + 0.01))
+plt.show()
+```
+![image](https://user-images.githubusercontent.com/18244055/231672413-a5f00a30-5e31-4d18-b893-9afa0b72ee2e.png)
+
+Come vedi, i sopravvissuti sono maggiorni nella classe 0,1
+**Adesso applico il modello:**
+```
+train = dataF.select('PassengerID','Survived','Pclass','Parch','Fare','Age','Sex')
+passenger_id = train.toPandas()[['PassengerID','Pclass','Age']]#keep due colonne
+x = train.toPandas().drop('Survived', axis =1)
+y = train.toPandas().pop('Survived')
+
+def get_schema(df):
+    schema = df.dtypes.apply(lambda x: x.name).to_dict()
+    dct2 = {}
+    for c, t in schema.items():
+        if t == 'object':
+            dct2[c] = 'category'
+        else:
+            dct2[c] = t
+    return dct2
+
+#####################################################
+# Train del modello                                 #
+#####################################################
+schema = get_schema(x)
+x = x.astype(schema, copy=False)
+
+print(x.dtypes)
+
+model = lgb.LGBMClassifier(
+    class_weight='balanced',
+    #is_unbalance=True,
+    #boost_from_average=False,
+    learning_rate=0.01,
+    n_estimators=10000,
+    subsample=1 - np.e**-1,
+    subsample_freq=1,
+    #colsample_bytree=np.sqrt(n_features) / n_features,
+    #num_leaves=7,
+    importance_type='gain',
+)
+
+model.fit(x,y)
+```
+
+lo riapplico al train in questo caso,ma lo devi vedere sul test:
+
+```
+y_pred = np.round(model.predict(x)).astype(int)
+output_df = pd.DataFrame({'Survived_pred': y_pred})
+insieme = pd.concat([passenger_id,output_df],axis =1)
+print(insieme)
+
+
+     PassengerID  Pclass   Age  Survived_pred
+0              1       3  22.0              0
+1              2       1  38.0              1
+2              3       3  26.0              1
+3              4       1  35.0              1
+4              5       3  35.0              0
+..           ...     ...   ...            ...
+886          887       2  27.0              0
+887          888       1  19.0              1
+
+```
+
+Riapplico il bucket per age :
+
+```
+age_labels = ['0-9', '10-19', '20-29', '30-39', '40-49', '50-59', '60-69', '70-79']
+insieme['age_group'] = pd.cut(insieme.Age, range(0, 81, 10), right=False, labels=age_labels)
+```
+e plotto:
+
+```
+per_hist = insieme.groupby('age_group').agg({'Survived_pred':'mean'})
+plot = per_hist.reset_index().plot(kind='bar', x='age_group', y='Survived_pred')
+plt.show()
+```
+![image](https://user-images.githubusercontent.com/18244055/231672881-521e0093-be81-4bde-b2f1-3ddcd658c8d5.png)
+
+**Faccio il confronto prima e dopo**
+ 
+![image](https://user-images.githubusercontent.com/18244055/231673020-bbaea0dd-df89-451a-95dc-64f2f9587d3f.png)
+![image](https://user-images.githubusercontent.com/18244055/231673045-e7b35a64-887a-4dd5-be53-9c9af1cacc94.png)
+
+_Sono uguali ,ma potrebbe non essere cosi_
+
+**In Pyspark faccio la stessa cosa:**
+
+Prima bucketizzo:
+
+```
+from pyspark.ml.feature import Bucketizer
+bucketBorders=[0,10,20,30,40,50,60,70,100]
+bucketer=Bucketizer().setSplits(bucketBorders).setInputCol("Age").setOutputCol("Age_Buckets")
+ff = bucketer.transform(dataF)
+ff.show()
+```
+![image](https://user-images.githubusercontent.com/18244055/231673315-a2cc97cc-83d3-47c5-8384-938b146e0fef.png)
+
+e poi faccio la media:
+
+```
+cont = ff.select('Age_Buckets').count()
+raggruppo = ff.groupby('Age_Buckets').agg(F.count('*').alias('N'), \
+                                          F.mean(F.col('Survived')).alias('means_surv'),\
+                                          F.sum('Survived').alias('surv'))\
+              .withColumn('%', (F.col('N')/ cont)*100)
+fls =raggruppo.orderBy('Age_Buckets')
+fls.show()
+```
+![image](https://user-images.githubusercontent.com/18244055/231673370-2a1e22ab-5992-4e5d-a79d-36a182bb6d21.png)
+
+Anche se ho calcolato diverse cose la media è:
+
+```
+F.mean(F.col('Survived')).alias('means_surv')
+```
+ 
+Che poi la media è la somma degli 1 diviso N ,per esempio 0.61 è dato da 38/62.
+
+Posso una volta fatto con Pyspark lo schaicciamento il plot
+```
+ist =raggruppo.select('Age_Buckets','means_surv').toPandas()\
+              .sort_values(by='Age_Buckets', ascending=True)
+
+per_plot =ist.plot(kind='bar',x='Age_Buckets',y='means_surv')
+plt.show()
+```
+ 
+![image](https://user-images.githubusercontent.com/18244055/231673487-b1098f82-e042-406c-8c9f-8d111baf0fbf.png)
+
+Come vedi a parte l’ultima 8.0 che prima non era presente ,perché devo raggruppare fino a 79 anni è evidente che chi ha tra 0-10 anni ha una più alta probabilità di sopravvivenza.
+
+
+
+**Variabili categoriche**
+
+Posso fare lo stesso per una variabile categorica esempio Pclass, pre modello:
+
+```
+per_analisi = dataF.groupBy('Pclass').agg(F.mean('Survived').alias('mean_sur'))
+per_analisi.show()
+
+
++------+-------------------+
+|Pclass|           mean_sur|
++------+-------------------+
+|     1| 0.6296296296296297|
+|     3|0.24236252545824846|
+|     2|0.47282608695652173|
++------+-------------------+
+```
+
+come vedi i viaggiatori di prima classe sono sopravvissuti il 62%
+faccio anche in questo caso il grafico:
+
+```
+per_hist = per_analisi.toPandas()
+plot = per_hist.plot(kind='bar', x='Pclass', y='mean_sur')
+plt.show()
+```
+![image](https://user-images.githubusercontent.com/18244055/231673708-076dc5ca-d751-48ab-9c5b-088a55601e85.png)
+
+ 
+
+ho circa piu del 60 % di sopravvissuti nella prima classe nella seconda quasi il 50%
+
+
+Anche qui posso fare il grafico che è  maggiormanete utile ,per variabile categorica:
+
+
+# tr è un dataframes pandas
+tr =titanic_df.groupby(['Pclass','Survived']).Pclass.count().unstack()
+percentuale_riga = tr.div(tr.sum(1), axis=0)
+
+colors_list = ['#5cb85c','#5bc0de'] # nel caso ho una multiclasse con tre o quattro valori devi aggiungere qui altri tre o quattro valori
+# Change this line to plot percentages instead of absolute values
+ax = (percentuale_riga).plot(kind='bar',figsize=(15,4),width = 0.8,color = colors_list,edgecolor=None)
+plt.legend(labels=percentuale_riga.columns,fontsize= 14)
+plt.title("Percentage Survived in Pclass",fontsize= 16)
+
+plt.xticks(fontsize=14)
+for spine in plt.gca().spines.values():
+    spine.set_visible(False)
+plt.yticks([])
+
+# Add this loop to add the annotations
+for p in ax.patches:
+    width, height = p.get_width(), p.get_height()
+    x, y = p.get_xy() 
+    ax.annotate('{:.0%}'.format(height), (x, y + height + 0.01))
+plt.show()
+
+
+ 
+
+Se li guardi i due grafici comunque ti danno la stessa informazione nella classe 2 ho il 63% di sopravvissuti.
+
+
+Faccio lo stesso post:
+
+
+per_analisi = insieme.groupby('Pclass').agg({'Survived_pred':'mean'})
+per_hist =per_analisi.reset_index()
+plot = per_hist.plot(kind='bar', x='Pclass', y='Survived_pred')
+plt.show()
+
+
+ 
+
+Se vedi bene prima di aveva messo la 2 classe dopo 
+
+
+Analisi tra due variabili
+
+Posso adesso fare includere insieme ad Age anche Sex:
+
+
+# adesso lo vedo con un altra variabile
+cont = ff.select('Age_Buckets').count()
+raggruppo = ff.groupby('Age_Buckets','Sex').agg(F.count('*').alias('N'),\
+                                                F.mean(F.col('Survived')).alias('means_surv'),\
+                                                F.sum('Survived').alias('surv'))\
+              .withColumn('%', (F.col('N')/ cont)*100)
+fls =raggruppo.orderBy('Age_Buckets')
+fls.show()
+
+
+ 
+
+Come vedi le donne a tutte le età hanno una probabilità maggiore di sopravvivenza.
+
+
+
