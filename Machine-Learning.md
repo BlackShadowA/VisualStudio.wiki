@@ -872,6 +872,10 @@ _Per eliminare tutte le righe le cui colonne presentano degli outliers vedi il d
 
 # Analisi delle variabili Prima e post modello.
 
+Vedremo 
+* Variabili Numeriche
+* Variabili Categoriche
+
 **Variabili numeriche**
 
 Prima di fare un modello devi analizzare le variabili ,esempio puoi concentrati su alcune in particolare o vedere le più importanti del modello.Vediamo esempio la variabile continua Age, labucketizzata ed analzzata in funzione della variabile target prima del modello
@@ -1100,14 +1104,13 @@ plt.show()
 ```
 ![image](https://user-images.githubusercontent.com/18244055/231673708-076dc5ca-d751-48ab-9c5b-088a55601e85.png)
 
- 
 
 ho circa piu del 60 % di sopravvissuti nella prima classe nella seconda quasi il 50%
 
 
 Anche qui posso fare il grafico che è  maggiormanete utile ,per variabile categorica:
 
-
+```
 # tr è un dataframes pandas
 tr =titanic_df.groupby(['Pclass','Survived']).Pclass.count().unstack()
 percentuale_riga = tr.div(tr.sum(1), axis=0)
@@ -1129,32 +1132,31 @@ for p in ax.patches:
     x, y = p.get_xy() 
     ax.annotate('{:.0%}'.format(height), (x, y + height + 0.01))
 plt.show()
-
-
- 
+```
+![image](https://user-images.githubusercontent.com/18244055/231673997-59607c20-422a-4946-840e-9d7399467ed5.png)
 
 Se li guardi i due grafici comunque ti danno la stessa informazione nella classe 2 ho il 63% di sopravvissuti.
 
 
 Faccio lo stesso post:
 
-
+```
 per_analisi = insieme.groupby('Pclass').agg({'Survived_pred':'mean'})
 per_hist =per_analisi.reset_index()
 plot = per_hist.plot(kind='bar', x='Pclass', y='Survived_pred')
 plt.show()
-
-
+```
+![image](https://user-images.githubusercontent.com/18244055/231674085-ef43ae79-1f86-4de8-81c0-84606ef445b3.png)
  
 
 Se vedi bene prima di aveva messo la 2 classe dopo 
 
 
-Analisi tra due variabili
+**Analisi tra due variabili**
 
 Posso adesso fare includere insieme ad Age anche Sex:
 
-
+```
 # adesso lo vedo con un altra variabile
 cont = ff.select('Age_Buckets').count()
 raggruppo = ff.groupby('Age_Buckets','Sex').agg(F.count('*').alias('N'),\
@@ -1163,7 +1165,8 @@ raggruppo = ff.groupby('Age_Buckets','Sex').agg(F.count('*').alias('N'),\
               .withColumn('%', (F.col('N')/ cont)*100)
 fls =raggruppo.orderBy('Age_Buckets')
 fls.show()
-
+```
+![image](https://user-images.githubusercontent.com/18244055/231674184-c6fb8bc3-022f-4741-ad3e-247b2604dcae.png)
 
  
 
