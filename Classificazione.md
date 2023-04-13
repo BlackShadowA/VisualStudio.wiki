@@ -2928,6 +2928,4818 @@ def unnamed_1(unnamed, median):
 Adesso non hai missing
 
 
+# Feature Selection
+
+* Metodi Basati sui filtri
+* Classe con prima selezione delle feature
+* Scegliere numero di variabili da lasciare nel modello (Metodo Lorenzo)
+* Metodo basato su Pyspark (Lorenzo)
+* BorutaShap (questo metodo è importantissimo, è il primo che devi usare)
+* Permutation Variable selection
+* Shap Feature Selection
+* BORUTA
+* BORUTA SHAP
+* RECURSIVE FEATURE ELIMINATION (RFE)
+* RECURSIVE FEATURE ELIMINATION (RFE) SHAP
+* RECURSIVE FEATURE ADDITION (RFA) 
+* RECURSIVE FEATURE ADDITION (RFA) SHAP
+* Cross Validation in Sklearn K-Fold Stratified K-Fold (Stratified K-Fold è ottima per variabili target sbilanciate)
+* Diversi metodi messi insieme (Correlazione di Pearson,Chi-squared,Recursive Feature elimination,Lasso,SelectFromModel)
+* Tecniche selezione Features(tra cui VIF,P-value questa parte la devi vedere bene)
+* Colonne Collineari
+* Lasso Regression
+* Recursive Feature Elimination
+* Mutual Information
+* Analisi del componenti principale
+* Importanza delle features
+* Permutation Importance 
+* Variance Inflation Factor (VIF)
+* LDA
+* Mean Decrease in Impurity
+* Drop column importance a.k.a Leave One Co-variate Out (LOOC)
+
+**Metodi Basati sui filtri**
+Con questi metodi elimini le prime variabili in modo certo.
+
+**Variabile categoriche**
+Per le variabili categoriche si eliminano le variabili che hanno un solo valore
+```
+# per le categoriche se hanno un valore univoco
+colonne_categoriche =  df.select_dtypes([bool, object]).columns
+categoriche_costanti = df[colonne_categoriche].nunique()[lambda x : x<2].index.tolist()
+print(f'variabili categoriche univoche = {categoriche_costanti}')
+```
+
+mi restituisce una lista di eventuali variabili con una sola modalità
+Variabile continue
+Dai modelli si eliminano le variabili che hanno varianza bassisima.L’ho applico al dataset con i valori missing inputati, prova a farlo anche per un dataset che non ha missing inputati:
+
+import numpy as np
+from sklearn.feature_selection import VarianceThreshold
+#eliminazione variabili con  varianza zero
+# si effettua solo sulle variabili numeriche
+df = miss_imputation.toPandas()
+colonne_numeriche = df.select_dtypes([np.number]).columns
+num_const=VarianceThreshold(threshold=0)
+num_const.fit(df[colonne_numeriche])
+variabili_numeriche_con_zero_variance = list(set(df[colonne_numeriche].columns) - set(colonne_numeriche[num_const.get_support()]))
+print(f'variabili con varianza zero = {variabili_numeriche_con_zero_variance}')
+
+mi ha restituito una lista contenente un elenco di variabili
+variabili con varianza zero = ['TRANSACTIONAL_DATA_USCITE_occasional_incomes_model_amount_sum_feature_over_12month', 'TRANSACTIONAL_DATA_USCITE_occasional_incomes_model_amount_count_feature_over_12month', 'TRANSACTIONAL_DATA_USCITE_occasional_incomes_model_amount_max_feature_over_12month', 'TRANSACTIONAL_DATA_USCITE_occasional_incomes_model_amount_90_perc_feature_over_12month', 'TRANSACTIONAL_DATA_USCITE_occasional_incomes_model_amount_sd_feature_over_12month', 'TRANSACTIONAL_DATA_USCITE_occasional_incomes_model_amount_median_feature_over_12month']
+Posso eliminare anche le variabili che hanno un solo valore :
+#eliminazione di colonne che contengono quasi un solo valore
+# sono quelle variabili che hanno un valore pari al 99% del totale
+
+soglia =0.999 # puoi ridurre la soglia
+variabili_quasi_costanti=[]
+num_row = df.shape[0]
+for col in df.columns:
+    top_val = (df[col].value_counts()/num_row).sort_values(ascending=False).values[0]
+    if top_val >= soglia:
+        variabili_quasi_costanti.append(col)
+
+mi restituisce una lista
+
+variabili costanti = ['TRANSACTIONAL_DATA_ENTRATE_insurance_model_amount_median_feature_over_12month', 'TRANSACTIONAL_DATA_ENTRATE_taxes_model_amount_median_feature_over_12month', 'TRANSACTIONAL_DATA_USCITE_legals_model_amount_max_feature_over_12month', 'TRANSACTIONAL_DATA_USCITE_legals_model_amount_median_feature_over_12month', 'TRANSACTIONAL_DATA_USCITE_legals_model_amount_90_perc_feature_over_12month', 'TRANSACTIONAL_DATA_USCITE_occasional_incomes_model_amount_max_feature_over_12month', 'TRANSACTIONAL_DATA_USCITE_occasional_incomes_model_amount_sum_feature_over_12month', 'TRANSACTIONAL_DATA_USCITE_occasional_incomes_model_amount_sd_feature_over_12month', 'TRANSACTIONAL_DATA_USCITE_occasional_incomes_model_amount_count_feature_over_12month', 'TRANSACTIONAL_DATA_USCITE_occasional_incomes_model_amount_median_feature_over_12month', 'TRANSACTIONAL_DATA_USCITE_occasional_incomes_model_amount_90_perc_feature_over_12month', 'TRANSACTIONAL_DATA_USCITE_school_and_education_model_amount_max_feature_over_12month']
+
+anche queste variabili posso essere eliminate.
+Ci potrebbero essere variabili duplicate,contenete le stesse info.
+
+# dupicazione di colonne (colonne uguali) questa temo che possa esplodere con dataset molto grandi
+#non ho capito se ti restituisce le due  colonne duplicate o le colonne che sono duplicate ad altre verifica
+X_train_transposed = df.T
+dup_cols=X_train_transposed[X_train_transposed.duplicated()].index.tolist()
+print(f'variabili duplicate ={dup_cols}')
+    
+return spark.createDataFrame(df[dup_cols])
+
+ti restituisce un elenco di variabili che hanno gli stessi valori in questo caso eliminane una delle due.
+Fai un modello XGBOOST con grafico nel capitolo 11 di intepretation machine learnig with Python e fai anche un grafico con le feture più importanti ,inoltre fatti dare output con variabili più importanti da usare nel metodo successivo.
+
+
+
+
+
+
+
+
+
+Scegliere numero di variabili da lasciare nel modello (Metodo Lorenzo)
+Quello che ha fatto Lorenzo nei prestiti è stato questo:
+N_BAGS = 100
+TARGET_COL = 'label'
+
+Con N_BAGS farà 100 modelli e per ogni modello si calcolerà la feature importance .
+Le uniche cose che cambia tra un modello è l’atro è la seed
+'seed': run_ID dove run_id è uguale al numero di N_BAGS ,se N_Bags = 0 vale zero eccetera.
+
+Ad ogni run si salva la feature importance per ogni run.
+
+Primo passaggio
+
+from transforms.api import transform_df, Input, Output, configure
+from myproject.utils.const import DROP_COLS, TARGET_COL, N_BAGS
+from pyspark.sql import functions as F
+import numpy as np
+import pandas as pd
+import lightgbm as lgb
+from sklearn.metrics import accuracy_score, precision_score, roc_auc_score, f1_score, recall_score, log_loss
+
+def transform_generator(run_IDS):
+    importances = []
+
+    for run_ID in run_IDS:
+        @configure(profile=['DRIVER_CORES_MEDIUM', 'DRIVER_MEMORY_LARGE', 'AUTO_BROADCAST_JOIN_DISABLED'])
+        @transform_df(
+            Output(f'/uci/Consumer Finance/progetti/Smile/Propensity Models/Dynamic/Feature Selection/lightgbm/importance_{str(run_ID).zfill(3)}'),
+            exploded_run=Input('/uci/Consumer Finance/progetti/Smile/Propensity Models/Dynamic/Feature Selection/exploded_run')
+        )
+        def feature_importance_lgbm(exploded_run, ctx, run_ID=run_ID):
+            # for each ID=BAG perform basic lightgbm (32 trees) and return score of importance for each feature
+            unique_df = exploded_run.filter(F.col('run_ID') == run_ID).toPandas()  
+            numeric_features = [c for c in unique_df.columns if c not in DROP_COLS]
+            X = unique_df[numeric_features + [TARGET_COL]].astype(float)
+            y = X.pop(TARGET_COL)
+            dtrain = lgb.Dataset(data=X, label=y)
+            lgb_params = {'objective': 'binary',
+                          'max_depth': 3,
+                          'colsample_bytree': max(10/len(X.columns), np.sqrt(len(X.columns))/len(X.columns)),
+                          'subsample': 0.5,
+                          'seed': run_ID,
+                          'importance_type': 'gain',
+                          'boosting_type': 'gbdt',
+                          'eta': 0.1,
+                          'nthread': 0}
+            LGBM_model = lgb.train(lgb_params, train_set=dtrain, num_boost_round=32)
+            df = (
+                pd.DataFrame(sorted(zip(LGBM_model.feature_name(), LGBM_model.feature_importance('gain'))), columns=['Feature', 'Gain'])
+                .groupby('Feature')['Gain']
+                .sum()
+                .reset_index()
+            )
+            df.columns = ['feature', 'importance']
+            y_probs = LGBM_model.predict(X, raw_score=False)
+            y_pred = [1 if x >= 0.5 else 0 for x in y_probs]
+            df = df.append(pd.DataFrame([('logloss', log_loss(y, y_probs)),
+                                         ('auc', roc_auc_score(y, y_probs)),
+                                         ('precision', precision_score(y, y_pred)),
+                                         ('f1', f1_score(y, y_pred)),
+                                         ('accuracy', accuracy_score(y, y_pred)),
+                                         ('recall', recall_score(y, y_pred))], columns=['feature', 'importance']))
+            df['run'] = run_ID
+            return ctx.spark_session.createDataFrame(df)
+        importances.append(feature_importance_lgbm)
+    return importances
+
+TRANSFORMS = transform_generator(list(range(N_BAGS)))
+
+
+Nel run 0 le features con il livello di importanza:
+
+ 
+
+Nel run esempio 50 sono
+
+ 
+
+Vengono fatti 100 modelli diversi cambiando la seed.
+
+
+
+
+
+Adesso tutti e 100 dataset creati nel passo precedente vengono messi insieme e create delle statistiche per ogni variabile
+
+from transforms.api import transform_df, Input, Output
+from myproject.utils.const import N_BAGS
+import pyspark.sql.functions as F
+from functools import reduce
+from pyspark.sql import DataFrame
+
+importances = {f'importance_{str(run_ID).zfill(3)}': Input(f'/uci/Consumer Finance/progetti/Smile/Propensity Models/Dynamic/Feature Selection/lightgbm/importance_{str(run_ID).zfill(3)}') for run_ID in range(N_BAGS)}
+
+@transform_df(
+    Output("/uci/Consumer Finance/progetti/Smile/Propensity Models/Dynamic/Feature Selection/lightgbm/importances_metrics"),
+    **importances
+)
+def my_compute_function(**importances):
+    # collect feature importance from each bag and calculate overall importance statistics, preparing for following quantile ranking
+    importance_dfs = [v for k, v in importances.items()]
+    importance_df = reduce(DataFrame.unionAll, importance_dfs)
+
+    df = (
+        importance_df
+        .drop('run_ID')
+        .groupBy('feature')
+        .agg(
+            F.mean(F.col('importance')).alias('mean'),
+            F.sum(F.col('importance')).alias('sum'),
+            F.expr('percentile_approx(importance, array(0.25, 0.5, 0.75), 1000)').alias('percentiles'),
+            F.min(F.col('importance')).alias('min'),
+            F.max(F.col('importance')).alias('max')
+        )
+    )
+
+    return df.select(
+        'feature', 'mean', 'sum', 'min', 'max', F.col('percentiles')[0].alias('25perc'),
+        F.col('percentiles')[1].alias('50perc'), F.col('percentiles')[2].alias('75perc')
+    )
+
+
+ 
+
+Hai una serie di statistiche riassuntive di quante volte è importante quella variabile la somma dell’importanza la media ecc.
+
+
+
+
+
+
+from transforms.api import transform_df, Input, Output
+import pandas as pd
+import pyspark.sql.functions as F
+from myproject.utils.const import N_QUANTILES
+
+@transform_df(
+    Output("/uci/Consumer Finance/progetti/Smile/Propensity Models/Dynamic/Feature Selection/lightgbm/feature_quantile_ranking"),
+    importance_metrics=Input("/uci/Consumer Finance/progetti/Smile/Propensity Models/Dynamic/Feature Selection/lightgbm/importances_metrics"),
+)
+def my_compute_function(importance_metrics, ctx):
+    # based on average importance among bags, assign feature to correspondent quantile. Quantile ranking based on average importance of features
+    stat_importance = (
+        importance_metrics
+        .filter(~F.col('feature').isin(['logloss', 'auc', 'precision', 'f1', 'accuracy', 'recall']))
+        .select('mean', 'feature')
+        .toPandas()
+    )
+    stat_importance['rank'] = stat_importance['mean'].rank(method='first')
+
+    return ctx.spark_session.createDataFrame(
+        pd.DataFrame(pd.qcut(stat_importance['rank'], N_QUANTILES, list(range(N_QUANTILES)))).join(stat_importance['feature'])
+    )
+
+
+Adesso in funzione della media viene calcolato il rank dove N_QUANTILES = 100
+
+ 
+
+
+
+
+
+
+
+
+
+Adesso viene preso un dataset di esempio che è il mio vecchio dataset di training e i run con le metriche delle combinazioni delle variabili
+
+
+from transforms.api import transform_df, Input, Output, configure
+import pandas as pd
+from myproject.utils.const import TARGET_COL, N_QUANTILES
+import numpy as np
+from sklearn.metrics import accuracy_score, precision_score, roc_auc_score, f1_score, recall_score, log_loss
+import lightgbm as lgb
+
+def transform_generator(quantiles):
+    performances = []
+
+    for quantile in quantiles:
+        @configure(profile=['DRIVER_CORES_MEDIUM', 'DRIVER_MEMORY_EXTRA_LARGE', 'AUTO_BROADCAST_JOIN_DISABLED'])
+        @transform_df(
+            Output(f'/uci/Consumer Finance/progetti/Smile/Propensity Models/Dynamic/Feature Selection/lightgbm/quantile_{str(quantile).zfill(3)}_performance'),
+            sampled_2019_df=Input('/uci/Consumer Finance/progetti/models/loans_model/production/dynamic/versionlastoldmodel/outputTraining/sampling_2019_df'),
+            quantile_ranking=Input('/uci/Consumer Finance/progetti/Smile/Propensity Models/Dynamic/Feature Selection/lightgbm/feature_quantile_ranking')
+        )
+        def performance_quantiles(sampled_2019_df, quantile_ranking, ctx, quantile=quantile):
+            # evaluate prediction on training set using set of features coming from each quantile of features
+            quantile_ranking = quantile_ranking.toPandas()
+            features = list(quantile_ranking[quantile_ranking['rank'] >= (99-quantile)].feature)
+            train, test = sampled_2019_df.select(*features, TARGET_COL).randomSplit([0.7, 0.3])
+            X = train.toPandas().astype(float)
+            y = X.pop(TARGET_COL)
+            dtrain = lgb.Dataset(data=X, label=y)
+            lgb_params = {'objective': 'binary',
+                          'max_depth': 3,
+                          'boosting_type': 'gbdt',
+                          'feature_fraction': np.sqrt(len(X.columns))/len(X.columns),
+                          'subsample': 0.5,
+                          'seed': quantile,
+                          'eta': 0.1,
+                          'nthread': -1}
+            model = lgb.train(lgb_params, dtrain, 32, verbose_eval=100)
+            y_probs_train = model.predict(X, raw_score=False)
+            y_pred_train = [1 if x >= 0.5 else 0 for x in y_probs_train]
+            df = pd.DataFrame(
+                [('logloss', log_loss(y, y_probs_train), 'train', features),
+                 ('auc', roc_auc_score(y, y_probs_train), 'train', features),
+                 ('precision', precision_score(y, y_pred_train), 'train', features),
+                 ('f1', f1_score(y, y_pred_train), 'train', features),
+                 ('accuracy', accuracy_score(y, y_pred_train), 'train', features),
+                 ('recall', recall_score(y, y_pred_train), 'train', features)], columns=['performance', 'value', 'ts', 'features'])
+            X_test = test.toPandas().astype(float)
+            y_test = X_test.pop(TARGET_COL)
+            y_probs_test = model.predict(X_test, raw_score=False)
+            y_pred_test = [1 if x >= 0.5 else 0 for x in y_probs_test]
+            df_test = pd.DataFrame([
+                ('logloss', log_loss(y_test, y_probs_test), 'test', features),
+                ('auc', roc_auc_score(y_test, y_probs_test), 'test', features),
+                ('precision', precision_score(y_test, y_pred_test), 'test', features),
+                ('f1', f1_score(y_test, y_pred_test), 'test', features),
+                ('accuracy', accuracy_score(y_test, y_pred_test), 'test', features),
+                ('recall', recall_score(y_test, y_pred_test), 'test', features)], columns=['performance', 'value', 'ts', 'features'])
+            df_final = pd.concat([df, df_test])
+            df_final['run'] = quantile
+            return ctx.spark_session.createDataFrame(df_final)
+        performances.append(performance_quantiles)
+    return performances
+
+TRANSFORMS = transform_generator(list(range(N_QUANTILES)))
+
+E si fanno altri 100 modelli .
+
+Come hai visto ptima ha diviso in 100 quantili le variabili in funzione dell’importanza.
+
+Adesso itera da 0 a 99 prendendo prima tutte le variabili da 0 a 99 ,poi quando è 1 tutte le variabili con rank da 1 a 99 e cosi via:
+
+
+quantile_ranking = quantile_ranking.toPandas()
+            features = list(quantile_ranking[quantile_ranking['rank'] >= (99-quantile)].feature)
+
+e sic rea 100 modelli e le principali metriche di performance. Si crea 100 dataframes anche in questo caso.
+
+Vediamo il primo modello
+
+ 
+
+Vengono calcolate diverse metriche sia sul train che sul test
+
+Adesso rimette tutto insieme
+
+
+from transforms.api import transform_df, Input, Output
+from functools import reduce
+from pyspark.sql import DataFrame
+from myproject.utils.const import N_QUANTILES
+
+q_inputs = {f'quantile_{str(quantile).zfill(3)}': Input(f'/uci/Consumer Finance/progetti/Smile/Propensity Models/Dynamic/Feature Selection/lightgbm/quantile_{str(quantile).zfill(3)}_performance') for quantile in range(N_QUANTILES)}
+
+@transform_df(
+    Output("/uci/Consumer Finance/progetti/Smile/Propensity Models/Dynamic/Feature Selection/lightgbm/incremental_metrics"),
+    **q_inputs
+)
+def my_compute_function(**q_inputs):
+    # union of all the evaluations
+    # the choice of best quantile of features is based on metrics at this contour /uci/Consumer Finance/progetti/Smile/Propensity Models/Dynamic/Feature Selection/Feature Selection | Plot
+      
+    q_dfs = [v for k, v in q_inputs.items()]
+
+    return reduce(DataFrame.unionAll, q_dfs)
+
+
+ 
+
+Puoi vedere  output anche in contur
+
+ 
+La migliore è la logloss
+ 
+Il miglio run è il 10 come vedi la log loss ha il valore più piccolo
+Per fare il grafico:
+ 
+Nel train finale del modello e nell’application vengono selezionate le variabili del 10 run
+    feat_df=Input("/uci/Consumer Finance/progetti/Smile/Propensity Models/Dynamic/Feature Selection/lightgbm/incremental_metrics"),
+
+    features = feat_df.loc[(feat_df['run'] == 10) & (feat_df['performance'] == 'auc'), 'features'].values.tolist()[0]
+
+    df = (
+        ipt
+        .dataframe()
+        .select(*expr)
+        .select(*features, 'dt_riferimento', 'customer_key')
+        .repartition(200)
+        .withColumn('partition_id', F.spark_partition_id())
+        # .filter(F.col('rid_fl') == 0)
+    )
+
+
+
+Metodo basato su Pyspark (Lorenzo)
+Questo metodo non è stato utilizzato l’algoritmo GTB di Spark ,segue il processo visto prima
+N_BAGS = 100
+TARGET_COL = 'label'
+
+Con N_BAGS farà 100 modelli e per ogni modello si calcolerà la feature importance .
+Le uniche cose che cambia tra un modello è l’atro è la seed
+'seed': run_ID dove run_id è uguale al numero di N_BAGS ,se N_Bags = 0 vale zero eccetera.
+
+Ad ogni run si salva la feature importance per ogni run.
+
+Primo passaggio
+
+from transforms.api import transform_df, Input, Output, configure
+from myproject.utils.const import DROP_COLS, N_BAGS, TARGET_COL
+import pandas as pd
+import pyspark.sql.functions as F
+from pyspark.ml.classification import GBTClassifier
+from pyspark.ml.feature import VectorAssembler
+
+# ATTEMPT BEFORE HIGH PROFILES
+
+def transform_generator(run_IDS):
+    importances = []
+
+    for run_ID in run_IDS:
+        @configure(profile=['DRIVER_CORES_MEDIUM', 'DRIVER_MEMORY_MEDIUM', 'EXECUTOR_CORES_SMALL', 'EXECUTOR_MEMORY_MEDIUM', 'AUTO_BROADCAST_JOIN_DISABLED'])
+        @transform_df(
+            Output(f'/uci/Consumer Finance/progetti/Smile/Propensity Models/Dynamic/Feature Selection/GBT/importance_{str(run_ID).zfill(3)}'),
+            bagging_df=Input('/uci/Consumer Finance/progetti/Smile/Propensity Models/Dynamic/Feature Selection/exploded_run')
+        )
+        def compute_importance(bagging_df, ctx, run_id=run_ID):
+            df = bagging_df.filter(F.col('run_ID') == run_ID)
+            numeric_features = [c for c in df.columns if c not in DROP_COLS]
+
+            assembler = VectorAssembler(
+                inputCols=numeric_features,
+                handleInvalid='keep',
+                outputCol='features'
+            )
+
+            gbt = GBTClassifier(
+                labelCol=TARGET_COL,
+                featuresCol="features",
+                maxIter=32,
+                maxDepth=3,
+                impurity='variance',
+                featureSubsetStrategy='sqrt'
+            )
+            # fillna
+            df = df.fillna(-9999)
+
+            train_df = assembler.transform(df)
+
+            model = gbt.fit(train_df)
+            importance_df = (
+                pd.DataFrame(
+                    {'feature': numeric_features, 'importance': model.featureImportances.toArray(), 'run_ID': run_id}
+                )
+            )
+            df = ctx.spark_session.createDataFrame(importance_df)
+            return df
+
+        importances.append(compute_importance)
+
+     return importances
+
+
+Nel run 0 le features con il livello di importanza:
+ 
+Prendiamo il run 20
+ 
+Vengono fatti 100 modelli diversi cambiando la seed.
+
+
+Adesso tutti e 100 dataset creati nel passo precedente vengono messi insieme e create delle statistiche per ogni variabile
+from transforms.api import transform_df, Input, Output
+from myproject.utils.const import N_BAGS
+import pyspark.sql.functions as F
+from functools import reduce
+from pyspark.sql import DataFrame
+
+importances = {f'importance_{str(run_ID).zfill(3)}': Input(f'/uci/Consumer Finance/progetti/Smile/Propensity Models/Dynamic/Feature Selection/lightgbm/importance_{str(run_ID).zfill(3)}') for run_ID in range(N_BAGS)}
+
+@transform_df(
+    Output("/uci/Consumer Finance/progetti/Smile/Propensity Models/Dynamic/Feature Selection/lightgbm/importances_metrics"),
+    **importances
+)
+def my_compute_function(**importances):
+    # collect feature importance from each bag and calculate overall importance statistics, preparing for following quantile ranking
+    importance_dfs = [v for k, v in importances.items()]
+    importance_df = reduce(DataFrame.unionAll, importance_dfs)
+
+    df = (
+        importance_df
+        .drop('run_ID')
+        .groupBy('feature')
+        .agg(
+            F.mean(F.col('importance')).alias('mean'),
+            F.sum(F.col('importance')).alias('sum'),
+            F.expr('percentile_approx(importance, array(0.25, 0.5, 0.75), 1000)').alias('percentiles'),
+            F.min(F.col('importance')).alias('min'),
+            F.max(F.col('importance')).alias('max')
+        )
+    )
+
+    return df.select(
+        'feature', 'mean', 'sum', 'min', 'max', F.col('percentiles')[0].alias('25perc'),
+        F.col('percentiles')[1].alias('50perc'), F.col('percentiles')[2].alias('75perc')
+    )
+
+
+ 
+
+Hai una serie di statistiche riassuntive di quante volte è importante quella variabile la somma dell’importanza la media ecc.
+
+
+from transforms.api import transform_df, Input, Output
+import pandas as pd
+import pyspark.sql.functions as F
+from myproject.utils.const import N_QUANTILES
+
+@transform_df(
+    Output("/uci/Consumer Finance/progetti/Smile/Propensity Models/Dynamic/Feature Selection/lightgbm/feature_quantile_ranking"),
+    importance_metrics=Input("/uci/Consumer Finance/progetti/Smile/Propensity Models/Dynamic/Feature Selection/lightgbm/importances_metrics"),
+)
+def my_compute_function(importance_metrics, ctx):
+    # based on average importance among bags, assign feature to correspondent quantile. Quantile ranking based on average importance of features
+    stat_importance = (
+        importance_metrics
+        .filter(~F.col('feature').isin(['logloss', 'auc', 'precision', 'f1', 'accuracy', 'recall']))
+        .select('mean', 'feature')
+        .toPandas()
+    )
+    stat_importance['rank'] = stat_importance['mean'].rank(method='first')
+
+    return ctx.spark_session.createDataFrame(
+        pd.DataFrame(pd.qcut(stat_importance['rank'], N_QUANTILES, list(range(N_QUANTILES)))).join(stat_importance['feature'])
+    )
+
+
+Adesso in funzione della media viene calcolato il rank dove N_QUANTILES = 100
+
+ 
+
+Adesso viene preso un dataset di esempio che è il mio vecchio dataset di training e i run con le metriche delle combinazioni delle variabili
+
+
+
+from transforms.api import transform_df, Input, Output, configure
+from myproject.utils.const import TARGET_COL, N_QUANTILES
+from pyspark.sql.types import FloatType
+import pyspark.sql.functions as F
+from pyspark.ml.classification import GBTClassifier
+from pyspark.ml.evaluation import BinaryClassificationEvaluator
+from pyspark.mllib.evaluation import MulticlassMetrics
+
+#ATTEMPT BEFORE HIGH PROFILES
+
+def transform_generator(quantiles):
+    importances = []
+
+    for quantile in quantiles:
+        @configure(profile=['DRIVER_MEMORY_MEDIUM', 'EXECUTOR_MEMORY_MEDIUM'])
+        @transform_df(
+            Output(f'/uci/Consumer Finance/progetti/Smile/Propensity Models/Dynamic/Feature Selection/GBT/quantile_{str(quantile).zfill(3)}_performance'),
+            sampled_2019_df=Input('/uci/Consumer Finance/progetti/models/loans_model/production/dynamic/versionlastoldmodel/outputTraining/sampling_2019_df'),
+            quantile_ranking=Input('/uci/Consumer Finance/progetti/Smile/Propensity Models/Dynamic/Feature Selection/GBT/feature_quantile_ranking')
+        )
+        def compute_importance(sampled_2019_df, quantile_ranking, ctx, quantile=quantile):
+
+            df = sampled_2019_df
+            train_df, test_df = df.randomSplit([0.7, 0.3], seed=quantile)
+
+            quantile_ranking = quantile_ranking.toPandas()
+
+            features = quantile_ranking[(quantile_ranking['rank'] >= (99-quantile)) & (quantile_ranking['feature'] != 'label')].feature.values.tolist()
+            model, p_train = performance_train(
+                        train_df, features,
+                        target_col=TARGET_COL,
+                        n_trees=32,
+                        max_depth=3,
+                        nrows=0.5)
+            p_tot = p_train.append(performance_test(test_df, model, features))
+            p_tot['run'] = quantile
+            return ctx.spark_session.createDataFrame(p_tot)
+
+        def performance_test(test, model, features, target_col=TARGET_COL):
+            import pandas as pd
+            from pyspark.ml.feature import VectorAssembler
+
+            assembler = VectorAssembler(
+                inputCols=features,
+                handleInvalid='keep',
+                outputCol='features'
+            )
+
+            lastelement = F.udf(lambda v: float(v[1]), FloatType())
+            X = assembler.transform(test)
+
+            # Create both evaluators
+            evaluator = BinaryClassificationEvaluator(labelCol=target_col, rawPredictionCol="rawPrediction", metricName='areaUnderROC')
+
+            # Make predicitons
+            predictionAndTarget = model.transform(X).select(target_col, "prediction", 'probability', 'rawPrediction')
+            rdd_predictionAndTarget = predictionAndTarget.select('prediction', F.col(target_col).cast('double')).rdd
+            # Get metric
+            auc = evaluator.evaluate(predictionAndTarget)
+            metrics = MulticlassMetrics(rdd_predictionAndTarget)
+            precision = metrics.precision(1)
+            recall = metrics.recall(1)
+            predictionAndTarget = (
+                predictionAndTarget
+               .withColumn('logloss', -F.col(target_col) * F.log(lastelement('probability')) - (1 - F.col(target_col)) * F.log(1 -lastelement('probability')))
+            )
+            logloss = predictionAndTarget.agg(F.mean('logloss').alias('ll')).collect()[0]['ll']
+
+            df = pd.DataFrame([
+                ('logloss', logloss, 'test', features),
+                ('auc', auc, 'test', features),
+                ('precision', precision, 'test', features),
+                ('recall', recall, 'test', features),
+                ],
+                columns=['performance', 'value', 'ts', 'features'])
+            return df
+
+        def performance_train(
+            train, features, target_col=TARGET_COL,
+            max_depth=3, n_trees=32,
+            nrows=0.5
+        ):
+            import pandas as pd
+            from pyspark.ml.feature import VectorAssembler
+            lastelement = F.udf(lambda v: float(v[1]), FloatType())
+            assembler = VectorAssembler(
+                inputCols=features,
+                handleInvalid='keep',
+                outputCol='features'
+            )
+
+            X = assembler.transform(train)
+
+            model = GBTClassifier(
+                labelCol="label",
+                featuresCol="features",
+                maxIter=n_trees,
+                maxDepth=3,
+                impurity='variance',
+                subsamplingRate=nrows,
+                featureSubsetStrategy='sqrt'
+            ).fit(X)
+
+            # Create both evaluators
+            evaluator = BinaryClassificationEvaluator(labelCol=target_col, rawPredictionCol="rawPrediction", metricName='areaUnderROC')
+
+            # Make predicitons
+            predictionAndTarget = model.transform(X).select(target_col, "prediction", 'probability', 'rawPrediction')
+            rdd_predictionAndTarget = predictionAndTarget.select('prediction', F.col(target_col).cast('double')).rdd
+            # Get metrics
+            auc = evaluator.evaluate(predictionAndTarget)
+            metrics = MulticlassMetrics(rdd_predictionAndTarget)
+            precision = metrics.precision(1)
+            recall = metrics.recall(1)
+
+            predictionAndTarget = (
+                predictionAndTarget
+                .withColumn('logloss', -F.col(target_col) * F.log(lastelement('probability')) - (1 - F.col(target_col)) * F.log(1 -lastelement('probability')))
+            )
+            logloss = predictionAndTarget.agg(F.mean('logloss').alias('ll')).collect()[0]['ll']
+
+            df = pd.DataFrame([
+                ('logloss', logloss, 'train', features),
+                ('auc', auc, 'train', features),
+                ('precision', precision, 'train', features),
+                ('recall', recall, 'train', features),
+                ],
+                columns=['performance', 'value', 'ts', 'features'])
+
+            return model, df
+
+        importances.append(compute_importance)
+
+    return importances
+
+TRANSFORMS = transform_generator(list(range(N_QUANTILES)))
+
+
+E si fanno altri 100 modelli .
+
+Come hai visto ptima ha diviso in 100 quantili le variabili in funzione dell’importanza.
+
+Adesso itera da 0 a 99 prendendo prima tutte le variabili da 0 a 99 ,poi quando è 1 tutte le variabili con rank da 1 a 99 e cosi via:
+
+
+quantile_ranking = quantile_ranking.toPandas()
+            features = list(quantile_ranking[quantile_ranking['rank'] >= (99-quantile)].feature)
+
+e sic rea 100 modelli e le principali metriche di performance. Si crea 100 dataframes anche in questo caso.
+
+Vediamo il primo modello
+
+ 
+
+Vengono calcolate diverse metriche sia sul train che sul test
+
+Adesso rimette tutto insieme
+
+
+from transforms.api import transform_df, Input, Output
+from functools import reduce
+from pyspark.sql import DataFrame
+from myproject.utils.const import N_QUANTILES
+
+q_inputs = {f'quantile_{str(quantile).zfill(3)}': Input(f'/uci/Consumer Finance/progetti/Smile/Propensity Models/Dynamic/Feature Selection/lightgbm/quantile_{str(quantile).zfill(3)}_performance') for quantile in range(N_QUANTILES)}
+
+@transform_df(
+    Output("/uci/Consumer Finance/progetti/Smile/Propensity Models/Dynamic/Feature Selection/lightgbm/incremental_metrics"),
+    **q_inputs
+)
+def my_compute_function(**q_inputs):
+    # union of all the evaluations
+    # the choice of best quantile of features is based on metrics at this contour /uci/Consumer Finance/progetti/Smile/Propensity Models/Dynamic/Feature Selection/Feature Selection | Plot
+      
+    q_dfs = [v for k, v in q_inputs.items()]
+
+    return reduce(DataFrame.unionAll, q_dfs)
+
+
+ 
+
+Puoi vedere  output anche in contur
+
+ 
+La migliore è la logloss
+ 
+Il miglio run è il 10 come vedi la log loss ha il valore più piccolo
+Per fare il grafico:
+ 
+Nel train finale del modello e nell’application vengono selezionate le variabili del 10 run
+    feat_df=Input("/uci/Consumer Finance/progetti/Smile/Propensity Models/Dynamic/Feature Selection/lightgbm/incremental_metrics"),
+
+    features = feat_df.loc[(feat_df['run'] == 10) & (feat_df['performance'] == 'auc'), 'features'].values.tolist()[0]
+
+    df = (
+        ipt
+        .dataframe()
+        .select(*expr)
+        .select(*features, 'dt_riferimento', 'customer_key')
+        .repartition(200)
+        .withColumn('partition_id', F.spark_partition_id())
+        # .filter(F.col('rid_fl') == 0)
+    )
+
+
+
+
+
+
+
+
+
+
+
+BorutaShap 
+Vedremo :
+•	Parte terorica Boruta Shap
+•	BorutaShap prima applicazione
+•	BorutaShap cross-validation(il metodo migliore di tutti)
+•	Selezione Migliori variabili post BorutaShap non correlate
+
+Parte terorica Boruta Shap
+ 
+Non è presente in Foundry mi sono scaricato la classe è salvata nel file:
+ 
+La selezione delle features  è una delle fasi più critiche di una pipeline di machine learning. Potremmo dover lottare con molte features o features inutili, quindi dobbiamo eliminare alcune features. Allora perché la selezione delle features è importante? Poiché possiamo aumentare le prestazioni e la qualità del nostro modello, possiamo ridurre i tempi di allenamento. Non vogliamo addestrare il nostro modello su features non necessarie, eliminiamo le features rumorose (non informative) che non contribuiscono al nostro modello o causano overfitting. La selezione delle features può essere la chiave per un processo di apprendimento automatico di successo.
+La selezione delle features è una tecnica in cui scegliamo dai nostri dati le features che contribuiscono maggiormente alla variabile target. In altre parole, scegliamo i migliori predittori per la variabile target in modo da poter prevedere il target con una maggiore precisione e con una varianza inferiore, preferibilmente.
+Il primo passo dell'algoritmo Boruta è valutare l'importanza delle features. Questo di solito viene fatto in algoritmi basati su alberi, ma su Boruta le features non competono tra loro, competono con le loro versioni randomizzate chiamate "shadow features".
+Supponiamo di avere un set di dati con 3 funzioni e 100 osservazioni. In questo caso facciamo una copia del set di dati e mescoliamo ogni colonna di features. Le features permutate vengono quindi chiamate "shadow features" (nome interessante, tra l'altro) e creano un nuovo set di dati, il set di dati Boruta, unendo tutte e 3 le funzionalità originali e le 3 nuove ombra.
+ 
+Ora valutiamo l'importanza delle features di tutte e 6 le features utilizzando qualsiasi metodo di preferenza, come RandomForest o qualsiasi altro. L'idea dell'algoritmo Boruta è di selezionare le features che funzionano meglio della pura casualità, rappresentata qui dalle shadow features, quindi confrontiamo l'importanza delle features originali con l'importanza della features shadow. Ogni volta che una caratteristica ha un'importanza superiore a questa soglia, la chiamiamo "hit".
+Ora possiamo tenere solo i colpi e scartare gli altri, giusto? Ma cosa accadrebbe se alcuni di loro venissero scartati per fortuna? La risposta è sulle iterazioni e questo è il passaggio successivo.
+Tutte le features avranno solo due risultati: "hit" o "not hit", quindi possiamo eseguire il passaggio precedente più volte e costruire una distribuzione binomiale delle features.
+Considera un set di dati di film con tre caratteristiche: "genre", "audience_score" e “critic_score". Su 20 iterazioni potremmo ottenere i seguenti risultati:
+
+ 
+Possiamo posizionare questi risultati su un diagramma di distribuzione binomiale:
+
+ 
+
+Le code della distribuzione sono la parte più importante. Nell'esempio, ciascuno rappresenta lo 0,5% della probabilità.La variabile genre è caduta sull'area rossa, che è l'area di "rifiuto". Qui siamo sicuri che le features non avranno alcun effetto sulla variabile target.L'area verde è l'area di “accettazione”. Siamo anche sicuri che queste caratteristiche siano predittive e destinate a essere mantenute nel modello. In questo esempio, critical_score è una buona caratteristica che dovrebbe essere mantenuta.
+Sulla zona azzurra Boruta è indeciso se la caratteristica sia predittiva o meno. In questo caso possiamo mantenere le caratteristiche e magari anche usare altri metodi per vedere se avrebbero qualche influenza sulla previsione del modello. Nell'esempio, audience__score si trova in quest'area, anche se è vicino alla coda verde.
+Manteniamo le features che sono state classificate nelle aree verde e blu e scartiamo quelle nell'area rossa.
+Vediamo in python esempio di quello che abbiamo fatto:
+
+
+import pandas as pd
+X = pd.DataFrame({'age': [25, 32, 47, 51, 62],
+                  'height': [182, 176, 174, 168, 181],
+                  'weight': [75, 71, 78, 72, 86]})
+y = pd.Series([20, 32, 45, 55, 61], name = 'income') 
+
+ 
+Adesso ci creiamo le variabili shadow:
+
+import numpy as np
+### make X_shadow by randomly permuting each column of X
+np.random.seed(42)
+X_shadow = X.apply(np.random.permutation)
+X_shadow.columns = ['shadow_' + feat for feat in X.columns]
+### make X_boruta by appending X_shadow to X
+X_boruta = pd.concat([X, X_shadow], axis = 1)
+
+ 
+
+### initialize hits counter
+hits = np.zeros((len(X.columns)))
+### repeat 20 times
+for iter_ in range(20):
+   np.random.seed(iter_)
+   X_shadow = X.apply(np.random.permutation)
+   X_boruta = pd.concat([X, X_shadow], axis = 1)
+   forest = RandomForestRegressor(max_depth = 5, random_state = 42)
+   forest.fit(X_boruta, y)
+   ### store feature importance
+   feat_imp_X = forest.feature_importances_[:len(X.columns)]
+   feat_imp_shadow = forest.feature_importances_[len(X.columns):]
+   ### compute hits for this trial and add to counter
+   hits += (feat_imp_X > feat_imp_shadow.max())
+
+ 
+
+import scipy as sp
+trials = 20
+pmf = [sp.stats.binom.pmf(x, trials, .5) for x in range(trials + 1)]
+
+ 
+BorutaShap prima applicazione
+Come modello in Borutashap puoi usare qualsiasi modello ad albero nell’esempio che adesso vediamo l’ho applicato al dataset del modello dei prestiti ed usato come modello CatBoost.
+•	Primo passaggio. Mi sono copiato la classe BorutaShap
+
+Ecco un pezzo di codice
+
+from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor, IsolationForest
+from sklearn.datasets import load_breast_cancer, load_boston
+from statsmodels.stats.multitest import multipletests
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import MinMaxScaler
+from sklearn.cluster import KMeans
+from scipy.sparse import issparse
+from scipy.stats import binom_test, ks_2samp
+import matplotlib.pyplot as plt
+from tqdm.auto import tqdm
+import random
+import pandas as pd
+import numpy as np
+from numpy.random import choice
+import seaborn as sns
+import shap
+import os
+import re
+import warnings
+warnings.filterwarnings("ignore")
+
+class BorutaShap:
+    """
+    BorutaShap is a wrapper feature selection method built on the foundations of both the SHAP and Boruta algorithms.
+
+
+•	Secondo passaggio.Mi sono importato le librerie e poi ho dovuto campionare con tutto il dataset esplodeva ,ho preso tutti gli 1 e 300000 invece 0.Se non funziona ancora riduci ulteriormente
+•	Inoltre le variabili categoriche sono da escludere non funzionano con BorutaShap
+
+
+import pandas as pd
+from sklearn.model_selection import train_test_split
+from catboost import CatBoostClassifier
+import numpy as np
+import traitlets
+import IPython
+import ipywidgets
+import catboost as cb
+import plotly
+
+var_esclud = ['customer_key','modello_di_riferimento','dt_riferimento','privacy_profilazione','hh_key','train']
+catColumns = [nome for nome, tipo in trian_test.dtypes if tipo =='string']
+df_one = trian_test.filter(F.col('label') == 1)
+df_two = trian_test.filter(F.col('label') == 0).limit(300000)  
+var_esclud =  var_esclud +  catColumns
+df_ = df_one.unionByName(df_two).drop(*var_esclud)
+
+Funziona anche con i valori missing nelle variabili
+•	Terzo passaggio.Divido la variabile target dal resto delle feature
+
+
+y = df_['label']
+df = df_.drop('label',axis=1)
+
+•	Quarto passaggio .Definisco algoritmo che userò che è catboost ,posso usare qulsiasi altro algoritmo ad albero
+
+
+params = {'loss_function':'Logloss', # objective function
+        'eval_metric':'AUC', # metric
+        'verbose': 200, 
+        'one_hot_max_size':100
+        }
+model = CatBoostClassifier(**params)
+
+
+Come vedi non ho usato particolari parametri ,qui devi usare un modello più semplice possibile.
+•	Quinto passagio definiamo Boruta
+
+
+Feature_Selector = BorutaShap(model = model,importance_measure='shap', classification=True)
+Feature_Selector.fit(X=df, y=y, n_trials=50, random_state=0)
+
+
+Essendo un problema di classificazione si mette classification=True altrimenti se è un problema di Regressione classification=False
+n_trials=50 questo parametro è il più importante, deve essere alto se metti esempio 10 potrebbero uscirti tutte le variabili non importanti,quindi meglio mettere un numero alto ,naturalemnte più è altro più tempo ci vuole.
+importance_measure: può essere valorizzata con  shap, gain or permutation.In questo caso ho usato shap.
+Output di Boruta
+
+# Returns a subset of the original data with the selected features
+subset_con_le_Varibili_Selezionate = Feature_Selector.Subset()
+print(subset_con_le_Varibili_Selezionate )
+
+
+Mi restituisce le variabili selezionate
+
+# Display features to be removed
+features_to_remove = Feature_Selector.features_to_remove
+
+
+Mi restituisce le variabili non selezionate
+
+
+
+Feature_Selector.plot(which_features='all')
+
+
+Mi restituisce il plot di tutte le variabili posso mettere invece di 'all' , 'selected' mi restitusce il plot delle variabili selezionate
+
+
+ 
+
+Mi posso far restituire un dataframes pandas che contiene i dati con le sole variabili selezionate
+
+# Return a subset of the original data with the selected features
+X = Feature_Selector.Subset()
+X['label'] = y
+
+
+
+
+
+Infine mi faccio restituire il data Frames con tutte le statische delle variabili
+
+ll = Feature_Selector.results_stats()
+print(ll)
+ss = [x.replace(" ", "_") for x in ll.columns]
+ll.columns = ss
+return spark.createDataFrame(ll)
+
+
+ 
+ 
+Ho variabili acetate e Tentative ma anche Rejected.Se vedi le feature sono ordinate per importanza .Tu considera Median_Imp
+Adesso devo tra quelle Accepted e Tentative scegliere le più importanti non correlate seguendo ordine di importanza.Questa parte la vedi alla fine .
+
+BorutaShap cross-validation(il metodo migliore di tutti)
+Questa parte richiede molto tempo di elaborazione ma è la migliore ,usa la cross-validation.
+ 
+
+import pandas as pd
+from catboost import CatBoostClassifier
+import numpy as np
+import traitlets
+import IPython
+import ipywidgets
+import catboost as cb
+import plotly
+from sklearn.model_selection import KFold
+var_esclud = ['customer_key','modello_di_riferimento','dt_riferimento','privacy_profilazione','hh_key','train']
+catColumns = [nome for nome, tipo in trian_test.dtypes if tipo =='string']
+df_one = trian_test.filter(F.col('label') == 1)
+df_two = trian_test.filter(F.col('label') == 0).limit(200000)  
+var_esclud =  var_esclud +  catColumns
+df_ = df_one.unionByName(df_two).drop(*var_esclud)
+
+X_train = df_.filter(F.col('train') ==1).toPandas()
+y_train = X_train.pop('label')
+X_test = df_.filter(F.col('train') ==0).toPandas()
+y_test = X_test.pop('label')
+
+
+la prima cosa che faccio escludo le variabili categoriche e purtroppo visto che altrimenti va in outofMemory, ho ridotto gli zeri a soli 200.000 righe mentre gli 1 li prendo tutti.Mi creo un pandas dataframes vuoto in cui dopo salverò l’output dell’importanza delle singole fold date da borutaShap:
+
+feaute_importance = pd.DataFrame(columns=['fold','Features','Mean_Imp','Median_Imp','Min_Imp','Max_Imp','Standard_Deviation_Imp','Decision'])
+
+
+
+
+
+
+
+
+
+
+
+Adesso creo il cross -validation:
+
+folds = 5
+kf = KFold(n_splits=folds,shuffle=True, random_state=0)
+selected_columns = list()
+
+for k, (train_idx, val_idx) in enumerate(kf.split(X_train, y_train)):
+    
+    print(f"FOLD {k+1}/{folds}")
+    
+    params = {'loss_function':'Logloss', # objective function
+            'eval_metric':'AUC', # metric
+            'verbose': 200,
+            'one_hot_max_size':100
+            }
+    model = CatBoostClassifier(**params)
+    
+    Feature_Selector = BorutaShap(model=model, importance_measure='shap', classification=True)
+
+    Feature_Selector.fit(X=X_train.iloc[train_idx, :], y=y_train.iloc[train_idx], 
+                        n_trials=50, random_state=0)
+
+    ll = Feature_Selector.results_stats()
+    ss = [x.replace(" ", "_") for x in ll.columns]
+    ll.columns = ss
+    ll['fold'] = k + 1
+    feaute_importance = pd.concat([feaute_importance, ll])
+
+
+Salvo i risultati della feature selector di shap di ogni singola fold in feaute_importance ed in fine me lo faccio restituire come SparkDataframes.
+
+return spark.createDataFrame(feaute_importance)
+
+Ad ogni fold vengono scelte delle variabili,la maggior parte sono uguali tra le varie fold.
+ 
+
+
+
+Ecco  l’output finale:
+ 
+
+Hai ogni singola variabile ripetuta 5 volte quante sono le fold:
+ 
+
+Come vei n_pp è stata accettata in tutte e 5 le folds
+Adesso devo far in modo di avere una riga per ogni features
+
+def unnamed_2(Boruta_shap_kfold):
+    import numpy as np
+    df = Boruta_shap_kfold.groupby('Features').pivot('Decision').agg(F.mean('Median_Imp').alias('mean'),F.count("*").alias('n'))\
+                          .withColumn('Decision',F.expr("case when Accepted_n >= 1 then  'Accepted'\
+                                                               when Tentative_n >= 1 then  'Tentative'\
+                                                               else 'Rejected' end"))\
+                          .withColumn('Mean_Imp',F.expr("case when Accepted_n >= 1 then  Accepted_mean\
+                                                               when Tentative_n >= 1 then  Tentative_mean\
+                                                               else Rejected_mean end"))
+    return df.selectExpr('Features','Decision as Decision_k_fold','Mean_Imp as Mean_Imp_k_fold')
+
+
+Se almeno una volta una variabile è stata seelzionata come accepted la prendo come accepted se una volta come tentative la prendo come tentative altrimenti rejected
+ 
+Adesso metto a confronto i due metodi quello con un solo modello e quello con k-fold.In piu mi sono protato il valore medi della mediana delle varie fold.
+Ho fatto due grafici questo è il migliore con utilizzo di seaborn
+
+def pp(unnamed_2, Boruta_shap):
+    import matplotlib.pyplot as plt
+    import numpy as np
+    from matplotlib import gridspec
+    df_Boruta = Boruta_shap.selectExpr('Features','Decision','Median_Imp as Mean_Imp')
+    ll = unnamed_2.join(df_Boruta ,on='Features').fillna(0).toPandas()
+    import seaborn as sns
+    sns.set_theme(style="whitegrid")
+    fig = plt.figure(figsize=(30,10))
+    ax1 = plt.subplot2grid((4, 5), (0, 0), rowspan=4,colspan=3) # (3,3) 3 righe e 3  colonne
+    ax0 = plt.subplot2grid((4, 5), (0, 3), rowspan=1,colspan=2)
+    plt.legend(loc='upper right', title='Team') 
+    new_style = {'grid': False}
+    plt.rc('axes', **new_style)
+    g = sns.scatterplot(
+        data=ll,
+        x="Mean_Imp", y="Mean_Imp_k_fold",
+        hue='Decision_k_fold',
+        ax = ax1
+    )
+
+    for line in range(0,ll.shape[0]):
+        g.text(ll.Mean_Imp[line], ll.Mean_Imp_k_fold[line], 
+        ll.index[line], horizontalalignment='left',  #ll.Features
+        size='small', color='black', weight='ultralight')
+    
+    ll['index'] = ll.index
+    ll['Features_index'] = ll['index'].apply(str) + '-'  + ll['Features']
+    ll['x'] = ll['Decision_k_fold'].apply(lambda x: 3 if x =='Accepted' else 2 if x =='Tentative' else 0)
+    ll['y'] = ll['Decision_k_fold'].apply(lambda x: 3 if x =='Accepted' else 2 if x =='Tentative' else 0)
+    s = sns.scatterplot(
+        data=ll,
+        x="x", y="y",
+        size='Features_index',
+        ax = ax0 )
+    h, l = ax0.get_legend_handles_labels()
+    ax0.clear()
+    ax0.legend(h, l, loc='upper right',fontsize=6,ncol=5)
+    ax0.axis('off')
+    plt.tight_layout()
+    plt.show()
+
+Questo il grafico
+ 
+
+A destra hai la combinazione tra i due  
+Queste blu sono le variabili che sono state scelte come variabili Accepted dal kfold .le variabili che si trovano sulla diagnale sono quelle che entrambi i modelli hanno selezionato appartenere ai singoli cluster.
+Se vedi hai indicato con i numeri le singole variabili
+ 
+Per avere il nome delle variabili lo trovi nel grafico affianco a destra:
+ 
+Vedi 0 è la variabile n_pp 
+Selezione Migliori variabili postBorutaShap non correlate
+BorutaShap come altri metodi di selezione delle features ti restituisce un indice di importana delle features .Quello che bisogna fare adesso è selezionare le variabili non correlate mantenendo ordine di importtanza.
+Questo è l’output di borutashap:
+
+ 
+
+
+def corr_importance(Boruta_shap, trian_test):
+    import matplotlib.pyplot as plt
+    import seaborn as sns
+    import numpy as np
+    # escludo le variabili categoriche
+    dropColsCateg = variabili_categoriche =[nome for nome, tipo in trian_test.dtypes if tipo =='string']
+    df = Boruta_shap.filter(F.col('Decision').isin(['Accepted','Tentative']))\
+                    .filter(F.col('Features').isin(dropColsCateg) ==False)
+
+    #Seleziono le sole variabili importanti 
+    migliori_features = df.select('Features').rdd.map(lambda row : row[0]).collect()
+    df_per_corr = trian_test.select(*migliori_features)
+
+
+
+Ho selezionato le sole variabili con Decision = 'Accepted','Tentative'
+
+
+
+threshold = 0.85
+target = 'label'
+limitD = df.toPandas()
+limitD.sort_values(by=['Median_Imp'],ascending=False,inplace = True)
+lista = [i for i in limitD.Features]
+
+dfOrderColumns = df_per_corr.select(lista).toPandas()
+
+corr_matrix = dfOrderColumns.corr().abs()
+upper = corr_matrix.where(np.triu(np.ones(corr_matrix.shape), k=1).astype(np.bool))
+to_drop = [column for column in upper.columns if any(upper[column] > threshold)]
+listakeep = [x for x in lista if x not in to_drop]
+
+plt.figure(figsize=(40,20))
+sns.heatmap(corr_matrix, cmap="Greens")
+plt.tight_layout()
+plt.show()
+
+ return trian_test.select([target] + dropColsCateg + listakeep + ['train'])
+
+
+Ho scelto una soglia > 0.85 se sono correlate più del 0.85 vengno escluse ed ordinate per 'Median_Imp'
+Mi sono fatto plottare la matrice di correlazione:
+
+ 
+E’ fatto restituire il dataframes finale con le variabili numeriche selezionate ,più le categoriche e la variabile target ed in più il flag train valorizzato a 1 e 0 per poi dividere nel modello il tran dal test.
+L’output lo metti nel modello.
+Advanced Permutation Variable selection
+Testo:https://towardsdatascience.com/advanced-permutation-importance-to-explain-predictions-ead7de26eed4
+GitHub:https://github.com/cerlymarco/MEDIUM_NoteBook/blob/master/Advanced_Perm_Importance/Advanced_Perm_Importance.ipynb
+L'interpretazione del Machine Learning è un campo di ricerca attivo che coinvolge tutte le tecniche utili a fornire previsioni più informative. I modelli predittivi hanno fama di essere considerati strumenti black-box ottimizzati solo per massimizzare le prestazioni. La precisione è importante ma, nella maggior parte dei casi aziendali, esaminare il motivo per cui un modello di machine learning prende una decisione si rivela cruciale.
+Quindi un buon compromesso consiste nel fornire buone prestazioni insieme a uno strumento per controllare le previsioni. Siamo interessati ai framework che mostrano quanto alcune caratteristiche influiscano sui valori previsti. Praticamente stiamo facendo inferenza sul nostro modello, seguendo alcune euristiche, e poi proviamo a mettere tutte le informazioni all'interno di una tabella o meglio in un fantastico grafico.
+Quando cerchiamo di spiegare l'output di qualsiasi modello di machine learning, dovremmo prendere in considerazione un aspetto cruciale. L'interpretazione potrebbe non risultare in una spiegazione. L'adozione delle ultime tecniche nel campo o la produzione dei grafici più belli può essere inutile se le persone non hanno conoscenze adeguate per capirlo. Questo è il caso se dobbiamo mostrare i risultati alla business unit. Un grafico sovraccarico o l'utilizzo di alcuni indici complessi, non comprensibili a tutti, rendono il nostro lavoro non spiegabile.
+In questo post, forniamo alcuni report grafici per spiegare l'output dei modelli di machine learning. Sfruttiamo la semplicità e l'adattabilità dell'importanza della permutazione per fornire diversi report grafici, che possono anche essere confrontati con i risultati ottenuti con l'approccio SHAP.
+Importiamoci le librerie
+
+import numpy as np
+import pandas as pd
+import seaborn as sns
+import matplotlib.pyplot as plt
+from tqdm import tqdm
+
+from sklearn.linear_model import *
+from sklearn.datasets import fetch_openml, fetch_california_housing
+
+
+Adesso ci importiamo una serie di funzioni utili
+### UTILITY FUNCTION FOR FEATURES PERMUTATION IMPORTANCE ###
+
+def permut_features_importance(
+    model, X, y, 
+    loss_fun, n_repeats=10,
+    seed=None, columns_name=None
+):
+    
+    X = np.asarray(X)
+    assert X.ndim == 2
+    
+    y = np.asarray(y)
+    assert y.ndim < 2
+    
+    if seed is not None:
+        np.random.seed(seed)
+    
+    if columns_name is not None:
+        assert len(columns_name) == X.shape[-1]
+    else:
+        columns_name = np.arange(X.shape[-1])
+        
+    error = loss_fun(model, X, y)
+    features_imp = {}
+    std_features_imp = {}     
+        
+    for col in tqdm(range(X.shape[-1])):
+        
+        _importance = []
+        for _ in range(n_repeats):
+            
+            _X = np.copy(X)
+            _X[:,col] = np.random.permutation(_X[:,col])
+            _importance.append(loss_fun(model, _X, y) - error)
+                
+        features_imp[columns_name[col]] = np.mean(_importance)
+        std_features_imp[columns_name[col]] = np.std(_importance)
+                
+    return features_imp, std_features_imp
+
+
+### UTILITY FUNCTION FOR SAMPLES PERMUTATION IMPORTANCE ###
+
+def permut_sample_importance(
+    model, X, y, 
+    loss_fun, n_repeats=10,
+    alpha=None, seed=None, columns_name=None
+):
+    
+    X = np.asarray(X)
+    assert X.ndim == 2
+    
+    y = np.asarray(y)
+    assert y.ndim < 2
+    
+    if alpha is not None:
+        assert alpha > 0 and alpha < 1
+        
+    if seed is not None:
+        np.random.seed(seed)
+        
+    if columns_name is not None:
+        assert len(columns_name) == X.shape[-1]
+    else:
+        columns_name = np.arange(X.shape[-1])
+    
+    dist_error = loss_fun(model, X, y, normalize=False)
+    sample_imp = {}
+    
+    for col in tqdm(range(X.shape[-1])):
+      
+        _importance = []
+        for _ in range(n_repeats):
+        
+            _X = np.copy(X)
+            _X[:,col] = np.random.permutation(_X[:,col])
+            dist_error_perm = loss_fun(model, _X, y, normalize=False)
+            _importance.append(dist_error_perm - dist_error)
+        
+        if alpha is None:
+            sample_imp[columns_name[col]] = np.quantile(
+                np.asarray(_importance), 
+                q = 0.5, axis = 0)
+        else:
+            sample_imp[columns_name[col]] = np.quantile(
+                np.asarray(_importance), 
+                q = [alpha/2, 0.5, 1-alpha/2], axis = 0).T
+            
+    return sample_imp
+
+
+
+### LOSS FUNCTIONS ###
+
+def mse(model, X, true, normalize=True): 
+    
+    if normalize:
+        return np.mean(np.square(true - model.predict(X)))
+    else:
+        return np.square(true - model.predict(X)) 
+
+def crossentropy(model, X, true, normalize=True):
+    
+    def _entropy(true, pred): return -(true * np.log(pred))
+    
+    true = np.asarray(true)
+    classes = np.unique(true)
+    pred_proba = model.predict_proba(X)
+    pred_proba = pred_proba.clip(1e-5, 1 - 1e-5)
+    
+    c_entropy = np.zeros_like(true, dtype='float64')
+    for c,cls in enumerate(classes):
+        true_cls = (true == cls).astype(int)
+        c_entropy += _entropy(true_cls, pred_proba[:,c])
+    
+    if normalize:
+        return c_entropy.mean()
+    else:
+        return c_entropy
+
+
+### UTILITY FUNCTIONS TO SUMMARIZE THE EFFECTS OF ALL THE FEATURES ###
+
+def importance_heatmap(
+    imp_values, X, n_bins=5
+):
+    
+    imp_values = np.asarray(imp_values)
+    sort_cols = np.argsort(np.mean(np.abs(imp_values), axis=0))[::-1]
+    imp_values = imp_values[:,sort_cols]
+    X = np.asarray(X)
+    X = X[:,sort_cols]
+    
+    count, bins = np.histogram(imp_values, bins=n_bins)
+    bins_inds = np.digitize(imp_values, bins[:-1])
+    heatmap = np.zeros((imp_values.shape[1], n_bins)) *np.nan
+
+    for c in range(imp_values.shape[1]):
+
+        _ndx = np.argsort(bins_inds[:,c])
+        _id, _pos, g_count  = np.unique(bins_inds[_ndx,c], 
+                                        return_index=True, 
+                                        return_counts=True)
+        g_sum = np.add.reduceat(X[_ndx,c], _pos)
+        g_mean = g_sum / g_count
+        _id -= 1
+        
+        heatmap[np.ix_([c],_id)] = g_mean
+        
+        nan = np.isnan(heatmap[c])
+        not_nan = np.logical_not(nan)
+        interpolated = np.interp(nan.nonzero()[0], not_nan.nonzero()[0], g_mean)
+        heatmap[np.ix_([c],nan)] = interpolated
+        
+    return heatmap, bins, sort_cols
+
+def plot_importance_heatmap(
+    imp_values, X, 
+    n_bins=5, max_display=20, 
+    feat_name=None
+):
+    
+    heatmap, bins, sort_cols = importance_heatmap(imp_values, X, n_bins=n_bins)
+    max_display = min(sort_cols.shape[0], max_display)
+    heatmap = heatmap[:max_display]
+    masks = np.asarray([np.arange(max_display)]*n_bins).T
+    null = np.argmin(np.abs(bins))
+    
+    for m in range(masks.shape[0]):
+        plt.imshow(np.ma.masked_array(heatmap, masks != m), cmap='plasma')
+    
+    if feat_name is None:
+        feat_name = [f"feat_{c}" for c in sort_cols]
+    else:
+        feat_name = [feat_name[c] for c in sort_cols]
+    
+    plt.yticks(range(max_display), feat_name[:max_display])
+    plt.colorbar(ticks=[-1], aspect=50, label='Feature values')
+    plt.axvline(null, c='lime', linestyle='--')
+    plt.xticks([0, null, n_bins-1], ['negative', 'null', 'positive'])
+    plt.ylabel('Features (sorted by importance)')
+    plt.xlabel('Permutation values (impact on model output)')
+
+### UTILITY FUNCTIONS TO SUMMARIZE THE EFFECTS OF A FEATURE ON ALL THE CLASSES ###
+
+def importance_heatmap_label(
+    imp_values, X, y, n_bins=5
+):
+    
+    imp_values = np.asarray(imp_values)
+    y = np.asarray(y).ravel()
+    X = np.asarray(X)
+    
+    labels = np.unique(y)
+    count, bins = np.histogram(imp_values, bins=n_bins)
+    bins_inds = np.digitize(imp_values, bins[:-1])
+    heatmap = np.zeros((labels.shape[0], n_bins)) *np.nan
+
+    for l,label in enumerate(labels):
+
+        _ndx = np.argsort(X[y == label])
+        _id, _pos, g_count  = np.unique(bins_inds[_ndx], 
+                                        return_index=True, 
+                                        return_counts=True)
+        g_sum = np.add.reduceat(X[_ndx], _pos)
+        g_mean = g_sum / g_count
+        _id -= 1
+        
+        heatmap[np.ix_([l],_id)] = g_mean
+        
+        nan = np.isnan(heatmap[l])
+        not_nan = np.logical_not(nan)
+        interpolated = np.interp(nan.nonzero()[0], not_nan.nonzero()[0], g_mean)
+        heatmap[np.ix_([l],nan)] = interpolated
+        
+    return heatmap, bins
+
+def plot_importance_target_heatmap(
+    imp_values, X, y,
+    n_bins=5
+):
+    
+    labels = np.unique(y)
+    heatmap, bins = importance_heatmap_label(imp_values, X, y, n_bins=n_bins)
+    null = np.argmin(np.abs(bins))
+
+    plt.imshow(heatmap, cmap='plasma')
+    plt.yticks(range(labels.shape[0]), labels)
+    plt.colorbar(ticks=[-1], aspect=50, label='Feature values')
+    plt.axvline(null, c='lime', linestyle='--')
+    plt.xticks([0, null, n_bins-1], ['negative', 'null', 'positive'])
+    plt.ylabel('Classes')
+    plt.xlabel('Permutation values (impact on model output)')
+
+Classificazione
+
+### READ DATA AND FIT A SIMPLE MODEL ###
+
+X, y = fetch_openml(name='wine-quality-red', return_X_y=True, as_frame=True)
+
+m = LogisticRegression(C=10, max_iter=10_000)
+m.fit(X,y)
+
+error = crossentropy(m, X, y)
+error
+
+
+0.9223579236061835
+
+Adesso creiamo e plottiamo le feature importance per permutazione
+
+### COMPUTE FEATURES PERMUTATION IMPORTANCE ###
+
+feat_imp_diz = permut_features_importance(m, X, y, loss_fun=crossentropy, n_repeats=100, 
+                                          columns_name=X.columns, seed=42)
+feat_imp_mean, feat_imp_std = feat_imp_diz
+
+feat_imp_mean = pd.Series(feat_imp_mean)
+feat_imp_std = pd.Series(feat_imp_std)
+
+order = feat_imp_mean.sort_values(ascending=False).index
+feat_imp_mean = feat_imp_mean[order]
+feat_imp_std = feat_imp_std[order]
+
+### PLOT FEATURES PERMUTATION IMPORTANCE ###
+
+feat_imp_mean.plot.bar(yerr=feat_imp_std)
+plt.ylabel('importance')
+
+
+
+ 
+### COMPUTE SAMPLES PERMUTATION IMPORTANCE ###
+
+imp_diz = permut_sample_importance(m, X, y, loss_fun=crossentropy, alpha=None, n_repeats=100, 
+                                   columns_name=X.columns, seed=42)
+
+imp_df = pd.DataFrame({c : imp_diz[c].clip(*np.quantile(imp_diz[c], [0.05,0.95])) for c in imp_diz})
+order = imp_df.columns[np.argsort(np.mean(np.abs(imp_df), axis=0))]
+imp_df = imp_df[order]
+imp_df.head()
+
+ 
+
+### PLOT SAMPLE PERMUTATION IMPORTANCE SCORES ###
+plt.figure(figsize=(13,6))
+plt.violinplot(dataset = imp_df.values, vert = False)
+plt.yticks(range(1,imp_df.shape[1]+1), imp_df.columns); plt.xlabel('importance')
+np.set_printoptions(False)
+
+ 
+
+## PLOT IMPORTANCE FOR SINGLE OBSEVATION ###
+sns.heatmap(imp_df.iloc[[-1]], cmap = 'plasma')
+
+
+ 
+
+### SUMMARIZE THE EFFECTS OF ALL THE FEATURES ###
+plt.figure(figsize=(15,6))
+plot_importance_heatmap(imp_df, X, n_bins=20, feat_name=imp_df.columns)
+
+
+ 
+
+### SUMMARIZE THE EFFECTS OF A FEATURE ON ALL THE CLASSES ###
+
+plt.figure(figsize=(15,4))
+
+col = 'volatile_acidity'
+plt.title(f"condition by {col}")
+plot_importance_target_heatmap(imp_df[col], X[col], 
+                               m.predict(X), n_bins=10)
+
+ 
+Ad esempio, bassi valori di acidità volatile hanno un grande impatto sulle etichette 3 e 4, mentre per le etichette 7, 6 e 5 valori elevati di acidità hanno un grande impatto.
+Importante hai dei grafici di interazione visti nello stesso gith per la regressione ,che hai riportato nel documento 04_Feature_Selection della Regression .Prova a rigarli per la classificazione
+La stessa rappresentazione può essere calcolata in 2D per visualizzare anche le interazioni tra le caratteristiche o tra le caratteristiche e il target.
+Interazione tra due variabili
+
+### PLOT IMPORTANCE FOR OBSEVATIONS WITH INTERACTIONS BETWEEN COLUMNS ###
+
+plt.scatter(X['Longitude'], X['Latitude'], c=imp_df['Longitude'], cmap='plasma')
+plt.xlabel('Longitude'); plt.ylabel('Latitude')
+plt.colorbar()
+
+ 
+Interazione con variabile target y è la variabile target
+
+### PLOT IMPORTANCE FOR OBSEVATIONS WITH INTERACTIONS BETWEEN COLUMNS ###
+
+plt.scatter(X['Longitude'], y, c=imp_df['Longitude'], cmap='plasma')
+plt.xlabel('Longitude'); plt.ylabel(y.name)
+plt.colorbar()
+
+ 
+Altra iterazione con variabile target
+### PLOT IMPORTANCE FOR OBSEVATIONS WITH INTERACTIONS BETWEEN COLUMNS ###
+
+plt.scatter(X['MedInc'], y, c=imp_df['MedInc'], cmap='plasma')
+plt.xlabel('MedInc'); plt.ylabel(y.name)
+plt.colorbar()
+
+ 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Shap Feature Selection
+Testo: https://towardsdatascience.com/shap-for-feature-selection-and-hyperparameter-tuning-a330ec0ea104
+GitHub:https://github.com/cerlymarco/MEDIUM_NoteBook/blob/master/Shap_FeatureSelection/Shap_FeatureSelection.ipynb
+Utilizza la seguente libreria
+pip install --upgrade shap-hypetune
+
+in github: https://github.com/cerlymarco/shap-hypetune
+
+Per poterlo utilizzare in Foundry mi sono copiato tutto il codice che è presente 
+https://github.com/cerlymarco/shap-hypetune
+ 
+L’ho salvata in questo file
+ 
+Quello che contiene lo metti alla fine dopo return.
+Ho fatto due cose ho installato queste versioni:
+ 
+ 
+Questa libreria si usa con modelli LightGBM e Xgboost,hai i due esempi:
+ 
+mi da ogni tanto questo errore: 
+ 
+Riavvia lo sparkcontext o aspetta qualche minuto prima di far rigirare.Non far girare più workbook contenete la stessa o diverse modalità di selzione Boruta o BorutaShap.
+Vedremo 6 esempi:
+•	BORUTA
+•	BORUTA SHAP
+•	RECURSIVE FEATURE ELIMINATION (RFE)
+•	RECURSIVE FEATURE ELIMINATION (RFE) SHAP
+•	RECURSIVE FEATURE ADDITION (RFA) 
+•	RECURSIVE FEATURE ADDITION (RFA) SHAP
+Importante per usare le varibili categoriche le devi trasformare in type category invece di object.Basta questo per poter usare queste variabili in questa libreria che poi è quello che fai con LightGBM e XGboost per poterle usare nel modello.
+Importante: parto dal dataset del modello del Compact a cui ho eliminato le variabili con pù dell’80% di missing, con valori univoci,una prima selezione delle variabili e non correlate.Ho fatto questo per ridurre i tempi di lavorazione.Il modo utilizzato lo trovi nel documento 00_Modello_Base.Questo è il dataset da cui parto
+ 
+La prima cosa da fare è mettere la classe   dopo il return.Questo metodo seleziona poche variabili in alcuni casi 1 sola variabile.
+
+Tutti sanno (o possono facilmente capire) come funziona un'eliminazione ricorsiva di features. Si adatta ricorsivamente a un algoritmo supervisionato considerando insiemi di features  più piccoli. Dove le features escluse sono quelle considerate meno importanti in base alla grandezza di alcuni pesi (ad esempio, i coefficienti dei modelli lineari o le caratteristiche delle caratteristiche per i modelli ad albero).
+Boruta, come RFE, è una tecnica basata su wrapper per la selezione delle features. È meno conosciuto ma altrettanto potente. L'idea alla base di Boruta è davvero semplice. Dato un set di dati tabulare, adattiamo iterativamente un algoritmo supervisionato (generalmente un modello basato su albero) su una versione estesa dei dati. La versione estesa, in ogni iterazione, è composta dai dati originali con allegata orizzontalmente una copia di colonne mescolate. Manteniamo solo le features che in ogni iterazione:
+•	hanno un'importanza maggiore rispetto al meglio delle features mescolate;
+•	sono migliori del previsto rispetto al caso casuale (usando una distribuzione binomiale).
+Sia RFE che Boruta utilizzano un algoritmo di apprendimento supervisionato che fornisce una classifica di importanza delle features. Questo modello è il fulcro di entrambe le tecniche perché giudica la bontà di ogni features. Qui potrebbero sorgere problemi. Il metodo standard dell'importanza delle features degli alberi decisionali tende a sovrastimare l'importanza delle variabili ad alta frequenza o ad alta cardinalità. Per Boruta e RFE ciò potrebbe comportare una selezione errata delle features.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+BORUTA 
+Ecco l’esempio che ho fatto in Foundry per la ricerca delle migliori feature 
+def Boruta(pre_1):
+    from sklearn.model_selection import train_test_split
+    import lightgbm as lgb
+    import numpy as np
+    import matplotlib.pyplot as plt 
+    from sklearn.metrics import roc_auc_score
+    import pandas as pd
+    variabili_categoriche =[nome for nome, tipo in pre_1.dtypes if tipo =='string']
+    df = get_schema2(pre_1).drop(*variabili_categoriche)
+    df_one = df.filter(F.col('label') == 1)
+    df_due = df.filter(F.col('label') == 0).limit(100000)
+    df = df_one.unionByName(df_due) 
+
+    df = df.toPandas()
+    schema = get_schema(df)
+    df = df.astype(schema, copy=False)
+    y = df['label']
+    df_ = df.drop('label', axis=1)
+
+    param_grid = {
+        'learning_rate': [0.2]
+    }
+
+    def AUC(y_true, y_hat):
+        return 'auc', roc_auc_score(y_true, y_hat), True
+
+    lgbm = lgb.LGBMClassifier()
+
+    n_trials = 5
+    supports = np.zeros((df.shape[1]-1,))
+
+    for i in range(n_trials):
+        print("----- TRIAL {} -----".format(i+1))
+        X_train, X_valid, y_train, y_valid = train_test_split(
+            df_, y, test_size=0.5, shuffle=True, random_state=i)
+        model = BoostBoruta(lgbm, perc=100, alpha=0.05, max_iter=100, param_grid=param_grid, greater_is_better=True, verbose=-1)
+        model.fit(X_train, y_train, eval_set=[(X_valid, y_valid)], early_stopping_rounds=50)
+        supports += model.support_.astype(int)
+
+    my_data ={
+        'features': df_.columns,
+        'select': supports
+    }
+
+    ll = pd.DataFrame(my_data)
+    
+    import seaborn as sns
+    pp = ll.sort_values(by=['select'], ascending=False).iloc[:50] # se ti vedi dal datframes finale se hai più di 50 variabili selezionate aumenta il numero 
+    f, ax = plt.subplots(figsize=(10, 8))
+    sns.barplot(x="select", y="features", data=pp, color='slateblue')
+    ax.set_yticks([x + 0.5 for x in list(range(pp['features'].shape[0]))])
+    ax.set_yticklabels(list(pp['features']), size = int(200 /pp['features'].shape[0])); #200 se ti rendi conto che le colonne che si leggono sono troppo piccole aumenta o diminuisci questo valore
+    ax.set_title('Metodo di Selezione Boruta')
+    plt.tight_layout()
+    plt.show()
+
+    return spark.createDataFrame(ll)
+
+
+Importante :non ho potuto usare tutti i record ho dovuto limitarmi a 100000 zeri ,perche altrimenti va in outofmemoery ed in più ci mette ore a girare
+Mi restituisce il dataframe spark con l’importanza delle feature ,se vedi ho messo 5 folds
+ 
+Dove hai 5 per tutte e 5 le folds la variabile è importante, se hai 3 in 3 folds è stata importante in 2 no con 0 in nessuna fold.Ho anche plottato le prime 50 variabili che compaiono di più:
+ 
+Sull’asse delle x hai le 5 fold e le variabili che maggiormente sono importanti per più fold.
+Ho anche applicato un modello usando le variabili che almeno per una fold sono importanti:
+
+
+def mod_1(pre_1, Boruta):
+    from sklearn.model_selection import train_test_split
+    import lightgbm as lgb
+    import numpy as np
+    import matplotlib.pyplot as plt 
+    from sklearn.metrics import roc_auc_score
+    var_selezionate = Boruta.filter(F.col('select') > 0).toPandas()
+    var_selezionate = var_selezionate['features'].tolist()
+    variabili_categoriche =[nome for nome, tipo in pre_1.dtypes if tipo =='string'] 
+    var_selezionate = ['label'] + var_selezionate + variabili_categoriche
+
+    df = get_schema2(pre_1).select(*var_selezionate).drop('hh_key')
+    
+    df = df.toPandas()
+    schema = get_schema(df)
+    df = df.astype(schema, copy=False)
+    y = df['label']
+    df = df.drop('label',axis=1)
+    print(df.info())
+    X_train, X_test, y_train, y_test = train_test_split(df, y, test_size=0.25, random_state=42, stratify = y)
+    model = lgb.LGBMClassifier(n_estimators=100, learning_rate = 0.05,class_weight = 'balanced', verbose = -1)
+    model.fit(X_train, y_train,eval_set=[(X_train, y_train),(X_test, y_test)],early_stopping_rounds=20)
+
+    y_train_prob = model.predict_proba(X_train)[:, 1]
+    y_test_prob = model.predict_proba(X_test)[:, 1]
+    y_test_pred = model.predict(X_test)
+    y_train_pred = model.predict(X_train) 
+    plot_metric(model, y_test, y_test_prob, y_test_pred)
+    import pandas as pd
+    df = y_test.to_frame()
+    df['prob'] = y_test_prob
+    df['predict'] = y_test_pred
+
+    return spark.createDataFrame(df)
+
+
+ 
+Ho un AUC del 73%.
+BORUTA  - SHAP
+Adesso usimao la variante con Boruta-shap:
+def boruta_shap(pre_1):
+    from sklearn.model_selection import train_test_split
+    import lightgbm as lgb
+    import numpy as np
+    import matplotlib.pyplot as plt 
+    from sklearn.metrics import roc_auc_score
+    import pandas as pd
+    variabili_categoriche =[nome for nome, tipo in pre_1.dtypes if tipo =='string']
+    df = get_schema2(pre_1).drop(*variabili_categoriche)
+    df_one = df.filter(F.col('label') == 1)
+    df_due = df.filter(F.col('label') == 0).limit(100000)
+    df = df_one.unionByName(df_due) 
+
+    df = df.toPandas()
+    schema = get_schema(df)
+    df = df.astype(schema, copy=False)
+    
+    y = df['label']
+    df_ = df.drop('label', axis=1)
+
+    param_grid = {
+        'learning_rate': [0.5]
+    }
+
+    def AUC(y_true, y_hat):
+        return 'auc', roc_auc_score(y_true, y_hat), True
+
+    lgbm = lgb.LGBMClassifier(random_state=0, n_jobs=-1)
+
+    n_trials = 5
+    supports = np.zeros((df.shape[1]-1,))
+
+    for i in range(n_trials):
+
+        print("----- TRIAL {} -----".format(i+1))
+        X_train, X_valid, y_train, y_valid = train_test_split(df_, y, test_size=0.5, shuffle=True, random_state=i)
+        model = BoostBoruta(lgbm, max_iter=100, perc=100, param_grid=param_grid,importance_type='shap_importances', train_importance=False)
+        model.fit(X_train, y_train, eval_set=[(X_valid, y_valid)], early_stopping_rounds=50, verbose=-1)
+        supports += model.support_.astype(int)
+
+    my_data = {
+        'features': df_.columns,
+        'select': supports
+    }
+
+    ll = pd.DataFrame(my_data)
+ 
+
+    import seaborn as sns
+    pp = ll.sort_values(by=['select'], ascending=False).iloc[:50] # se ti vedi dal datframes finale se hai più di 50 variabili selezionate aumenta il numero 
+    f, ax = plt.subplots(figsize=(10, 8))
+    sns.barplot(x="select", y="features", data=pp, color='slateblue')
+    ax.set_yticks([x + 0.5 for x in list(range(pp['features'].shape[0]))])
+    ax.set_yticklabels(list(pp['features']), size = int(200 /pp['features'].shape[0])); #200 se ti rendi conto che le colonne che si leggono sono troppo piccole aumenta o diminuisci questo valore
+    ax.set_title('Metodo di Selezione Boruta')
+    plt.tight_layout()
+    plt.show()
+
+    return spark.createDataFrame(ll)
+Anche in questo caso ho usato 5 folds (iterazioni) .
+L’output mi dice l’importanza di ciascuna variabile in quante fold è importante
+ 
+Ho anche plottato le prime 50 
+ 
+Importante :non ho potuto usare tutti i record ho dovuto limitarmi a 100000 zeri, perchè altrimenti va in outofmemoery ed in più ci mette ore a girare
+Anche in questo caso ho creato un modello con le variabili che sono state almeno una volta importante:
+def mod_1_1(pre_1, boruta_shap):
+    from sklearn.model_selection import train_test_split
+    import lightgbm as lgb
+    import numpy as np
+    import matplotlib.pyplot as plt 
+    from sklearn.metrics import roc_auc_score
+    var_selezionate = boruta_shap.filter(F.col('select') > 0).toPandas()
+    var_selezionate = var_selezionate['features'].tolist()
+    variabili_categoriche =[nome for nome, tipo in pre_1.dtypes if tipo =='string'] 
+    var_selezionate = ['label'] + var_selezionate + variabili_categoriche
+
+    df = get_schema2(pre_1).select(*var_selezionate).drop('hh_key')
+    
+    df = df.toPandas()
+    schema = get_schema(df)
+    df = df.astype(schema, copy=False)
+    y = df['label']
+    df = df.drop('label',axis=1)
+    print(df.info())
+    
+    X_train, X_test, y_train, y_test = train_test_split(df, y, test_size=0.25, random_state=42, stratify = y)
+    model = lgb.LGBMClassifier(n_estimators=100, learning_rate = 0.05,class_weight = 'balanced', verbose = -1)
+    model.fit(X_train, y_train,eval_set=[(X_train, y_train),(X_test, y_test)],early_stopping_rounds=20)
+
+    y_train_prob = model.predict_proba(X_train)[:, 1]
+    y_test_prob = model.predict_proba(X_test)[:, 1]
+    y_test_pred = model.predict(X_test)
+    y_train_pred = model.predict(X_train) 
+    plot_metric(model, y_test, y_test_prob, y_test_pred)
+    import pandas as pd
+    df = y_test.to_frame()
+    df['prob'] = y_test_prob
+    df['predict'] = y_test_pred
+
+    return spark.createDataFrame(df)
+
+ 
+Come Auc ho ottenuto 73,1% ,meglio di prima
+BORUTA - RFE
+Adesso usiamo il metodo Boruta-RFE
+def bost_RFE(pre_1):
+    from sklearn.model_selection import train_test_split
+    import lightgbm as lgb
+    import numpy as np
+    import matplotlib.pyplot as plt 
+    from sklearn.metrics import roc_auc_score
+    import pandas as pd
+
+    variabili_categoriche =[nome for nome, tipo in pre_1.dtypes if tipo =='string']
+    df = get_schema2(pre_1).drop(*variabili_categoriche)
+    df_one = df.filter(F.col('label') == 1)
+    df_due = df.filter(F.col('label') == 0).limit(100000)
+    df = df_one.unionByName(df_due)
+    df = df.toPandas()
+    schema = get_schema(df)
+    df = df.astype(schema, copy=False)
+    y = df['label']
+    df_ = df.drop('label', axis=1)
+
+    #Hyperparameters Tuning
+    param_grid = {
+        'learning_rate': [0.2],
+        'num_leaves': [25],
+        'max_depth': [10]
+    }
+
+    def AUC(y_true, y_hat):
+        return 'auc', roc_auc_score(y_true, y_hat), True
+
+    lgbm = lgb.LGBMClassifier(random_state=0, n_jobs=-1)
+
+    n_trials = 5
+
+    supports = np.zeros((df.shape[1]-1,))
+
+    for i in range(n_trials):
+
+        print("----- TRIAL {} -----".format(i+1))
+
+        X_train, X_valid, y_train, y_valid = train_test_split(
+            df_, y, test_size=0.5, shuffle=True, random_state=i)
+
+        model = BoostRFE(lgbm, param_grid=param_grid,min_features_to_select=1, step=1)
+        model.fit(X_train, y_train, eval_set=[(X_valid, y_valid)],eval_metric=AUC, early_stopping_rounds=50, verbose=0)
+
+        supports += model.support_.astype(int)
+
+    my_data ={
+        'features': df_.columns,
+        'select': supports
+    }
+
+    ll = pd.DataFrame(my_data)
+    
+
+    import matplotlib.pyplot as plt 
+    pp = ll.sort_values(by=['select'], ascending=False).iloc[:50] # se ti vedi dal datframes finale se hai più di 50 variabili selezionate aumenta il numero 
+    f, ax = plt.subplots(figsize=(10, 8))
+    sns.barplot(x="select", y="features", data=pp, color='slateblue')
+    ax.set_yticks([x + 0.5 for x in list(range(pp['features'].shape[0]))])
+    ax.set_yticklabels(list(pp['features']), size = int(200 /pp['features'].shape[0])); #200 se ti rendi conto che le colonne che si leggono sono troppo piccole aumenta o diminuisci questo valore
+    ax.set_title('Metodo di Selezione RFE')
+    plt.tight_layout()
+    plt.show()
+    
+    return spark.createDataFrame(ll)
+
+Questo metodo non sembra funzionare benissimo mi restituisce solo poche variabili che hanno suoerato un solo folds
+ 
+Ecco il grafico:
+ 
+
+
+
+BORUTA SHAP - RFE
+Adesso usiamo Boruta shap -rfe
+def bost_RFE_shap(pre_1):
+    from sklearn.model_selection import train_test_split
+    import lightgbm as lgb
+    import numpy as np
+    import matplotlib.pyplot as plt 
+    from sklearn.metrics import roc_auc_score
+    import pandas as pd
+    variabili_categoriche =[nome for nome, tipo in pre_1.dtypes if tipo =='string']
+    df = get_schema2(pre_1).drop(*variabili_categoriche)
+    df_one = df.filter(F.col('label') == 1)
+    df_due = df.filter(F.col('label') == 0).limit(100000)
+    df = df_one.unionByName(df_due)
+    df = df.toPandas()
+
+    schema = get_schema(df)
+    df = df.astype(schema, copy=False)
+    y = df['label']
+    df_ = df.drop('label', axis=1)
+    #Hyperparameters Tuning
+    param_grid = {
+        'learning_rate': [0.2]
+    }
+
+    def AUC(y_true, y_hat):
+        return 'auc', roc_auc_score(y_true, y_hat), True
+
+    lgbm = lgb.LGBMClassifier( random_state=0, n_jobs=-1)
+    n_trials = 5
+    supports = np.zeros((df.shape[1]-1,))
+    for i in range(n_trials):
+
+        print("----- TRIAL {} -----".format(i+1))
+
+        X_train, X_valid, y_train, y_valid = train_test_split(
+            df_, y, test_size=0.5, shuffle=True, random_state=i)
+        model = BoostRFE(lgbm, param_grid=param_grid,importance_type='shap_importances',min_features_to_select=1, step=1)
+        model.fit(X_train, y_train, eval_set=[(X_valid, y_valid)],eval_metric=AUC, early_stopping_rounds=50, verbose=0)
+        supports += model.support_.astype(int)
+    my_data ={
+        'features': df_.columns,
+        'select': supports
+    }
+
+    ll = pd.DataFrame(my_data)
+  
+    pp = ll.sort_values(by=['select'], ascending=False).iloc[:50] # se ti vedi dal datframes finale se hai più di 50 variabili selezionate aumenta il numero 
+    f, ax = plt.subplots(figsize=(10, 8))
+    sns.barplot(x="select", y="features", data=pp, color='slateblue')
+    ax.set_yticks([x + 0.5 for x in list(range(pp['features'].shape[0]))])
+    ax.set_yticklabels(list(pp['features']), size = int(200 /pp['features'].shape[0])); #200 se ti rendi conto che le colonne che si leggono sono troppo piccole aumenta o diminuisci questo valore
+    ax.set_title('Metodo di Selezione Boruta')
+    plt.tight_layout()
+    plt.show()
+
+    return spark.createDataFrame(ll)
+
+
+
+Anche in questo caso vengono scelte poche varabili:
+ 
+Ecco il grafico
+ 
+
+
+
+
+
+BORUTA -RFA
+Adesso usiamo boruta-rfa
+def bost_RFA( pre_1):
+    from sklearn.model_selection import train_test_split
+    import lightgbm as lgb
+    import numpy as np
+    import matplotlib.pyplot as plt 
+    from sklearn.metrics import roc_auc_score
+    import pandas as pd
+    variabili_categoriche =[nome for nome, tipo in pre_1.dtypes if tipo =='string']
+    df = get_schema2(pre_1).drop(*variabili_categoriche)
+    df_one = df.filter(F.col('label') == 1)
+    df_due = df.filter(F.col('label') == 0).limit(100000)
+    df = df_one.unionByName(df_due)
+    df = df.toPandas()
+    schema = get_schema(df)
+    df = df.astype(schema, copy=False)
+    y = df['label']
+    df_ = df.drop('label', axis=1)
+    param_grid = {
+        'learning_rate': [0.2],
+        'num_leaves': [25],
+        'max_depth': [10]
+    }
+
+    def AUC(y_true, y_hat):
+        return 'auc', roc_auc_score(y_true, y_hat), True
+
+    lgbm = lgb.LGBMClassifier(random_state=0, n_jobs=-1)
+
+    n_trials = 5
+    supports = np.zeros((df.shape[1]-1,))
+    for i in range(n_trials):
+        print("----- TRIAL {} -----".format(i+1))
+        X_train, X_valid, y_train, y_valid = train_test_split(
+            df_, y, test_size=0.5, shuffle=True, random_state=i)
+
+        model = BoostRFA(lgbm, param_grid=param_grid,min_features_to_select=1, step=1)
+        model.fit(X_train, y_train, eval_set=[(X_valid, y_valid)], early_stopping_rounds=100, verbose=0)
+        supports += model.support_.astype(int)
+
+    my_data ={
+        'features': df_.columns,
+        'select': supports
+    }
+
+    ll = pd.DataFrame(my_data)
+    import matplotlib.pyplot as plt 
+    pp = ll.sort_values(by=['select'], ascending=False).iloc[:50] # se ti vedi dal datframes finale se hai più di 50 variabili selezionate aumenta il numero 
+    f, ax = plt.subplots(figsize=(10, 8))
+    sns.barplot(x="select", y="features", data=pp, color='slateblue')
+    ax.set_yticks([x + 0.5 for x in list(range(pp['features'].shape[0]))])
+    ax.set_yticklabels(list(pp['features']), size = int(200 /pp['features'].shape[0])); #200 se ti rendi conto che le colonne che si leggono sono troppo piccole aumenta o diminuisci questo valore
+    ax.set_title('Metodo di Selezione RFE')
+    plt.tight_layout()
+    plt.show()
+    return spark.createDataFrame(ll)
+
+
+
+ecco l’output,ho usato 10 folds
+ 
+
+Questo metodo se vedi tende a selezionare molte variabili.Ecco il grafico:
+ 
+
+BORUTA SHAP -RFA
+def bost_RFa_shap(pre_1):
+    from sklearn.model_selection import train_test_split
+    import lightgbm as lgb
+    import numpy as np
+    import matplotlib.pyplot as plt 
+    from sklearn.metrics import roc_auc_score
+    import pandas as pd
+    variabili_categoriche =[nome for nome, tipo in pre_1.dtypes if tipo =='string']
+    df = get_schema2(pre_1).drop(*variabili_categoriche)
+    df_one = df.filter(F.col('label') == 1)
+    df_due = df.filter(F.col('label') == 0).limit(100000)
+    df = df_one.unionByName(df_due)
+    df = df.toPandas()
+    schema = get_schema(df)
+    df = df.astype(schema, copy=False)
+    y = df['label']
+    df_ = df.drop('label', axis=1)
+    param_grid = {
+        'learning_rate': [0.2],
+        'num_leaves': [25],
+        'max_depth': [10]
+    }
+
+    def AUC(y_true, y_hat):
+        return 'auc', roc_auc_score(y_true, y_hat), True
+
+    lgbm = lgb.LGBMClassifier(random_state=0, n_jobs=-1)
+
+    n_trials = 10
+    supports = np.zeros((df.shape[1]-1,))
+    for i in range(n_trials):
+        print("----- TRIAL {} -----".format(i+1))
+        X_train, X_valid, y_train, y_valid = train_test_split(
+            df_, y, test_size=0.5, shuffle=True, random_state=i)
+        model = BoostRFA(lgbm, param_grid=param_grid,min_features_to_select=1,importance_type='shap_importances', step=1)
+        model.fit(X_train, y_train, eval_set=[(X_valid, y_valid)], early_stopping_rounds=50, verbose=0)
+        supports += model.support_.astype(int)
+    my_data ={
+        'features': df_.columns,
+        'select': supports
+    }
+
+    ll = pd.DataFrame(my_data)
+    
+
+    import matplotlib.pyplot as plt 
+    pp = ll.sort_values(by=['select'], ascending=False).iloc[:50] # se ti vedi dal datframes finale se hai più di 50 variabili selezionate aumenta il numero 
+    f, ax = plt.subplots(figsize=(10, 8))
+    sns.barplot(x="select", y="features", data=pp, color='slateblue')
+    ax.set_yticks([x + 0.5 for x in list(range(pp['features'].shape[0]))])
+    ax.set_yticklabels(list(pp['features']), size = int(200 /pp['features'].shape[0])); #200 se ti rendi conto che le colonne che si leggono sono troppo piccole aumenta o diminuisci questo valore
+    ax.set_title('Metodo di Selezione RFE')
+    plt.tight_layout()
+    plt.show()
+
+    return spark.createDataFrame(ll)
+
+
+
+Anche questo modello tende a selezionare più variabili:
+ 
+
+Questo metodo se vedi tende a selezionare molte variabili.Ecco il grafico:
+ 
+
+Ricerca migliori parametri 
+from __future__ import absolute_import, division, print_function, unicode_literals
+from foundry_ml import Model, Stage
+from io import StringIO
+def shap_model_1_1(complete_2019_distinct_df):
+    from sklearn.model_selection import train_test_split
+    import lightgbm as lgb
+    import numpy as np
+    import matplotlib.pyplot as plt 
+    from sklearn.metrics import roc_auc_score
+    df = get_schema2(complete_2019_distinct_df).drop('modello_di_riferimento','customer_key','dt_riferimento','privacy_profilazione')\
+    # per adesso elimino le variabili categoriche
+    variabili_categoriche =[nome for nome, tipo in df.dtypes if tipo =='string']
+    df = df.drop(*variabili_categoriche)
+    df = df.toPandas()
+    y = df['label']
+    df = df.drop('label',axis=1)
+    print(df.info())
+    X_train, X_test, y_train, y_test = train_test_split(df, y, test_size=0.25, random_state=42, stratify = y)
+    param_grid = {
+        'learning_rate': [0.2, 0.1],
+        'num_leaves': [25, 35],
+        'max_depth': [10, 12]
+    }
+    print('fitting...')
+    clf_lgbm = lgb.LGBMClassifier(n_estimators=150, random_state=0, n_jobs=-1)
+
+    ### HYPERPARAM TUNING WITH GRID-SEARCH ###
+
+    model = BoostSearch(clf_lgbm, param_grid=param_grid)
+    model.fit(X_train, y_train, eval_set=[(X_test, y_test)], early_stopping_rounds=6,verbose=0)
+
+    y_train_prob = model.predict_proba(X_train)[:, 1]
+    y_test_prob = model.predict_proba(X_test)[:, 1]
+    y_test_pred = model.predict(X_test)
+    y_train_pred = model.predict(X_train) 
+    from sklearn.metrics import confusion_matrix
+    cm = confusion_matrix(y_train, y_train_pred)
+    cm2 = confusion_matrix(y_test, y_test_pred)
+    print(cm)
+    print(cm2)
+    
+    auc_train = roc_auc_score(y_train, y_train_prob)
+    auc_val = roc_auc_score(y_test, y_test_prob)
+    print(auc_train)
+    print(auc_val)
+    model_best_paramiter = lgb.LGBMClassifier(** model.best_params_)
+    model_best_paramiter.fit(X_train, y_train, eval_set=[(X_test, y_test)], early_stopping_rounds=6,verbose=0)
+
+    plot_metric(model_best_paramiter, y_test, y_test_prob, y_test_pred)
+    return Model(Stage(model_best_paramiter))
+
+Come vedi alla fine ho riapplicato il modello lightGBM con i migliori parametri scelti model_best_paramiter = lgb.LGBMClassifier(** model.best_params_) e poi rifittato il modello ed infine salvato il modello in foundry_ml.
+
+
+Ecco il log che ti restituisce:
+ 
+Ed il salvataggio del modello
+ 
+
+
+E poi in un altro woorkbook ho richiamato il modello e printato le prime 10 variabili più importanti
+
+def feature_importance(complete_2019_distinct_df, shap_model_1_1):
+    model = shap_model_1_1[0].model
+    df = complete_2019_distinct_df.drop('modello_di_riferimento','label','customer_key','dt_riferimento','privacy_profilazione')\
+    # per adesso elimino le variabili categoriche
+    variabili_categoriche =[nome for nome, tipo in df.dtypes if tipo =='string']
+    df = df.drop(*variabili_categoriche)
+
+    
+    df = pd.DataFrame(df.columns, model.feature_importances_)[0].reset_index()
+    df = df.head(20) #prendo le prime 20 variabili più importanti
+    df.columns = ['importance', 'feature']
+    df.sort_values(by=['importance'],ascending=False,inplace = True)
+    df['importance_normalized'] = df['importance'] / df['importance'].sum()
+    df.sort_values(by=['importance_normalized'],ascending=True,inplace = True)
+    plt.rcParams['font.size'] = 6
+    df.plot(kind='barh',y='importance_normalized',x='feature',color='b')
+    plt.title('Feature Importances')
+    plt.tight_layout()
+    plt.show()
+    return spark.createDataFrame(df)
+
+ 
+Ecco l’articolo che hai tradotto:
+La selezione delle features e l'ottimizzazione degli iperparametri sono due passaggi importanti in ogni attività di machine learning. Il più delle volte aiutano a migliorare le prestazioni ma con lo svantaggio di essere dispendiose in termini di tempo. Più sono le combinazioni di parametri, o più accurato è il processo di selezione, maggiore è la durata. Questo è un limite fisico che in realtà non possiamo sconfiggere. Quello che possiamo fare è sfruttare il meglio dalla nostra pipeline. Ci troviamo di fronte a diverse possibilità, due delle più convenienti sono:
+•	Combina la messa a punto e la selezione delle features;
+•	adottare SHAP (SHapley Additive exPlanations) per rendere l'intera procedura più generalizzabile e precisa.
+Combinare il processo di ottimizzazione con la scelta ottimale delle funzionalità può essere una necessità di ogni algoritmo di selezione basato sul ranking. Una selezione del ranking consiste nell'eliminare in modo iterativo le caratteristiche meno importanti, mentre si riqualifica il modello fino al raggiungimento della convergenza. Il modello utilizzato per la selezione delle caratteristiche può differire (nella configurazione dei parametri o nel tipo) da quello utilizzato per l'adattamento finale e la previsione. Ciò può comportare prestazioni non ottimali. È il caso ad esempio di RFE (Recursive Feature Elimination) o Boruta, dove le caratteristiche, selezionate tramite un algoritmo di importanza variabile, vengono utilizzate da un altro algoritmo per l'adattamento finale.
+SHAP aiuta quando eseguiamo la selezione delle caratteristiche con algoritmi basati sul ranking. Invece di utilizzare l'importanza della variabile predefinita, generata dall'aumento del gradiente, selezioniamo le migliori caratteristiche come quelle con i valori shapley più alti. Il vantaggio nell'uso di SHAP è chiaro a causa della distorsione presente nell'importanza delle funzionalità native basate sull'albero. I metodi standard tendono a sovrastimare l'importanza di variabili categoriali continue o ad alta cardinalità. Ciò rende non affidabile il calcolo dell'importanza in caso di cambiamenti di funzionalità o modifiche al numero di categorie.
+Per superare queste carenze, abbiamo sviluppato shap-hypetune: un pacchetto Python per l'ottimizzazione simultanea degli iperparametri e la selezione delle funzionalità. Consente di combinare l'ottimizzazione degli iperparametri e la selezione delle funzioni in un'unica pipeline con modelli di aumento del gradiente. Supporta la ricerca sulla griglia, la ricerca casuale o la ricerca bayesiana e fornisce algoritmi di selezione delle funzioni di classificazione come Recursive Feature Elimination (RFE), Recursive Feature Addition (RFA) o Boruta. La spinta aggiuntiva consiste nell'offrire la possibilità di utilizzare l'importanza di SHAP per la selezione delle funzionalità.
+In questo post, dimostriamo l'utilità di adottare shap-hypetune quando si esegue un'attività predittiva supervisionata. Cerchiamo di cercare la configurazione ottimale dei parametri mentre selezioniamo il miglior set di funzionalità con (e senza) SHAP. Il nostro esperimento è suddiviso in tre prove. Dato un set di dati in uno scenario di classificazione, per prima cosa adattiamo un LightGBM semplicemente ottimizzando il parametro. Quindi proviamo a utilizzare una RFE standard con l'importanza delle funzionalità basate su albero predefinita, ottimizzando i parametri. Infine, facciamo lo stesso ma selezionando le funzionalità con SHAP. Per rendere le cose più piccanti utilizziamo un target binario sbilanciato e alcune caratteristiche categoriali con cardinalità elevata.
+Importiamoci le librerie necessarie:
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+
+from sklearn.metrics import roc_auc_score
+from sklearn.datasets import make_classification
+from sklearn.model_selection import train_test_split
+
+from lightgbm import LGBMClassifier
+from shaphypetune import BoostSearch, BoostBoruta, BoostRFE
+
+import warnings
+warnings.simplefilter('ignore')
+
+Adesso viene create una funyione utilissima che ti serve per valutare i modelli:
+
+def binary_performances(y_true, y_prob, thresh=0.5, labels=['Positives','Negatives']):
+    
+    import seaborn as sns
+    import matplotlib.pyplot as plt
+    from sklearn.metrics import confusion_matrix, auc, roc_curve
+    
+    shape = y_prob.shape
+    if len(shape) > 1:
+        if shape[1] > 2:
+            raise ValueError('A binary class problem is required')
+        else:
+            y_prob = y_prob[:,1]
+    
+    plt.figure(figsize=[15,4])
+    
+    #1 -- Confusion matrix
+    cm = confusion_matrix(y_true, (y_prob>thresh).astype(int))
+    
+    plt.subplot(131)
+    ax = sns.heatmap(cm, annot=True, cmap='Blues', cbar=False, 
+                     annot_kws={"size": 14}, fmt='g')
+    cmlabels = ['True Negatives', 'False Positives',
+               'False Negatives', 'True Positives']
+    for i,t in enumerate(ax.texts):
+        t.set_text(t.get_text() + "\n" + cmlabels[i])
+    plt.title('Confusion Matrix', size=15)
+    plt.xlabel('Predicted Values', size=13)
+    plt.ylabel('True Values', size=13)
+      
+    #2 -- Distributions of Predicted Probabilities of both classes
+    plt.subplot(132)
+    plt.hist(y_prob[y_true==1], density=True, bins=25,
+             alpha=.5, color='green',  label=labels[0])
+    plt.hist(y_prob[y_true==0], density=True, bins=25,
+             alpha=.5, color='red', label=labels[1])
+    plt.axvline(thresh, color='blue', linestyle='--', label='Boundary')
+    plt.xlim([0,1])
+    plt.title('Distributions of Predictions', size=15)
+    plt.xlabel('Positive Probability (predicted)', size=13)
+    plt.ylabel('Samples (normalized scale)', size=13)
+    plt.legend(loc="upper right")
+    
+    #3 -- ROC curve with annotated decision point
+    fp_rates, tp_rates, _ = roc_curve(y_true, y_prob)
+    roc_auc = auc(fp_rates, tp_rates)
+    plt.subplot(133)
+    plt.plot(fp_rates, tp_rates, color='orange',
+             lw=1, label='ROC curve (area = %0.3f)' % roc_auc)
+    plt.plot([0, 1], [0, 1], lw=1, linestyle='--', color='grey')
+    tn, fp, fn, tp = [i for i in cm.ravel()]
+    plt.plot(fp/(fp+tn), tp/(tp+fn), 'bo', markersize=8, label='Decision Point')
+    plt.xlim([0.0, 1.0])
+    plt.ylim([0.0, 1.05])
+    plt.xlabel('False Positive Rate', size=13)
+    plt.ylabel('True Positive Rate', size=13)
+    plt.title('ROC Curve', size=15)
+    plt.legend(loc="lower right")
+    plt.subplots_adjust(wspace=.3)
+    plt.show()
+
+    tn, fp, fn, tp = [i for i in cm.ravel()]
+    precision = tp / (tp + fp)
+    recall = tp / (tp + fn)
+    F1 = 2*(precision * recall) / (precision + recall)
+    results = {
+        "Precision": precision, "Recall": recall,
+        "F1 Score": F1, "AUC": roc_auc
+    }
+    
+    prints = [f"{kpi}: {round(score, 3)}" for kpi,score in results.items()]
+    prints = ' | '.join(prints)
+    print(prints)
+    
+    return results
+
+Vengono trasformato in tipo categorz le variabili categoriche e il dataset splittato in trani e test
+
+### CREATE CATEGORICAL COLUMNS ###
+
+cat_col = [f"feat_{c}" for c in range(10)]
+X[cat_col] = X[cat_col].round(2).astype("category")
+### TRAIN TEST SPLIT ###
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.3, shuffle=True, random_state=33)
+
+X_train, X_valid, y_train, y_valid = train_test_split(
+    X_train, y_train, test_size=0.2, shuffle=True, random_state=33)
+
+
+
+Parameter Touning
+Adesso viene fatto unaclassificayione con LightGBM ,fatta anche una gread search e poi plottati i risultati
+### DEFINE TUNING VARIABLES ###
+
+param_grid = {
+    'n_estimators': 200,
+    'learning_rate': [0.3, 0.2, 0.1],
+    'num_leaves': [20, 25, 30, 35]
+}
+
+def AUC(y_true, y_hat):
+    return 'auc', roc_auc_score(y_true, y_hat), True
+
+results = {}
+
+lgbm = LGBMClassifier(random_state=0, n_jobs=-1)
+### HYPERPARAM TUNING WITH GRID-SEARCH ###
+
+model = BoostSearch(lgbm, param_grid=param_grid, greater_is_better=True)
+model.fit(X_train, y_train, eval_set=[(X_valid, y_valid)], eval_metric=AUC, early_stopping_rounds=3, verbose=0)
+
+12 trials detected for ('n_estimators', 'learning_rate', 'num_leaves')
+
+trial: 0001 ### iterations: 00010 ### eval_score: 0.87987
+trial: 0002 ### iterations: 00008 ### eval_score: 0.88682
+trial: 0003 ### iterations: 00010 ### eval_score: 0.884
+trial: 0004 ### iterations: 00007 ### eval_score: 0.87937
+trial: 0005 ### iterations: 00025 ### eval_score: 0.90459
+trial: 0006 ### iterations: 00016 ### eval_score: 0.8999
+trial: 0007 ### iterations: 00018 ### eval_score: 0.89381
+trial: 0008 ### iterations: 00021 ### eval_score: 0.90012
+trial: 0009 ### iterations: 00009 ### eval_score: 0.89066
+trial: 0010 ### iterations: 00014 ### eval_score: 0.89568
+trial: 0011 ### iterations: 00013 ### eval_score: 0.88415
+trial: 0012 ### iterations: 00010 ### eval_score: 0.88876
+BoostSearch(estimator=LGBMClassifier(random_state=0), greater_is_better=True,
+            param_grid={'learning_rate': [0.3, 0.2, 0.1], 'n_estimators': 200,
+                        'num_leaves': [20, 25, 30, 35]})
+
+
+### PLOT AND STORE RESULTS ###
+results['Param Tuning'] = binary_performances(y_test, model.predict_proba(X_test))
+
+
+ 
+In questa prima sezione, calcoliamo un adattamento sul nostro set di train cercando solo la migliore combinazione di parametri. Il miglior modello raggiunge una precisione superiore a 0.9 ma con un basso richiamo sui nostri dati di test.
+Parameter Tuning + Feature Selection
+In genere, viene introdotta la selezione delle funzionalità per rimuovere i predittori rumorosi dal set di dati originale. Utilizziamo l'eliminazione delle funzionalità ricorsive (RFE) durante la ricerca del set ottimale di parametri. In altre parole, per ogni configurazione di parametro, ripetiamo RFE sui dati di addestramento iniziale. L'approvvigionamento può essere accelerato configurando parametri di adattamento adeguati, come l'arresto anticipato o impostando passaggi più grandi eliminando le funzionalità peggiori. La pipeline con il punteggio migliore sul set di convalida viene archiviata e pronta per l'uso al momento dell'inferenza.
+### HYPERPARAM TUNING WITH GRID-SEARCH + RECURSIVE FEATURE ELIMINATION (RFE) ###
+
+model = BoostRFE(lgbm, param_grid=param_grid, min_features_to_select=10, step=3, greater_is_better=True)
+model.fit(X_train, y_train, eval_set=[(X_valid, y_valid)], eval_metric=AUC, early_stopping_rounds=3, verbose=0)
+
+12 trials detected for ('n_estimators', 'learning_rate', 'num_leaves')
+
+trial: 0001 ### iterations: 00010 ### eval_score: 0.87987
+trial: 0002 ### iterations: 00008 ### eval_score: 0.88682
+trial: 0003 ### iterations: 00014 ### eval_score: 0.88941
+trial: 0004 ### iterations: 00012 ### eval_score: 0.88275
+trial: 0005 ### iterations: 00025 ### eval_score: 0.90459
+trial: 0006 ### iterations: 00022 ### eval_score: 0.90515
+trial: 0007 ### iterations: 00027 ### eval_score: 0.90146
+trial: 0008 ### iterations: 00025 ### eval_score: 0.90454
+trial: 0009 ### iterations: 00020 ### eval_score: 0.89959
+trial: 0010 ### iterations: 00014 ### eval_score: 0.89568
+trial: 0011 ### iterations: 00020 ### eval_score: 0.89687
+trial: 0012 ### iterations: 00015 ### eval_score: 0.89909
+BoostRFE(estimator=LGBMClassifier(random_state=0), greater_is_better=True,
+         min_features_to_select=10,
+         param_grid={'learning_rate': [0.3, 0.2, 0.1], 'n_estimators': 200,
+                     'num_leaves': [20, 25, 30, 35]},
+         step=3)
+
+### PLOT AND STORE RESULTS ###
+results['Param Tuning + RFE'] = binary_performances(y_test, model.predict_proba(X_test))
+
+ 
+In questa situazione, registriamo un miglioramento generale ma mantenendo bassi valori di Recall e F1 Score.
+Parameter Tuning + Feature Selection with SHAP
+Alla fine riproponiamo la stessa procedura di prima ma utilizzando SHAP per RFE. SHAP è estremamente efficiente se utilizzato in combinazione con modelli basati su albero. Utilizza un approccio ad albero per seguire gli alberi ed estrarre il numero di esempi di addestramento che scendono in ogni foglia per fornire i calcoli in background. È anche meno incline ad essere troppo sicuro perché possiamo calcolare l'importanza sul set di validazione e non sui dati di addestramento (come le classiche importanza basate su albero).
+### HYPERPARAM TUNING WITH GRID-SEARCH + RECURSIVE FEATURE ELIMINATION (RFE) WITH SHAP ###
+
+model = BoostRFE(lgbm, param_grid=param_grid, min_features_to_select=10, step=3, greater_is_better=True,
+                 importance_type='shap_importances', train_importance=False)
+model.fit(X_train, y_train, eval_set=[(X_valid, y_valid)], eval_metric=AUC, early_stopping_rounds=3, verbose=0)
+
+12 trials detected for ('n_estimators', 'learning_rate', 'num_leaves')
+
+trial: 0001 ### iterations: 00046 ### eval_score: 0.91769
+trial: 0002 ### iterations: 00026 ### eval_score: 0.91573
+trial: 0003 ### iterations: 00061 ### eval_score: 0.93528
+trial: 0004 ### iterations: 00035 ### eval_score: 0.91223
+trial: 0005 ### iterations: 00062 ### eval_score: 0.91467
+trial: 0006 ### iterations: 00030 ### eval_score: 0.90345
+trial: 0007 ### iterations: 00085 ### eval_score: 0.91516
+trial: 0008 ### iterations: 00024 ### eval_score: 0.90362
+trial: 0009 ### iterations: 00064 ### eval_score: 0.91703
+trial: 0010 ### iterations: 00090 ### eval_score: 0.94616
+trial: 0011 ### iterations: 00051 ### eval_score: 0.90968
+trial: 0012 ### iterations: 00010 ### eval_score: 0.89363
+BoostRFE(estimator=LGBMClassifier(random_state=0), greater_is_better=True,
+         importance_type='shap_importances', min_features_to_select=10,
+         param_grid={'learning_rate': [0.3, 0.2, 0.1], 'n_estimators': 200,
+                     'num_leaves': [20, 25, 30, 35]},
+         step=3, train_importance=False)
+
+
+### PLOT AND STORE RESULTS ###
+results['Param Tuning + RFE w/ SHAP'] = binary_performances(y_test, model.predict_proba(X_test))
+
+
+
+ 
+Registriamo un grande miglioramento nel Recall e nell’F1-score. SHAP è in grado di scaricare le caratteristiche categoriali di bassa qualità preservando solo i migliori predittori.
+Plottiamo i risultati dei metodi visti
+plt.figure(figsize=(12,5))
+plt.bar(np.arange(4)-0.05, results['Param Tuning'].values(), 
+        alpha=0.5, width=0.1, label='Param Tuning')
+plt.bar(np.arange(4)+0.05, results['Param Tuning + RFE'].values(), 
+        alpha=0.5, width=0.1, label='Param Tuning + RFE')
+plt.bar(np.arange(4)+0.15, results['Param Tuning + RFE w/ SHAP'].values(), 
+        alpha=0.5, width=0.1, label='Param Tuning + RFE w/ SHAP')
+
+plt.xticks(range(4), results['Param Tuning'].keys())
+plt.ylabel('scores'); plt.legend()
+plt.show()
+
+ 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Cross Validation in Sklearn K-Fold Stratified K-Fold 
+Nel tutorial di oggi, vedremo varie tecniche di convalida incrociata in Sklearn come la convalida incrociata K-fold, la convalida incrociata Stratified K-fold cross-validation.Esamineremo come queste tecniche di convalida incrociata aiutano a valutare meglio i modelli di apprendimento automatico insieme a esempi.
+
+ 
+
+Approccio Comune
+Nell'approccio hold-out, il set di dati è suddiviso in train e set di test con campionamento casuale. Il set di train viene utilizzato per addestrare il modello e il set di test viene utilizzato per verificarne l'accuratezza con dati invisibili. Se la precisione sono quasi gli stessi tra train e test, si dice che il modello si sia generalizzato bene. È comune utilizzare l'80% dei dati per la formazione e il restante 20% per i test.
+
+Vantaggi
+•	È semplice e facile da implementare
+•	Il tempo di esecuzione è inferiore.
+Svantaggi
+•	Se il set di dati stesso è piccolo, mettere da parte porzioni per il test ridurrebbe la robustezza del modello. Questo perché il campione di addestramento potrebbe non essere rappresentativo dell'intero set di dati.
+•	Le metriche di valutazione possono variare a causa della casualità della divisione tra il train e il set di prova.
+•	Sebbene la divisione 80-20 per il test e  il train sia ampiamente seguita, non esiste una regola empirica per la divisione e quindi i risultati possono variare in base a come viene eseguita la divisione del test e del train.
+K-fold e StratifiedFold lavora allo stesso modo unica differenza che  StratifiedKFold mantiene la proporzione tra 0 e 1 che hai sul dataset originale
+
+
+K-Fold Cross-Validation
+Nell'approccio K-Fold Cross-Validation, il set di dati è suddiviso in K-fold. Ora nella prima iterazione, la prima fold è riservata al test e il modello viene addestrato sui dati delle restanti fold.
+Nell'iterazione successiva, la seconda fold è riservata al test e le restanti fold sono utilizzate per l'addestramento. Questo è continuato fino alla K-esima iterazione. L'accuratezza ottenuta in ogni iterazione viene utilizzata per derivare l'accuratezza media complessiva per il modello.
+
+Vantaggi
+•	La convalida incrociata K-Fold è utile quando il set di dati è piccolo e suddividendolo non è possibile suddividerlo in un set di test del train  (approccio hold out) senza perdere dati utili per l'allenamento.
+•	Aiuta a creare un modello robusto con bassa varianza e bassa distorsione poiché viene addestrato su tutti i dati
+Svantaggi
+•	Il principale svantaggio della convalida incrociata K-Fold è che la formazione deve essere eseguita K-volte e quindi consuma più tempo e risorse,
+•	Non consigliato per l'uso con dati di serie temporali sequenziali.
+•	Quando il set di dati è sbilanciato, la convalida incrociata K-fold potrebbe non dare buoni risultati. Questo perché alcune fold potrebbero avere solo pochi o nessun record per la classe di minoranza.
+
+Stratified K-Fold Cross-Validation
+Stratified K-Fold Cross-Validation è utile quando i dati sono sbilanciati. Durante il campionamento dei dati in K-fold, si assicura che la distribuzione di tutte le classi in ogni fold sia mantenuta. Ad esempio, se nel set di dati il 98% dei dati appartiene alla classe B e il 2% alla classe A, il campionamento stratificato assicurerà che ogni fold contenga le due classi nello stesso rapporto dal 98% al 2%.
+Vantaggio
+•	La convalida incrociata K-fold stratificata è consigliata quando il set di dati è sbilanciato.
+
+StratifiedKFold porta la convalida incrociata un ulteriore passo avanti. La distribuzione delle classi nel set di dati viene conservata nelle suddivisioni di addestramento e test. Pertanto, nelle attività di classificazione con distribuzioni di classi sbilanciate, dovremmo preferire StratifiedKFold su K-Fold.
+
+
+
+
+
+
+KFold  in Palantir 
+Ho usato KFold per selezionare le migliori variabili
+from foundry_ml import Model, Stage
+def kfold(complete_2019_distinct_df):
+    import lightgbm as lgb
+    from sklearn.model_selection import train_test_split
+    from sklearn.metrics import accuracy_score
+    from sklearn.feature_selection import SelectFromModel
+    df = get_schema2(complete_2019_distinct_df).drop('modello_di_riferimento','customer_key','dt_riferimento','privacy_profilazione')
+    df = df.toPandas()
+    schema = get_schema(df)
+    df = df.astype(schema, copy=False)
+    y = df['label']
+    df = df.drop('label',axis=1)
+    print(df.info())
+    def kfold(X, y, n_splits=5, random_state=23, clf='lgb'):
+        from sklearn.model_selection import StratifiedKFold,KFold
+        #mi creo un dataframes pandas vuoto in cui dopo mettere le variabili e le metriche ad ogni iterazione
+        feature_importance = pd.DataFrame(columns=['feature', 'importance', 'fold','validation_metric','train_metric'])
+        folds =  KFold(n_splits=n_splits)
+        for n_fold, (trn_idx, val_idx) in enumerate(folds.split(X)):#con enumerate ho anche 1,2,3 il numero di iterazione che metto come numero di fold
+            X_train, y_train = X.iloc[trn_idx], y.iloc[trn_idx]
+            X_test, y_test = X.iloc[val_idx], y.iloc[val_idx]
+
+            if clf == 'lgb':
+                params = {
+                    'boosting_type': 'gbdt',
+                    'objective': 'binary',
+                    'num_leaves': 31,
+                    'learning_rate': 0.05,
+                    'n_estimators' :10000,
+                    'feature_fraction': 0.9,
+                    'bagging_fraction': 0.8,
+                    'bagging_freq': 5,
+                    'verbose': 0,
+                    'max_cat_to_onehot': 4,
+                    'lambda_l1': 1,
+                    'lambda_l2': 1,
+                    'seed': 100
+                }
+
+                gbm = LGBMClassifier(**params)
+                gbm.fit(X_train, y_train,eval_set=[(X_train, y_train), (X_test, y_test)],
+                        eval_metric='auc', verbose=30, early_stopping_rounds=100)
+
+                print('best iteration: {}'.format(gbm.best_iteration_))
+                print('best score: {}'.format(gbm.best_score_))
+
+                valid_score = gbm.best_score_['valid_1']['auc']
+                train_score = gbm.best_score_['training']['auc']
+
+                feature_importance = feature_importance.append(pd.DataFrame({
+                    'importance': gbm.feature_importances_,
+                    'fold': [n_fold + 1] * X.shape[1],
+                    'feature': X.columns.tolist(),
+                    'validation_metric':valid_score,
+                    'train_metric':train_score}))
+            
+        return feature_importance
+    feature_importance= kfold(df, y,n_splits=5, random_state=23, clf='lgb')
+    return spark.createDataFrame(feature_importance)
+Ho messo n_splits=5 quindi dividerà i dati in 5 Fold.
+Nel log ti trovi le performance per ciascuna fold
+ 
+
+In output mi sono fatto restituire le variabili più importanti e le performance di ogni Fold.
+Nel dataset df ho 864 colonne nel dataset che mi viene restituito avro 864*5Fold = 4.320. Se faccio il contour
+
+ 
+Come vedi hai 864 per ogni fold riche ogni riga contiene una variabile con imprtance.
+
+
+Adesso seleziono la migliore fold con validation_metric più alta
+def unnamed_6(kfold):
+    migliore_performance =kfold.agg(F.max('validation_metric')).collect()[0][0]
+    migliore = kfold.filter(F.col("validation_metric") == migliore_performance)
+    return migliore
+
+è la 3 fold, e come vedi hai le variabili è l’importanza.Ci sono variabili con importanza zero 
+ 
+Le variabili più importanti sono
+ 
+Seleziono una lista delle variabili che non hanno zero importanza
+migliori_features = migliore.filter(F.col("importance")>0).rdd.map(lambda row : row[0]).collect()
+
+Adesso mi creo un dataframes spark contenente le variabili che poi posso usare in un modello
+    my_dict = {
+    'feature': migliori_features
+    }
+    return spark.createDataFrame(pd.DataFrame(my_dict))
+
+il nuovo dataframes contiene  la metà delle variabili,puoi pensare di tagliare ancora e prendere le top 100 variabili vedi tu .
+
+
+
+Stratified K-Fold
+Come detto fa le stesse cose di k-fold tranne che mantenere nelle varie fold la proporzione della variabile target.E’ migliore per dati sbilanciati
+def selectKbest2(complete_2019_distinct_df):
+    import lightgbm as lgb
+    from sklearn.metrics import accuracy_score
+
+    df = get_schema2(complete_2019_distinct_df).drop('modello_di_riferimento','customer_key','dt_riferimento','privacy_profilazione')
+    
+    df = df.toPandas()
+    schema = get_schema(df)
+    df = df.astype(schema, copy=False)
+    y = df['label']
+    df = df.drop('label',axis=1)
+    print(df.info())
+    
+    def Stratifieldk(X, y , n_splits=5, random_state=23, clf='lgb'):
+        from sklearn.model_selection import StratifiedKFold
+        feature_importance = pd.DataFrame(columns=['feature', 'importance', 'fold','validation_metric','train_metric'])
+        folds = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=random_state)
+
+        for n_fold, (trn_idx, val_idx) in enumerate(folds.split(X, y)):
+            X_train, y_train = X.iloc[trn_idx], y.iloc[trn_idx]
+            X_test, y_test = X.iloc[val_idx], y.iloc[val_idx]
+
+            if clf == 'lgb':
+
+                params = {
+                    'boosting_type': 'gbdt',
+                    'objective': 'binary',
+                    'num_leaves': 31,
+                    'learning_rate': 0.05,
+                    'n_estimators' :10000,
+                    'feature_fraction': 0.9,
+                    'bagging_fraction': 0.8,
+                    'bagging_freq': 5,
+                    'verbose': 0,
+                    'max_cat_to_onehot': 4,
+                    'lambda_l1': 1,
+                    'lambda_l2': 1,
+                    'seed': 100
+                }
+
+                gbm = LGBMClassifier(**params)
+                gbm.fit(X_train, y_train, eval_set=[(X_train, y_train), (X_test, y_test)],
+                        eval_metric='auc', verbose=30, early_stopping_rounds=100)
+                print('best iteration: {}'.format(gbm.best_iteration_))
+                print('best socore {}'.format(gbm.best_score_))
+                valid_score = gbm.best_score_['valid_1']['auc']
+                train_score = gbm.best_score_['training']['auc']
+                feature_importance = feature_importance.append(pd.DataFrame({
+                    'importance': gbm.feature_importances_,
+                    'fold': [n_fold + 1] * X.shape[1],
+                    'feature': X.columns.tolist(),
+                    'validation_metric':valid_score,
+                    'train_metric':train_score}))
+           return feature_importance
+
+    feature_importance= Stratifieldk(df, y, n_splits=5, random_state=23, clf='lgb')
+    return spark.createDataFrame(feature_importance)
+Ho messo n_splits=5 quindi dividerà i dati in 5 Fold.
+Nel log ti trovi le performance per ciascuna fold
+
+ 
+
+In output mi sono fatto restituire le variabili più importanti e le performance di ogni Fold.
+Nel dataset df ho 864 colonne nel dataset che mi viene restituito avro 864*5Fold = 4.320. Se faccio il contour
+
+ 
+Come vedi hai 864 per ogni fold riche ogni riga contiene una variabile con imprtance.
+
+
+
+
+
+
+Adesso seleziono la migliore fold con validation_metric più alta
+def unnamed_7(selectKbest2):
+
+    migliore_performance =selectKbest2.agg(F.max('validation_metric')).collect()[0][0]
+    migliore = selectKbest2.filter(F.col("validation_metric") == migliore_performance)
+    return migliore
+
+è la 5 fold, e come vedi hai le variabili è l’importanza.Ci sono variabili con importanza zero 
+ 
+Le variabili più importanti sono
+ 
+Seleziono una lista delle variabili che non hanno zero importanza
+migliori_features = migliore.filter(F.col("importance")>0).rdd.map(lambda row : row[0]).collect()
+
+Adesso mi creo un dataframes spark contenente le variabili che poi posso usare in un modello
+    my_dict = {
+    'feature': migliori_features
+    }
+    return spark.createDataFrame(pd.DataFrame(my_dict))
+
+il nuovo dataframes contiene  la metà delle variabili,puoi pensare di tagliare ancora e prendere le top 100 variabili vedi tu .
+
+
+Diversi metodi messi insieme (Correlazione di Pearson,Chi-squared,Recursive Feature elimination,Lasso,SelectFromModel)
+https://towardsdatascience.com/the-5-feature-selection-algorithms-every-data-scientist-need-to-know-3a6b566efd2
+Vedremo una serie di metodi che poi mettiamo insieme per avere una valutazione delle variabili su tutti i metodi:
+La prima cosa che faccio è mettere i missing a 0 (ma seleziona altri metodi se vuoi per l’imputazione dei missing) importante per questi metodi devono essere imputati.
+df = get_schema2(complete_2019_distinct_df).drop('modello_di_riferimento','customer_key','dt_riferimento','privacy_profilazione').fillna(0)
+variabili_categoriche =[nome for nome, tipo in complete_2019_distinct_df.dtypes if tipo =='string']
+df = df.drop(*variabili_categoriche)
+
+Inoltre come vedi ho eliminato le variabili categoriche.
+Adesso tolgo la variabile target e la metto in y
+df = df.toPandas()
+schema = get_schema(df)
+df = df.astype(schema, copy=False)
+y = df['label']
+X = df.drop('label', axis=1)
+num_feats = len(X.columns)
+
+Importante alcuni metodi richiedono lo scaler delle variabili :
+from sklearn.preprocessing import MinMaxScaler
+X_norm = MinMaxScaler().fit_transform(X)
+feature_name = X.columns.tolist()
+
+Adesso inseriamo i vari metodi
+•	Maledizione della dimensionalità — Overfitting
+ 
+Se abbiamo più colonne nei dati rispetto al numero di righe, saremo in grado di adattare perfettamente i nostri dati di addestramento, ma ciò non si generalizzerà ai nuovi campioni. E così non impariamo assolutamente nulla.
+•	Pearson Correlation
+ 
+Questo è un metodo basato su filtri.
+Verifichiamo il valore assoluto della correlazione di Pearson tra il target e le caratteristiche numeriche nel nostro set di dati. Manteniamo le prime n caratteristiche in base a questo criterio.
+
+
+##########################################
+#       Correlazione                     #
+##########################################
+def cor_selector(X, y,num_feats):
+    cor_list = []
+    feature_name = X.columns.tolist()
+    # calculate the correlation with y for each feature
+    for i in X.columns.tolist():
+        cor = np.corrcoef(X[i], y)[0, 1]
+        cor_list.append(cor)
+    # replace NaN with 0
+    cor_list = [0 if np.isnan(i) else i for i in cor_list]
+    # feature name
+    cor_feature = X.iloc[:,np.argsort(np.abs(cor_list))[-num_feats:]].columns.tolist()
+    # feature selection? 0 for not select, 1 for select
+    cor_support = [True if i in cor_feature else False for i in feature_name]
+    return cor_support, cor_feature
+cor_support, cor_feature = cor_selector(X, y,num_feats)
+
+
+
+
+
+
+
+
+
+
+
+•	Chi-Squared
+Questo è un altro metodo basato su filtri.
+In questo metodo, calcoliamo la metrica del chi quadrato tra l'obiettivo e la variabile numerica e selezioniamo solo la variabile con i valori massimi di chi quadrato.
+
+ 
+
+
+
+##########################################
+#     Chi-quadro                         #
+##########################################
+
+from sklearn.feature_selection import SelectKBest
+from sklearn.feature_selection import chi2
+
+chi_selector = SelectKBest(chi2, k=num_feats)
+chi_selector.fit(X_norm, y)
+chi_support = chi_selector.get_support()
+chi_feature = X.loc[:,chi_support].columns.tolist()
+
+
+•	Recursive Feature Elimination
+Questo è un metodo basato su wrapper. Come ho detto prima, i metodi wrapper considerano la selezione di un insieme di funzionalità come un problema di ricerca.
+Dalla documentazione di sklearn:
+L'obiettivo dell'eliminazione delle funzionalità ricorsive (RFE) è selezionare le funzionalità considerando in modo ricorsivo insiemi di funzionalità sempre più piccoli. In primo luogo, lo stimatore viene addestrato sull'insieme iniziale di caratteristiche e l'importanza di ciascuna caratteristica viene ottenuta tramite un attributo coef_ o tramite un attributo feature_importances_. Quindi, le funzionalità meno importanti vengono eliminate dal set di funzionalità corrente. Tale procedura viene ripetuta in modo ricorsivo sul gruppo potato fino al raggiungimento del numero di caratteristiche desiderate da selezionare.
+Come avrai intuito, potremmo utilizzare qualsiasi stimatore con il metodo. In questo caso, utilizziamo LogisticRegression e RFE osserva l'attributo coef_ dell'oggetto LogisticRegression.
+
+###########################################
+#     Recursive feature selection         #
+###########################################
+from sklearn.feature_selection import RFE
+from sklearn.linear_model import LogisticRegression
+rfe_selector = RFE(estimator=LogisticRegression(), n_features_to_select=num_feats, step=10, verbose=5)
+rfe_selector.fit(X_norm, y)
+rfe_support = rfe_selector.get_support()
+rfe_feature = X.loc[:,rfe_support].columns.tolist()
+
+
+•	Lasso: SelectFromModel
+ 
+Questo è un metodo incorporato. Come detto in precedenza, i metodi incorporati utilizzano algoritmi che dispongono di metodi di selezione delle funzionalità incorporati.
+Ad esempio, Lazo e RF hanno i propri metodi di selezione delle funzioni. Regolarizzatore lazo costringe molti pesi delle funzionalità a essere zero.
+Qui usiamo Lasso per selezionare le variabili.
+
+###########################################
+#     Lasso                               #
+###########################################
+
+from sklearn.feature_selection import SelectFromModel
+from sklearn.linear_model import LogisticRegression
+
+embeded_lr_selector = SelectFromModel(LogisticRegression(penalty="l1", solver='liblinear'), max_features=num_feats)
+embeded_lr_selector.fit(X_norm, y)
+embeded_lr_support = embeded_lr_selector.get_support()
+embeded_lr_feature = X.loc[:,embeded_lr_support].columns.tolist()
+
+
+•	Tree-based: SelectFromModel
+Potremmo usare un LightGBM. O un oggetto XGBoost purché abbia un attributo feature_importances_.
+
+###########################################
+#   Tree-based: SelectFromModel           #
+###########################################
+from sklearn.feature_selection import SelectFromModel
+from lightgbm import LGBMClassifier
+
+lgbc=LGBMClassifier(n_estimators=500, learning_rate=0.05, num_leaves=32, colsample_bytree=0.2,
+            reg_alpha=3, reg_lambda=1, min_split_gain=0.01, min_child_weight=40)
+
+embeded_lgb_selector = SelectFromModel(lgbc, max_features=num_feats)
+embeded_lgb_selector.fit(X, y)
+embeded_lgb_support = embeded_lgb_selector.get_support()
+embeded_lgb_feature = X.loc[:,embeded_lgb_support].columns.tolist()
+
+
+Adesso mettiamo insieme tutti I metodi visti
+###########################################
+#   Metto tutti i metodi insieme          #
+###########################################
+# put all selection together
+feature_selection_df = pd.DataFrame({'Feature':feature_name,
+                                        'Pearson':cor_support,
+                                        'Chi-2':chi_support,
+                                        'RFE':rfe_support,
+                                        'Logistics':embeded_lr_support,
+                                        'LightGBM':embeded_lgb_support})
+# count the selected times for each feature
+feature_selection_df['Total'] = np.sum(feature_selection_df, axis=1)
+# display the top 100
+feature_selection_df = feature_selection_df.sort_values(['Total','Feature'] , ascending=False)
+#feature_selection_df.index = range(1, len(feature_selection_df)+1)
+
+return spark.createDataFrame(feature_selection_df)
+
+
+ 
+ 
+Come vedi ci sono variabili che sono bune per tutti e 5 i metodi altre per solo 3 o per 4.
+
+
+Teniche selezione Features
+Vedremo una serie di tecniche per la selezione delle variabili.
+Il github è qui: https://github.com/mgmarques/Kaggle/blob/master/Titanic/Titanic.ipynb
+Importante: 3.5  Combine Features Selection Methods vengono combinati diversi metodi per selezionare le varibili più importanti
+ 3  Select Features
+	3.1  First check for any correlations between features
+o	3.1.1  Drop the features with highest correlations to other Features:
+o	3.1.2  Identify and treat multicollinearity:
+	3.2  Feature Selection by Filter Methods
+o	3.2.1  Feature Selection by Model based ranking
+o	3.2.2  Feature Selection by SelectKBest:
+	3.3  Wrapper Methods
+o	3.3.1  Backward Elimination
+o	3.3.1.1  Backward Elimination By P-values
+o	3.3.1.2  Backward Elimination By Accuracy – A Sequential Backward Selection
+o	3.3.2  Select Features by Recursive Feature Elimination
+	3.4  Select Features by Embedded Methods
+o	3.4.1  Feature Selection by Mean Decrease Impurity
+o	3.4.2  Feature Selection by Mean Decrease Accuracy
+o	3.4.3  Feature Selection by Permutation with Shadow Features
+o	3.4.4  Feature Selection by Gradient Boosting
+o	3.4.5  Feature Selection by Regularized Models
+	3.5  Combine Features Selection Methods
+	3.6  Chose The Features From The Selection Methods
+Tutte le funzionalità che troviamo nel set di dati potrebbero non essere utili nella creazione di un modello di apprendimento automatico per effettuare la previsione necessaria. L'utilizzo di alcune delle funzionalità potrebbe persino peggiorare le previsioni.
+ 
+Spesso nella scienza dei dati abbiamo centinaia o addirittura milioni di funzionalità e vogliamo un modo per creare un modello che includa solo le funzionalità più importanti. Questo ha tre vantaggi.
+•	Riduce la varianza del modello, e quindi l'overfitting.
+•	Riduce la complessità di un modello e ne facilita l'interpretazione.
+•	Migliora la precisione di un modello se viene scelto il sottoinsieme corretto.
+•	Infine, riduce il costo (e il tempo) computazionale dell'addestramento di un modello.
+
+Quindi, un modo alternativo per ridurre la complessità del modello ed evitare l'overfitting è la riduzione della dimensionalità tramite la selezione delle caratteristiche, che è particolarmente utile per i modelli non regolari. Esistono due categorie principali di tecniche di riduzione della dimensionalità: selezione delle caratteristiche ed estrazione delle caratteristiche. Usando la selezione di features, selezioniamo un sottoinsieme delle features originali. Nell'estrazione di features, deriviamo informazioni dal set di funzionalità per costruire un nuovo sottospazio di funzionalità.
+Esistono varie metodologie e tecniche che puoi utilizzare per sotto impostare lo spazio delle funzionalità e aiutare i tuoi modelli a funzionare in modo migliore ed efficiente. Quindi iniziamo.
+Per prima cosa controlla eventuali correlazioni tra le caratteristiche
+La correlazione è un termine statistico che nell'uso comune si riferisce a quanto siano vicine due caratteristiche all'avere una relazione lineare tra loro. La correlazione di Pearson che misura la correlazione lineare tra due caratteristiche, il valore risultante si trova in [-1;1], con -1 che significa perfetta correlazione negativa (quando una caratteristica aumenta, l'altra diminuisce), +1 significa perfetta correlazione positiva e 0 significa nessuna correlazione lineare tra le due caratteristiche.
+Le caratteristiche con alta correlazione sono più linearmente dipendenti e quindi hanno quasi lo stesso effetto sulla variabile dipendente. Quindi, quando due funzionalità hanno una correlazione elevata, possiamo eliminare una delle due funzionalità.
+Ci sono cinque ipotesi che vengono fatte rispetto alla correlazione di Pearson:
+•	La funzione deve essere misurazioni di intervallo o di rapporto.
+•	Le variabili devono essere distribuite approssimativamente normalmente.
+•	Esiste una relazione lineare tra le due variabili.
+•	I valori anomali vengono ridotti al minimo o rimossi del tutto
+•	C'è omoscedasticità dei dati. L'omoscedasticità significa fondamentalmente che le varianze lungo la linea del miglior adattamento rimangono simili mentre ci si sposta lungo la linea.
+
+Un ovvio svantaggio della correlazione di Pearson come meccanismo di classificazione delle caratteristiche è che è sensibile solo a una relazione lineare. Se la relazione non è lineare, la correlazione di Pearson può essere prossima allo zero anche se c'è una corrispondenza 1-1 tra le due variabili. Ad esempio, la correlazione tra x e x2 è zero, quando x è centrato su 0.
+Inoltre, basarsi solo sul valore di correlazione nell'interpretazione della relazione di due variabili può essere altamente fuorviante, quindi vale sempre la pena tracciare i dati come abbiamo fatto nella fase EDA.
+Le seguenti linee guida che interpretano il coefficiente di correlazione di Pearson (r):
+ 
+
+La matrice di correlazione è identica a una matrice di covarianza calcolata da dati standardizzati. La matrice di correlazione è una matrice quadrata che contiene i coefficienti di correlazione momento-prodotto di Pearson (spesso abbreviati come r di Pearson), che misurano la dipendenza lineare tra coppie di caratteristiche. Il coefficiente di correlazione di Pearson può essere semplicemente calcolato come la covarianza tra due caratteristiche xey (numeratore) divisa per il prodotto delle loro deviazioni standard (denominatore):
+La covarianza tra le caratteristiche standardizzate è infatti uguale al loro coefficiente di correlazione lineare.
+Verifichiamo quali sono le correlazioni più alte con i sopravvissuti, ora creerò una matrice di correlazione per quantificare la relazione lineare tra le caratteristiche. Per fare ciò, utilizzo la funzione corrcoef di NumPy e la funzione heatmap di seaborn per tracciare l'array di matrice di correlazione come mappa termica.
+
+corr = data.loc[:, 'Survived':].corr()
+    top_corr_cols = corr[abs(corr.Survived)>=0.06].Survived.sort_values(ascending=False).keys()
+    top_corr = corr.loc[top_corr_cols, top_corr_cols]
+    dropSelf = np.zeros_like(top_corr)
+    dropSelf[np.triu_indices_from(dropSelf)] = True
+    plt.figure(figsize=(15, 15))
+    sns.heatmap(top_corr, cmap=sns.diverging_palette(220, 10, as_cmap=True), annot=True, fmt=".2f", mask=dropSelf)
+    sns.set(font_scale=0.8)
+    plt.show()
+
+
+ 
+Vediamo che abbiamo più surname tra 0,05 e 0,06 di correlazione con Survived.
+Ecco l’elenco
+
+display(corr[(abs(corr.Survived)>=0.05) & (abs(corr.Survived)<0.06)].Survived.sort_values(ascending=False).keys())
+    del corr, dropSelf, top_corr
+
+
+Index(['surname_Harper', 'surname_Beckwith', 'surname_Goldenberg',
+           'surname_Moor', 'surname_Chambers', 'surname_Hamalainen',
+           'surname_Dick', 'surname_Taylor', 'surname_Doling', 'surname_Gordon',
+           'surname_Beane', 'surname_Hippach', 'surname_Bishop',
+           'surname_Mellinger', 'surname_Yarred', 'Personal_Titles_Royalty'],
+          dtype='object')
+
+Elimina le features con le correlazioni più elevate ad altre funzionalità:
+La collinearità è lo stato in cui due variabili sono altamente correlate e contengono informazioni simili sulla varianza all'interno di un determinato set di dati. E come vedi sopra, è facile trovare le collinearità più alte (Titoli_personali_Mrs, Titoli_personali_Mr e Fare.
+Dovresti sempre preoccuparti della collinearità, indipendentemente dal fatto che il modello/metodo sia lineare o meno, o che l'attività principale sia la previsione o la classificazione.
+Assumere un numero di covariate/caratteristiche linearmente correlate presenti nel set di dati e Random Forest come metodo. Ovviamente, la selezione casuale per nodo può selezionare solo (o principalmente) caratteristiche collineari che possono/si tradurranno in una scarsa divisione, e ciò può accadere ripetutamente, influenzando così negativamente le prestazioni.
+Ora, le caratteristiche collineari possono essere meno informative del risultato rispetto alle altre caratteristiche (non collineari) e come tali dovrebbero comunque essere considerate per l'eliminazione dal set di caratteristiche. Tuttavia, supponiamo che le funzionalità siano classificate in alto nell'elenco di "importanza delle funzionalità" prodotto da RF. In quanto tali verrebbero mantenuti nel set di dati aumentando inutilmente la dimensionalità. Quindi, in pratica, controllerei sempre, come passaggio esplorativo (tra molti correlati), l'associazione a coppie delle caratteristiche, inclusa la correlazione lineare.
+
+Identificare e trattare la multicollinearità:
+La multicollinearità è più problematica da rilevare perché emerge quando tre o più variabili, che sono altamente correlate, sono incluse all'interno di un modello, portando a stime inaffidabili e instabili dei coefficienti di regressione. A peggiorare le cose, la multicollinearità può emergere anche quando coppie isolate di variabili non sono collineari.
+
+Per identificare, dobbiamo iniziare con il coefficiente di determinazione, r2, è il quadrato del coefficiente di correlazione di Pearson r. Il coefficiente di determinazione, rispetto alla correlazione, è la proporzione della varianza condivisa da entrambe le variabili. Fornisce una misura della quantità di variazione che può essere spiegata dal modello (la correlazione è il modello). A volte viene espresso come percentuale (ad es. 36% invece di 0,36) quando discutiamo della proporzione di varianza spiegata dalla correlazione. Tuttavia, non dovresti scrivere r2 = 36% o qualsiasi altra percentuale. Dovresti scriverlo come proporzione (ad esempio, r2 = 0,36).
+Già il Variance Inflation Factor (VIF) è una misura della collinearità tra le variabili predittive all'interno di una regressione multipla. Può essere calcolato per ciascun predittore eseguendo una regressione lineare di quel predittore su tutti gli altri predittori e quindi ottenendo l'R2 da tale regressione. Viene calcolato prendendo il rapporto tra la varianza di tutti i beta di un dato modello diviso per la varianza di una singola beta se fosse adatta da sola [1/(1-R2)]. Pertanto, un VIF di 1,8 ci dice che la varianza (il quadrato dell'errore standard) di un particolare coefficiente è dell'80% maggiore di quanto sarebbe se quel predittore fosse completamente non correlato con tutti gli altri predittori. Il VIF ha un limite inferiore di 1 ma nessun limite superiore. Le autorità differiscono su quanto deve essere alto il VIF per costituire un problema (es: 2,50 (R2 uguale a 0,6), a volte 5 (R2 uguale a .8), o maggiore di 10 (R2 uguale a 0,9) e così via).
+Ma ci sono diverse situazioni in cui la multicollinearità può essere tranquillamente ignorata:
+•	I termini di interazione e i termini di ordine superiore (ad esempio, predittori quadrati e cubi) sono correlati ai termini degli effetti principali perché includono i termini degli effetti principali. Ops! A volte usiamo i polinomi per risolvere i problemi, anzi! Ma mantieni la calma, in questi casi, standardizzare i predittori può rimuovere la multicollinearità.
+•	Indicatore, come dummy o one-hot-encode, che rappresenta una variabile categoriale con tre o più categorie. Se la proporzione di casi nella categoria di riferimento è piccola, l'indicatore avrà necessariamente VIF elevati, anche se la categoria non è associata ad altre variabili nel modello di regressione. Tuttavia, è necessario verificare se alcuni manichini sono collineari o hanno multicollinearità con altre funzionalità al di fuori dei loro manichini.
+•	*Funzione di controllo se la funzione di interesse non ha VIF elevati. Ecco il problema della multicollinearità: è solo un problema per le caratteristiche collineari. Aumenta gli errori standard dei loro coefficienti e può rendere tali coefficienti instabili in diversi modi. Ma fintanto che la funzione collineare viene utilizzata solo come funzione di controllo e non sono collineari con la funzione di interesse, non ci sono problemi. I coefficienti degli elementi di interesse non sono influenzati e l'andamento dell'elemento di controllo come controllo non è pregiudicato.
+Quindi, in generale, potremmo eseguire lo stesso modello due volte, una volta con multicollinearità grave e una volta con multicollinearità moderata. Ciò fornisce un ottimo confronto testa a testa e rivela i classici effetti della multicollinearità. Tuttavia, quando la standardizzazione dei predittori non funziona, puoi provare altre soluzioni come:
+•	rimuovendo predittori altamente correlati
+•	combinando linearmente i predittori, ad esempio sommandoli insieme
+•	eseguire analisi completamente diverse, come la regressione parziale dei minimi quadrati o l'analisi delle componenti principali
+Quando consideri una soluzione, tieni presente che tutti i rimedi hanno potenziali svantaggi. Se riesci a convivere con stime dei coefficienti meno precise o un modello che ha un R quadrato elevato ma pochi predittori significativi, non fare nulla può essere la decisione corretta perché non influirà sull'adattamento.
+Dato il potenziale di correlazione tra i predittori, avremo la visualizzazione dei fattori di inflazione della varianza (VIF), che indicano la misura in cui la multicollinearità è presente in un'analisi di regressione. Quindi tali variabili devono essere rimosse dal modello. Eliminare una variabile alla volta e quindi controllare di nuovo la VIF per il modello è il modo migliore per farlo.
+Quindi, inizio l'analisi rimosse le 3 caratteristiche con le collinearità più alte e i cognomi diversi dal mio cognome di controllo_Solo e correlazione con sopravvissuto inferiore a 0,05, ed eseguo VIF.
+
+
+
+#Step 1: Remove the higest correlations and run a multiple regression
+    cols = [ 'family',
+             'non_relatives',
+             'surname_Alone',
+             'surname_Baclini',
+             'surname_Carter',
+             'surname_Richards',
+             'surname_Harper', 'surname_Beckwith', 'surname_Goldenberg',
+             'surname_Moor', 'surname_Chambers', 'surname_Hamalainen',
+             'surname_Dick', 'surname_Taylor', 'surname_Doling', 'surname_Gordon',
+             'surname_Beane', 'surname_Hippach', 'surname_Bishop',
+             'surname_Mellinger', 'surname_Yarred', 
+             'Pclass',
+             'Age',
+             'SibSp',
+             'Parch',
+             'qtd_same_ticket_bin',
+             'passenger_fare',
+             'distinction_in_name',
+             'Cabin_Number',
+             'sons',
+             'parents',
+             'relatives',
+             'companions',
+             'alone',
+             'Without_Age',
+             'Age_bin_custom_label',
+             'genre',
+             'Cabin_Letter_A',
+             'Cabin_Letter_B',
+             'Cabin_Letter_C',
+             'Cabin_Letter_D',
+             'Cabin_Letter_E',
+             'Cabin_Letter_F',
+             'Cabin_Letter_G',
+             'Personal_Titles_Kid',
+             'Personal_Titles_Miss',
+             #'Personal_Titles_Mr',
+             #'Personal_Titles_Mrs',
+             'Personal_Titles_Royalty',
+             'Personal_Titles_Technical',
+             'Embarked_C',
+             'Embarked_Q',
+             'Embarked_S',
+             'distinction_in_tikect_High',
+             'distinction_in_tikect_Low',
+             'distinction_in_tikect_Others',
+             'distinction_in_tikect_PC'
+    ]
+
+    y_train = data.Survived[data.Survived>=0]
+    scale = StandardScaler(with_std=False)
+    df = pd.DataFrame(scale.fit_transform(data.loc[data.Survived>=0, cols]), columns= cols)
+    features = "+".join(cols)
+    df2 = pd.concat([y_train, df], axis=1)
+
+    # get y and X dataframes based on this regression:
+    y, X = dmatrices('Survived ~' + features, data = df2, return_type='dataframe')
+
+    #Step 2: Calculate VIF Factors
+    # For each X, calculate VIF and save in dataframe
+    vif = pd.DataFrame()
+    vif["VIF Factor"] = [variance_inflation_factor(X.values, i) for i in range(X.shape[1])]
+    vif["features"] = X.columns
+
+    #Step 3: Inspect VIF Factors
+    display(vif.sort_values('VIF Factor'))
+ 
+……………………………………
+ 
+Dai risultati, concludo che è possibile mantenere in sicurezza i manichini di Embarked, ma è necessario lavorare nelle restanti funzionalità in cui è indicato il VIF come inf. Puoi vedere che il surname_Alone ha un VIF di 2.2. Lo tratteremo come la nostra linea di base e lo escluderemo dalla nostra vestibilità. Questo viene fatto per prevenire la multicollinearità, o la trappola della variabile fittizia causata dall'inclusione di una variabile fittizia per ogni singola categoria. proviamo a rimuovere solo alone, che è abbastanza simile, e controlliamo se risolve gli altri manichini della sua categoria:
+#Step 1: Remove one feature with VIF on Inf from the same category and run a multiple regression
+cols.remove('alone')
+
+y_train = data.Survived[data.Survived>=0]
+scale = StandardScaler(with_std=False)
+df = pd.DataFrame(scale.fit_transform(data.loc[data.Survived>=0, cols]), columns= cols)
+features = "+".join(cols)
+df2 = pd.concat([y_train, df], axis=1)
+
+# get y and X dataframes based on this regression:
+y, X = dmatrices('Survived ~' + features, data = df2, return_type='dataframe')
+
+#Step 2: Calculate VIF Factors
+# For each X, calculate VIF and save in dataframe
+vif = pd.DataFrame()
+vif["VIF Factor"] = [variance_inflation_factor(X.values, i) for i in range(X.shape[1])]
+vif["features"] = X.columns
+
+#Step 3: Inspect VIF Factors
+display(vif.sort_values('VIF Factor'))
+ 
+…………………………………………………..
+ 
+Per risolvere la Cabin_Letter_, possiamo provare a rimuovere solo la frequenza più bassa "A"(questa parte è fatta nella parte analisi dellla variabile) e vedere se possiamo accettare le VIF di altre cabine:
+#Step 1: Remove one feature with VIF on Inf from the same category and run a multiple regression
+    cols.remove('Cabin_Letter_A')
+
+    y_train = data.Survived[data.Survived>=0]
+    scale = StandardScaler(with_std=False)
+    df = pd.DataFrame(scale.fit_transform(data.loc[data.Survived>=0, cols]), columns= cols)
+    features = "+".join(cols)
+    df2 = pd.concat([y_train, df], axis=1)
+
+    # get y and X dataframes based on this regression:
+    y, X = dmatrices('Survived ~' + features, data = df2, return_type='dataframe')
+
+    #Step 2: Calculate VIF Factors
+    # For each X, calculate VIF and save in dataframe
+    vif = pd.DataFrame()
+    vif["VIF Factor"] = [variance_inflation_factor(X.values, i) for i in range(X.shape[1])]
+    vif["features"] = X.columns
+
+    #Step 3: Inspect VIF Factors
+    display(vif.sort_values('VIF Factor'))
+ 
+………………………………………………..
+ 
+Ora il nostro focus è su un nome distinction, poiché "High" ha meno osservazioni(questa parte è stata fatta nella parte analisi delle varibili), proviamo a lasciarlo cadere e a rilasciare i contenitori di Parch e SibSp.
+
+cols.remove('distinction_in_tikect_High')
+
+    y_train = data.Survived[data.Survived>=0]
+    scale = StandardScaler(with_std=False)
+    df = pd.DataFrame(scale.fit_transform(data.loc[data.Survived>=0, cols]), columns= cols)
+    features = "+".join(cols)
+    df2 = pd.concat([y_train, df], axis=1)
+
+    # get y and X dataframes based on this regression:
+    y, X = dmatrices('Survived ~' + features, data = df2, return_type='dataframe')
+
+    #Step 2: Calculate VIF Factors
+    # For each X, calculate VIF and save in dataframe
+    vif = pd.DataFrame()
+    vif["VIF Factor"] = [variance_inflation_factor(X.values, i) for i in range(X.shape[1])]
+    vif["features"] = X.columns
+
+    #Step 3: Inspect VIF Factors
+    display(vif.sort_values('VIF Factor'))
+
+
+
+ 
+………………………………………………
+ 
+Come possiamo vedere, ora dobbiamo rimuoverne uno tra family, parch e SibSp. Nota che i non_relatives qtd_same_ticket_bin hanno già VIF relativamente accettabili. Il primo è calcolato direttamente dalla famiglia e il secondo è molto vicino come abbiamo visto. Quindi scartiamo la family.
+cols.remove('family')
+
+    y_train = data.Survived[data.Survived>=0]
+    scale = StandardScaler(with_std=False)
+    df = pd.DataFrame(scale.fit_transform(data.loc[data.Survived>=0, cols]), columns= cols)
+    features = "+".join(cols)
+    df2 = pd.concat([y_train, df], axis=1)
+
+    # get y and X dataframes based on this regression:
+    y, X = dmatrices('Survived ~' + features, data = df2, return_type='dataframe')
+
+    #Step 2: Calculate VIF Factors
+    # For each X, calculate VIF and save in dataframe
+    vif = pd.DataFrame()
+    vif["VIF Factor"] = [variance_inflation_factor(X.values, i) for i in range(X.shape[1])]
+    vif["features"] = X.columns
+
+    #Step 3: Inspect VIF Factors
+    display(vif.sort_values('VIF Factor'))
+
+
+ 
+………………………………………………….
+ 
+Sì, possiamo accettare e possiamo procedere al passaggio successivo.
+Feature Selection by Filter Methods
+I metodi di filtraggio utilizzano metodi statistici per la valutazione di un sottoinsieme di funzionalità e sono generalmente utilizzati come fase di preelaborazione. Questi metodi sono noti anche come selezione di funzionalità univariate, esaminano ciascuna funzionalità individualmente per determinare la forza della relazione della funzionalità con la variabile dipendente. Questi metodi sono semplici da eseguire e comprendere e in generale sono particolarmente utili per ottenere una migliore comprensione dei dati, ma non necessariamente per ottimizzare il set di funzionalità per una migliore generalizzazione.
+Pertanto, le caratteristiche vengono selezionate sulla base dei loro punteggi in vari test statistici per la loro correlazione con la variabile di risultato. La correlazione è un termine soggettivo qui. Per indicazioni di base, è possibile fare riferimento alla tabella seguente per definire i coefficienti di correlazione.
+ 
+Una cosa da tenere a mente è che i metodi di filtro non rimuovono la multicollinearità. Pertanto, è necessario gestire anche la multicollinearità delle funzionalità prima di eseguire il training dei modelli per i dati.
+Ci sono molte diverse opzioni per la selezione univariata. Alcuni esempi sono:
+•	Classifica basata sul modello
+•	Informazione reciproca e coefficiente di informazione massima (MIC).
+
+Non mi sono avvicinato a quest'ultimo, perché c'è stata qualche critica sul potere statistico di MIC, cioè la capacità di rifiutare l'ipotesi nulla quando l'ipotesi nulla è falsa. Questo può essere o meno un problema, a seconda del particolare set di dati e della sua rumorosità. Se sei interessato a questo, in Python, MIC è disponibile nella libreria di minepy.
+Feature Selection by Model based ranking
+Possiamo utilizzare un metodo di apprendimento automatico arbitrario per costruire un modello predittivo per la variabile di risposta utilizzando ogni singola caratteristica e misurare le prestazioni di ciascun modello.
+In effetti, questo è già utilizzato con il coefficiente di correlazione di Pearson, poiché è equivalente al coefficiente di regressione standardizzato utilizzato per la previsione nella regressione lineare. Ma questo metodo non è utile per selezionare feature con relazione non lineare con variabile dipendente. Per questo, ci sono una serie di alternative, ad esempio metodi basati su alberi (alberi decisionali, foresta casuale), modelli lineari con espansione di base ecc. I metodi basati su alberi sono probabilmente tra i più facili da applicare, poiché possono modellare bene relazioni non lineari e non richiedono molta messa a punto. La cosa principale da evitare è l'overfitting, quindi la profondità degli alberi dovrebbe essere relativamente piccola e dovrebbe essere applicata la convalida incrociata.
+rf = RandomForestClassifier(n_estimators=20, max_depth=4, random_state=101)
+    scores = []
+    for i in range(df.shape[1]):
+         score = cross_val_score(rf, df.iloc[:, i:i+1], y_train, scoring="accuracy", cv=10)
+         scores.append((round(np.mean(score), 3), cols[i]))
+    MBR = pd.DataFrame(sorted(scores, reverse=True), columns=['Score', 'Feature'])
+    g = MBR.iloc[:15, :].plot(x='Feature', kind='barh', figsize=(20,10), fontsize=12, grid=True)
+    plt.show()
+    MBR = MBR.iloc[:15, 1]
+
+ 
+Feature Selection by SelectKBest:
+Su scikit-learn troviamo una varietà di implementazioni orientate alle attività di classificazione per selezionare le funzionalità in base ai k punteggi più alti, vedi sotto alcuni di questi:
+
+•	f_classif calcola il valore F ANOVA per il campione fornito.
+•	chi2 calcola le statistiche del chi quadrato tra ogni caratteristica e classe non negativa.
+•	mutual_info_classif stima le informazioni reciproche per una variabile target discreta.
+
+I metodi basati su F-test stimano il grado di dipendenza lineare tra due variabili casuali. D'altra parte, i metodi di informazione reciproca possono acquisire qualsiasi tipo di dipendenza statistica, ma essendo non parametrici richiedono più campioni per una stima accurata.
+Un altro punto importante è se si utilizzano dati sparsi, ad esempio se continuiamo a considerare la codifica a caldo dei cognomi, chi2 e mutual_info_classif tratteranno i dati senza renderli densi.
+Vediamo il SelectKBest di f_classif e chi2 per i nostri dati:
+cols = pd.Index(cols)
+
+skb = SelectKBest(score_func=f_classif, k=10)
+skb.fit(df, y_train)
+
+select_features_kbest = skb.get_support()
+feature_f_clas = cols[select_features_kbest]
+feature_f_clas_scores = [(item, score) for item, score in zip(cols, skb.scores_)]
+print('Total features slected by f_classif Statistical Methods',len(feature_f_clas))
+fig = plt.figure(figsize=(20,7))
+f1 = fig.add_subplot(121)
+g = pd.DataFrame(sorted(feature_f_clas_scores, key=lambda x: -x[1])[:len(feature_f_clas)], columns=['Feature','F-Calss Score']).\
+plot(x='Feature', kind='barh', title= 'F Class Score', fontsize=18, ax=f1, grid=True)
+
+scale = MinMaxScaler()
+df2 = scale.fit_transform(data.loc[data.Survived>=0, cols])
+skb = SelectKBest(score_func=chi2, k=10)
+skb.fit(df2, y_train)
+select_features_kbest = skb.get_support()
+feature_chi2 = cols[select_features_kbest]
+feature_chi2_scores = [(item, score) for item, score in zip(cols, skb.scores_)]
+print('Total features slected by chi2 Statistical Methods',len(feature_chi2))
+f2 = fig.add_subplot(122)
+g = pd.DataFrame(sorted(feature_chi2_scores, key=lambda x: -x[1])[:len(feature_chi2)], columns=['Feature','Chi2 Score']).\
+plot(x='Feature', kind='barh',  title= 'Chi2 Score', fontsize=18, ax=f2, grid=True)
+
+SMcols = set(feature_f_clas).union(set(feature_chi2))
+print("Extra features select by f_class:\n", set(feature_f_clas).difference(set(feature_chi2)), '\n')
+print("Extra features select by chi2:\n", set(feature_chi2).difference(set(feature_f_clas)), '\n')
+print("Intersection features select by f_class and chi2:\n",set(feature_f_clas).intersection(set(feature_chi2)), '\n')
+print('Total number of features selected:', len(SMcols))
+print(SMcols)
+
+plt.tight_layout(); plt.show()
+
+
+ 
+
+Wrapper Methods
+Nei metodi wrapper, proviamo a utilizzare un sottoinsieme di funzionalità e ad addestrare un modello che le utilizza. Sulla base delle inferenze che traiamo dal modello precedente, decidiamo di aggiungere o rimuovere funzionalità dal tuo sottoinsieme. Il problema si riduce essenzialmente a un problema di ricerca.
+I due principali svantaggi di questi metodi sono:
+
+•	Il crescente rischio di overfitting quando il numero di osservazioni è insufficiente.
+•	Questi metodi sono generalmente molto costosi dal punto di vista computazionale.
+
+Backward Elimination
+
+Nell'eliminazione all'indietro, iniziamo con tutte le funzionalità e rimuoviamo la funzionalità meno significativa ad ogni iterazione, migliorando le prestazioni del modello. Lo ripetiamo fino a quando non si osserva alcun miglioramento sulla rimozione delle funzionalità.
+Vedremo di seguito l'implementazione della riga dell'eliminazione all'indietro, una da selezionare in base ai P-value e l'altra in base all'accuratezza di un modello che gli abbiamo presentato.
+Backward Elimination By P-values
+
+Ad esempio, se la correlazione è molto piccola e inoltre, il p-value è alto, il che significa che è molto probabile che si osservi tale correlazione su un set di dati di queste dimensioni per puro caso.
+Ma devi stare attento a come interpreti la significatività statistica di una correlazione. Se il tuo coefficiente di correlazione è stato determinato come statisticamente significativo, ciò non significa che hai un'associazione forte. Verifica semplicemente l'ipotesi nulla che non vi sia alcuna relazione. Rifiutando l'ipotesi nulla, accetti l'ipotesi alternativa che afferma che esiste una relazione, ma senza informazioni sulla forza della relazione o sulla sua importanza.
+Poiché la rimozione di diverse funzionalità dal set di dati avrà effetti diversi sul valore p per il set di dati, possiamo rimuovere diverse funzionalità e misurare il valore p in ciascun caso. Questi valori p misurati possono essere utilizzati per decidere se mantenere o meno una caratteristica.
+Successivamente eseguiamo il test di una regressione logit per verificare il risultato e selezionare le caratteristiche in base al suo P-value:
+
+logit_model=sm.Logit(y_train,df)
+    result=logit_model.fit(method='bfgs', maxiter=2000)
+    print(result.summary())
+
+ 
+Come previsto, i P-value  delle variabili dummies sono alti. Come prima, ho escluso una per una le funzionalità con il P-value più alto ed ho eseguito di nuovo fino a ottenere solo valori P inferiori a 0,1, ma qui utilizzo un processo di eliminazione all'indietro.
+pv_cols = cols.values
+
+def backwardElimination(x, Y, sl, columns):
+    numVars = x.shape[1]
+    for i in range(0, numVars):
+        regressor = sm.Logit(Y, x).fit(method='bfgs', maxiter=2000, disp=False)
+        maxVar = max(regressor.pvalues) #.astype(float)
+        if maxVar > sl:
+            for j in range(0, numVars - i):
+                if (regressor.pvalues[j].astype(float) == maxVar):
+                    columns = np.delete(columns, j)
+                    x = x.loc[:, columns]
+                    
+    print(regressor.summary())
+    print('\nSelect {:d} features from {:d} by best p-values.'.format(len(columns), len(pv_cols)))
+    print('The max p-value from the features selecte is {:.3f}.'.format(maxVar))
+    
+    # odds ratios and 95% CI
+    conf = np.exp(regressor.conf_int())
+    conf['Odds Ratios'] = np.exp(regressor.params)
+    conf.columns = ['2.5%', '97.5%', 'Odds Ratios']
+    display(conf)
+    
+    return columns, regressor
+
+SL = 0.1
+df2 = scale.fit_transform(data.loc[data.Survived>=0, pv_cols])
+df2 = pd.DataFrame(df2, columns = pv_cols)
+
+pv_cols, Logit = backwardElimination(df2, y_train, SL, pv_cols)
+
+ 
+
+ 
+Dai risultati possiamo evidenziare:
+siamo molto fiduciosi su qualche relazione tra la probabilità di essere sopravvissuti:
+•	esiste una relazione inversa con classe, età e genre del passeggero.
+•	c'è un rapporto positivo, dal maggiore al basso, con non relatives, Kids, passenger_fare e distinzione a nome del passeggero.
+
+Dal coefficiente:
+•	Non parenti, confermiamo che compagni o compagni di famiglia avevano maggiori possibilità di sopravvivere.
+•	Come abbiamo visto nell'EDA, i passeggeri che si sono imbarcati su S hanno avuto un tasso di mortalità più alto.
+•	Il modello è in grado di tradurre solo una singola retta per variabile, ovviamente ponderata dalle altre. Poi sottolinea che maggiore è il numero di passeggeri con lo stesso biglietto, maggiore è la probabilità di morte. Come si vede attraverso il biglietto EDA, questo è in parte vero, tuttavia, questo coefficiente non coglie adeguatamente il fatto che le possibilità di sopravvivenza aumentano da 1 a 3 passeggeri con lo stesso biglietto. Come puoi vedere sopra, il modello bilancia questo attraverso le variabili delle relazioni familiari. Tuttavia, questo è un buon esempio del perché non si dovrebbe ignorare la fase EDA e soprattutto non basarsi su una conclusione basata su un singolo fatto o punto di vista. Ricorda, i modelli non sono verità complete e possiedono precisione, sicurezza e accuratezza!
+
+Prendi l'esponenziale di ciascuno dei coefficienti per generare gli odds ratio. Questo ti dice come un aumento o una diminuzione di 1 unità in una variabile influisce sulle probabilità di sopravvivenza. Ad esempio, possiamo aspettarci che le probabilità di sopravvivenza diminuiscano di circa il 69,5% se il passeggero si imbarca su S. Torna all'EDA imbarcato e osserva che questo colpisce il grafico a barre in pila.
+Ti starai chiedendo, dopotutto, questo modello ha quanta precisione?
+Sebbene non abbiamo eseguito la convalida incrociata o addirittura la divisione, diamo un'occhiata, riscattiamo le probabilità da essa generate e approfittiamo per vedere come possiamo tracciare i risultati dei modelli che restituiscono probabilità, così possiamo affinare la nostra percezione molto più che semplicemente valutare p-value, coefficienti, accuratezza, ecc.
+pred = Logit.predict(df2[pv_cols])
+train = data[data.Survived>=0]
+train['proba'] = pred
+train['Survived'] = y_train
+y_pred = pred.apply(lambda x: 1 if x > 0.5 else 0)
+print('Accurancy: {0:2.2%}'.format(accuracy_score(y_true=y_train, y_pred=y_pred)))
+
+def plot_proba(continous, predict, discret, data):
+    grouped = pd.pivot_table(data, values=[predict], index=[continous, discret], aggfunc=np.mean)
+    colors = 'rbgyrbgy'
+    for col in data[discret].unique():
+        plt_data = grouped.ix[grouped.index.get_level_values(1)==col]
+        plt.plot(plt_data.index.get_level_values(0), plt_data[predict], color=colors[int(col)])
+    plt.xlabel(continous)
+    plt.ylabel("Probabilities")
+    plt.legend(np.sort(data[discret].unique()), loc='upper left', title=discret)
+    plt.title("Probabilities with " + continous + " and " + discret)
+
+fig = plt.figure(figsize=(20, 10))
+ax = fig.add_subplot(231)
+plot_proba('non_relatives', 'Survived', 'Pclass', train)
+ax = fig.add_subplot(232)
+plot_proba('non_relatives', 'Survived', 'genre', train)
+ax = fig.add_subplot(233)
+plot_proba('non_relatives', 'Survived', 'qtd_same_ticket_bin', train)
+ax = fig.add_subplot(234)
+plot_proba('qtd_same_ticket_bin', 'Survived', 'distinction_in_name', train)
+ax = fig.add_subplot(235)
+plot_proba('qtd_same_ticket_bin', 'Survived', 'Embarked_S', train)
+ax = fig.add_subplot(235)
+plot_proba('qtd_same_ticket_bin', 'Survived', 'Embarked_S', train)
+ax = fig.add_subplot(236)
+plot_proba('qtd_same_ticket_bin', 'Survived', 'parents', train)
+plt.show()
+
+ 
+
+Backward Elimination By Accuracy – A Sequential Backward Selection
+
+Gli algoritmi di selezione delle caratteristiche sequenziali sono una famiglia di algoritmi di ricerca avidi che vengono utilizzati per ridurre uno spazio delle caratteristiche d-dimensionale iniziale a un sottospazio delle caratteristiche k-dimensionali dove k < d. La motivazione dietro gli algoritmi di selezione delle caratteristiche è selezionare automaticamente un sottoinsieme di caratteristiche che sono più rilevanti per il problema per migliorare l'efficienza computazionale o ridurre l'errore di generalizzazione del modello rimuovendo le caratteristiche o il rumore irrilevanti, che possono essere utili per algoritmi che non lo fanno sostenere la regolarizzazione.
+Gli algoritmi avidi effettuano scelte localmente ottimali in ogni fase di un problema di ricerca combinatoria e generalmente forniscono una soluzione non ottimale al problema in contrasto con algoritmi di ricerca esaustivi, che valutano tutte le possibili combinazioni e sono garantiti per trovare la soluzione ottimale. Tuttavia, in pratica, una ricerca esaustiva spesso non è computazionalmente fattibile, mentre gli algoritmi greedy consentono una soluzione meno complessa e computazionalmente più efficiente.
+SBS mira a ridurre la dimensionalità del sottospazio delle caratteristiche iniziali con un decadimento minimo delle prestazioni del classificatore per migliorare l'efficienza computazionale. In alcuni casi, SBS può persino migliorare il potere predittivo del modello se un modello soffre di overfitting.
+SBS rimuove in sequenza le funzionalità dal sottoinsieme di funzionalità completo finché il nuovo sottospazio di funzionalità non contiene il numero desiderato di funzionalità. Per determinare quale caratteristica deve essere rimossa in ogni fase, dobbiamo definire la funzione di criterio J che vogliamo minimizzare. Il criterio calcolato dalla funzione criterio può essere semplicemente la differenza di prestazione del classificatore dopo e prima della rimozione di una particolare caratteristica. Quindi la caratteristica da rimuovere in ogni fase può essere semplicemente definita come la caratteristica che massimizza questo criterio.
+Dalle esecuzioni interattive, so già che devo rimuovere i cognomi con meno di 0,06 di correlazione.
+Quindi, vediamo un esempio di SBS nei nostri dati:
+class SBS():
+    def __init__(self, estimator, k_features, scoring=accuracy_score, test_size=0.25, random_state=101):
+        self.scoring = scoring
+        self.estimator = clone(estimator)
+        self.k_features = k_features
+        self.test_size = test_size
+        self.random_state = random_state
+
+    def fit(self, X, y):
+        X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=self.test_size, random_state=self.random_state)
+        dim = X_train.shape[1]
+        self.indices_ = list(range(dim))
+        self.subsets_ = [self.indices_]
+        score = self._calc_score(X_train, y_train, X_test, y_test, self.indices_)
+        self.scores_ = [score]
+        
+        while dim > self.k_features:
+            scores = []
+            subsets = []
+            for p in combinations(self.indices_, r=dim-1):
+                score = self._calc_score(X_train, y_train, X_test, y_test, list(p))
+                scores.append(score)
+                subsets.append(list(p))
+                
+            best = np.argmax(scores)
+            self.indices_ = subsets[best]
+            self.subsets_.append(self.indices_)
+            dim -= 1
+            self.scores_.append(scores[best])
+            
+        self.k_score_ = self.scores_[-1]
+        return self
+
+    def transform(self, X):
+        return X.iloc[:, self.indices_]
+    
+    def _calc_score(self, X_train, y_train, X_test, y_test, indices):
+        self.estimator.fit(X_train.iloc[:, indices], y_train)
+        y_pred = self.estimator.predict(X_test.iloc[:, indices])
+        score = self.scoring(y_test, y_pred)
+        return score
+    
+knn = KNeighborsClassifier(n_neighbors=3)
+sbs = SBS(knn, k_features=1)
+df2 = df.drop(['surname_Harper', 'surname_Beckwith', 'surname_Goldenberg',
+                'surname_Moor', 'surname_Chambers', 'surname_Hamalainen',
+                'surname_Dick', 'surname_Taylor', 'surname_Doling', 'surname_Gordon',
+                'surname_Beane', 'surname_Hippach', 'surname_Bishop',
+                'surname_Mellinger', 'surname_Yarred'], axis = 1)
+
+sbs.fit(df2, y_train)
+
+print('Best Score:',max(sbs.scores_))
+
+k_feat = [len(k) for k in sbs.subsets_]
+fig = plt.figure(figsize=(10,5))
+plt.plot(k_feat, sbs.scores_, marker='o')
+#plt.ylim([0.7, max(sbs.scores_)+0.01])
+plt.xlim([1, len(sbs.subsets_)])
+plt.xticks(np.arange(1, len(sbs.subsets_)+1))
+plt.ylabel('Accuracy')
+plt.xlabel('Number of features')
+plt.grid(b=1)
+plt.show()
+
+print('First best accuracy with:\n',list(df.columns[sbs.subsets_[np.argmax(sbs.scores_)]]))
+
+SBS = list(df.columns[list(sbs.subsets_[max(np.arange(0, len(sbs.scores_))[(sbs.scores_==max(sbs.scores_))])])])
+
+print('\nBest accuracy with {0:2d} features:\n{1:}'.format(len(SBS), SBS))
+
+ 
+ 
+Select Features by Recursive Feature Elimination
+
+L'obiettivo di Recursive Feature Elimination (RFE) è selezionare le funzionalità considerando in modo ricorsivo insiemi di funzionalità sempre più piccoli.
+RFE si basa sull'idea di costruire ripetutamente un modello e scegliere la caratteristica con le prestazioni migliori o peggiori, mettendo da parte la caratteristica e poi ripetendo il processo con il resto delle caratteristiche. Questo processo viene applicato fino all'esaurimento di tutte le funzionalità nel set di dati.
+
+Un'altra opzione è Sequential Feature Selector (SFS) di mlxtend, una libreria Python separata progettata per funzionare bene con scikit-learn, fornisce anche una S che funziona in modo leggermente diverso.
+RFE è computazionalmente meno complesso utilizzando i coefficienti di peso della funzionalità (ad es. Modelli lineari) o le funzionalità di importanza (algoritmi basati su alberi) per eliminare le funzionalità in modo ricorsivo, mentre gli SFS eliminano (o aggiungono) funzionalità in base a una metrica di prestazioni di regressione/classificatore definita dall'utente.
+
+from sklearn.feature_selection import RFE
+
+lr = LogisticRegression()
+rfe = RFE(estimator=lr,  step=1)
+rfe.fit(df, y_train)
+
+FRFE = cols[rfe.ranking_==1]
+print('\nFeatures selected:\n',FRFE)
+print('\n Total Features selected:',len(FRFE))
+
+ 
+
+Select Features by Embedded Methods
+
+Oltre al ritorno delle prestazioni stesse, alcuni modelli hanno nel loro processo interno alcuni passaggi per selezionare le caratteristiche che meglio si adattano alla loro proposta e restituiscono anche l'importanza delle caratteristiche. Pertanto, forniscono due metodi semplici per la selezione delle funzionalità e combinano le qualità dei metodi di filtro e wrapper.
+Alcuni degli esempi più popolari di questi metodi sono LASSO, RIDGE, SVM, Alberi regolati, Algoritmo Memetic e Logit multinomiale casuale.
+Nel caso di Random Forest, alcuni altri modelli si basano sugli alberi, abbiamo due approcci di base implementati nei pacchetti:
+•	Gini/Entropia Importanza o diminuzione media dell'impurità (MDI)
+•	Importanza della permutazione o diminuzione media dell'accuratezza
+•	Permutazione con funzioni ombra
+•	Gradient Boosting
+
+Altri modelli hanno problemi di multicollinearità e l'aggiunta di ulteriori vincoli o penalità per la regolarizzazione. Quando ci sono più caratteristiche correlate, come nel caso di moltissimi set di dati di vita reale, il modello diventa instabile, il che significa che piccoli cambiamenti nei dati possono causare grandi cambiamenti nel modello, rendendo l'interpretazione del modello molto difficile sui termini di regolarizzazione.
+Questo vale per i modelli di regressione come LASSO e RIDGE. Nei casi di classificazione, puoi utilizzare SGDClassifier dove puoi impostare il parametro di perdita su "log" per la regressione logistica o "cerniera" per SVM. In SGDClassifier puoi impostare la penalità su "l1", "l2" o "elasticnet", che è una combinazione di entrambi.
+Iniziamo con maggiori dettagli ed esempi:
+Feature Selection by Mean Decrease Impurity
+
+Ci sono due cose da tenere a mente quando si utilizza la classifica basata sull'impurità:
+•	La selezione delle caratteristiche basata sulla riduzione delle impurità è orientata a preferire variabili con più categorie.
+•	Può portare alla conclusione errata che una delle caratteristiche sia un forte predittore mentre le altre nello stesso gruppo non sono importanti, mentre in realtà sono molto vicine in termini di relazione con la variabile indipendente.
+
+Il secondo si riferisce a quando il set di dati ha due o più caratteristiche correlate, quindi dal punto di vista del modello, ognuna di queste caratteristiche correlate può essere utilizzata come predittore, senza alcuna preferenza concreta di una rispetto alle altre. Ma una volta utilizzato uno di essi, l'importanza degli altri viene notevolmente ridotta poiché effettivamente l'impurità che possono rimuovere viene già rimossa dalla prima funzione. Di conseguenza, avranno un'importanza riportata inferiore. Questo non è un problema quando si desidera utilizzare la selezione delle funzionalità per ridurre l'overfitting, poiché ha senso rimuovere le funzionalità che sono per lo più duplicate da altre funzionalità. Ma quando si interpretano i dati. L'effetto di questo fenomeno è in qualche modo ridotto grazie alla selezione casuale delle caratteristiche ad ogni creazione del nodo, ma in generale l'effetto non viene rimosso completamente.
+Le foreste casuali sono una di queste, il motivo è perché le strategie basate sugli alberi utilizzate dalle foreste casuali si classificano naturalmente in base al modo in cui migliorano la purezza del nodo. Ciò significa una diminuzione dell'impurità su tutti gli alberi, dove per la classificazione è tipicamente l'impurità di Gini o il guadagno/entropia di informazioni e per *regressione è la varianza. Pertanto, durante l'addestramento di un albero, è possibile calcolare di quanto ciascuna caratteristica riduce l'impurità ponderata in un albero. Per una foresta, è possibile calcolare la media della diminuzione dell'impurità da ciascuna caratteristica e le caratteristiche vengono classificate in base a questa misura.
+Le foreste casuali sono un metodo popolare per la classificazione delle caratteristiche, poiché sono così facili da applicare: in generale richiedono pochissima ingegneria delle caratteristiche e regolazione dei parametri e l'impurità di diminuzione media è esposta nella maggior parte delle librerie di foreste casuali. Ma vengono con i loro trucchi, specialmente quando si tratta di interpretazione dei dati. Con caratteristiche correlate, caratteristiche forti possono finire con punteggi bassi e il metodo può essere sbilanciato verso variabili con molte categorie. Finché i trucchi sono tenuti a mente, non c'è davvero alcun motivo per non provarli sui tuoi dati.
+Loro, eseguiamo una rapida foresta casuale per selezionare le funzionalità più importanti:
+rfc = RandomForestClassifier(n_estimators=20, max_depth=4, random_state=101)
+rfc.fit(df, y_train)
+
+feature_importances = [(feature, score) for feature, score in zip(cols, rfc.feature_importances_)]
+
+MDI = cols[rfc.feature_importances_>0.010]
+print('Total features slected by Random Forest:',len(MDI))
+
+g = pd.DataFrame(sorted(feature_importances, key=lambda x: -x[1])[:len(MDI)], columns=['Feature','Importance']).\
+plot(x='Feature', kind='barh', figsize=(20,7), fontsize=18, grid=True)
+plt.show()
+
+ 
+Feature Selection by Mean Decrease Accuracy
+
+L'idea generale è di permutare i valori di ciascuna caratteristica e misurare quanto la permutazione diminuisce l'accuratezza del modello. Chiaramente, per la caratteristica non importante, la permutazione dovrebbe avere un effetto minimo o nullo sull'accuratezza del modello, mentre la permutazione della caratteristica importante dovrebbe ridurla in modo significativo.
+Questo metodo non è esposto direttamente in sklearn, ma è semplice implementarlo. Inizia a registrare una precisione di base (classificatore) o un punteggio R2 (regressore) passando un set di convalida o i campioni out-of-bag (OOB) attraverso la foresta casuale. Permutare i valori di colonna di una singola funzione predittiva, quindi passare tutti i campioni di prova attraverso la foresta casuale e ricalcolare l'accuratezza o R2. L'importanza di tale caratteristica è la differenza tra la linea di base e il calo della precisione complessiva o R2 causato dalla permutazione della colonna. Il meccanismo di permutazione è molto più costoso dal punto di vista computazionale del meccanismo di diminuzione media delle impurità, ma i risultati sono più affidabili.
+Il pacchetto rfpimp nella directory src lo ha fornito per Random Forest, vediamo:
+
+X_train, X_test, y, y_test = train_test_split(df, y_train , test_size=0.20,  random_state=101)
+
+# Add column of random numbers
+X_train['random'] = np.random.random(size=len(X_train))
+X_test['random'] = np.random.random(size=len(X_test))
+
+rf = RandomForestClassifier(n_estimators=100, min_samples_leaf=5, n_jobs=-1, oob_score=True, random_state=101)
+rf.fit(X_train, y)
+
+imp = importances(rf, X_test, y_test, n_samples=-1) # permutation
+MDA = imp[imp!=0].dropna().index
+if 'random' in MDA:
+   MDA =  MDA.drop('random')
+print('%d features are selected.' % len(MDA))
+plot_importances(imp[imp!=0].dropna(), figsize=(20,7))
+
+
+
+ 
+Feature Selection by Permutation with Shadow Features
+
+Boruta permuta casualmente le variabili come fa Permutation Importance, ma esegue tutte le variabili contemporaneamente e concatena le funzionalità mescolate con quelle originali. Il risultato concatenato viene utilizzato per adattarsi al modello.
+Daniel Homola, che ha anche scritto la versione Python di Boruta, BorutaPy, ha fornito una meravigliosa panoramica dell'algoritmo Boruta nel suo post sul blog
+“Le caratteristiche mescolate (dette anche le caratteristiche delle ombre) sono fondamentalmente dei rumori con una distribuzione marginale identica rispetto alla caratteristica originale. Contiamo le volte in cui una variabile si comporta meglio del rumore "migliore" e calcoliamo la certezza che sia migliore del rumore (il valore p) o meno. Le caratteristiche che sono decisamente migliori sono contrassegnate come "confermate" e quelle che sono tranquillamente alla pari con i rumori sono contrassegnate come "rifiutate". Quindi rimuoviamo quelle funzionalità contrassegnate e ripetiamo il processo finché tutte le funzionalità non vengono contrassegnate o viene raggiunto un certo numero di iterazioni".
+Sebbene Boruta sia un algoritmo di selezione delle funzionalità, possiamo utilizzare l'ordine di conferma/rifiuto come un modo per classificare l'importanza delle funzionalità.
+# NOTE BorutaPy accepts numpy arrays only, hence the .values attribute
+X = df.values
+y = y_train.values.ravel()
+
+# define random forest classifier, with utilising all cores and
+# sampling in proportion to y labels
+#rf = RandomForestClassifier(n_estimators=10, min_samples_leaf=5, n_jobs=-1, oob_score=True, random_state=101)
+rf = ExtraTreesClassifier(n_estimators=100, max_depth=4, n_jobs=-1, oob_score=True, bootstrap=True, random_state=101)
+
+# define Boruta feature selection method
+feat_selector = BorutaPy(rf, n_estimators='auto', verbose=0, random_state=101)
+
+# find all relevant features - 5 features should be selected
+feat_selector.fit(X, y)
+
+shadow = cols[feat_selector.support_]
+# check selected features - first 5 features are selected
+print('Features selected:',shadow)
+
+# call transform() on X to filter it down to selected features
+print('Data transformaded has %d features' % feat_selector.n_features_) #feat_selector.transform(X).shape[1])
+print('Check the selector ranking:')
+display(pd.concat([pd.DataFrame(cols, columns=['Columns']), 
+           pd.DataFrame(feat_selector.ranking_, columns=['Rank'])], axis=1).sort_values(by=['Rank']))
+    
+
+ 
+
+ 
+………………………………..
+ 
+
+
+
+
+
+
+Feature Selection by Gradient Boosting
+
+Sul modello XGBoost l'importanza è calcolata da:
+•	‘weight: il numero di volte in cui una funzione viene utilizzata per suddividere i dati in tutti gli alberi.
+•	‘gain’: il guadagno medio in tutte le divisioni in cui viene utilizzata la funzione.
+•	‘cover’: la copertura media in tutte le divisioni in cui viene utilizzata la funzione.
+•	'total_gain': il guadagno totale in tutte le divisioni in cui viene utilizzata la funzione.
+•	'total_cover': la copertura totale in tutte le divisioni in cui viene utilizzata la funzione.
+
+La prima misura è split-based ed è molto simile a quella data da Gini Importance. Ma non tiene conto del numero di campioni.
+La seconda misura è basata sul guadagno. È fondamentalmente lo stesso di Gini Importance implementato nei pacchetti R e in scikit-learn con l'impurità di Gini sostituita dall'obiettivo utilizzato dal modello di aumento del gradiente.
+La copertina, implementata esclusivamente in XGBoost, sta contando il numero di campioni interessati dalle divisioni in base a una caratteristica.
+get_score(fmap='', importance_type='weight')  Ottieni l'importanza delle funzionalità di ciascuna funzionalità. Il tipo di importanza può essere definito come:
+
+La misura predefinita di XGBoost e LightGBM è quella basata su split. Penso che questa misura sarà problematica se ci sono una o due funzionalità con segnali forti e alcune funzionalità con segnali deboli. Il modello sfrutterà le caratteristiche forti nei primi alberi e utilizzerà il resto delle caratteristiche per migliorare i residui. Le caratteristiche forti sembreranno non così importanti come lo sono in realtà. Mentre l'impostazione di un tasso di apprendimento più basso e l'arresto anticipato dovrebbero alleviare il problema, anche controllare la misura basata sul guadagno può essere una buona idea.
+Tieni presente che queste misure sono calcolate esclusivamente utilizzando i dati di addestramento, quindi è possibile che una divisione non crei miglioramenti sull'obiettivo nel set di controllo. Questo problema è più grave che nella foresta casuale poiché i modelli di aumento del gradiente sono più inclini a un adattamento eccessivo.
+I punteggi di importanza delle funzionalità possono essere utilizzati per la selezione delle funzionalità in scikit-learn.
+Questo viene fatto utilizzando la classe SelectFromModel che accetta un modello e può trasformare un set di dati in un sottoinsieme con le funzionalità selezionate.
+Questa classe può utilizzare un modello addestrato precedente, ad esempio uno addestrato sull'intero set di dati di addestramento. Può quindi utilizzare una soglia per decidere quali funzionalità selezionare. Questa soglia viene utilizzata quando si chiama il metodo transform() sull'istanza SelectFromModel per selezionare in modo coerente le stesse funzionalità nel set di dati di addestramento e nel set di dati di test.
+
+
+
+
+warnings.filterwarnings(action='ignore', category=DeprecationWarning)
+
+    # split data into train and test sets
+    X_train, X_test, y, y_test = train_test_split(df, y_train, test_size=0.30, random_state=101)
+
+    # fit model on all training data
+    model = XGBClassifier(importance_type='gain', scale_pos_weight=((len(y)-y.sum())/y.sum()))
+    model.fit(X_train, y)
+    fig=plt.figure(figsize=(20,5))
+    ax = fig.add_subplot(121)
+    g = plot_importance(model, height=0.5, ax=ax)
+
+    # Using each unique importance as a threshold
+    thresholds = np.sort(np.unique(model.feature_importances_)) #np.sort(model.feature_importances_[model.feature_importances_>0])
+    best = 0
+    colsbest = 31
+    my_model = model
+    threshold = 0
+
+    for thresh in thresholds:
+        # select features using threshold
+        selection = SelectFromModel(model, threshold=thresh, prefit=True)
+        select_X_train = selection.transform(X_train)
+        # train model
+        selection_model = XGBClassifier(importance_type='gain', scale_pos_weight=((len(y)-y.sum())/y.sum()))
+        selection_model.fit(select_X_train, y)
+        # eval model
+        select_X_test = selection.transform(X_test)
+        y_pred = selection_model.predict(select_X_test)
+        predictions = [round(value) for value in y_pred]
+        accuracy = accuracy_score(y_test, predictions)
+        print("Thresh={:1.3f}, n={:d}, Accuracy: {:2.2%}".format(thresh, select_X_train.shape[1], accuracy))
+        if (best <= accuracy):
+            best = accuracy
+            colsbest = select_X_train.shape[1]
+            my_model = selection_model
+            threshold = thresh
+            
+    ax = fig.add_subplot(122)
+    g = plot_importance(my_model,height=0.5, ax=ax, 
+                        title='The best accuracy: {:2.2%} with {:d} features'.\
+                        format(best, colsbest))
+
+    feature_importances = [(score, feature) for score, feature in zip(model.feature_importances_, cols)]
+    XGBest = pd.DataFrame(sorted(sorted(feature_importances, reverse=True)[:colsbest]), columns=['Score', 'Feature'])
+    g = XGBest.plot(x='Feature', kind='barh', figsize=(20,7), fontsize=14, grid= True,
+         title='Original feature importance from selected features')
+    plt.tight_layout(); plt.show()
+    XGBestCols = XGBest.iloc[:, 1].tolist()
+
+
+
+ 
+Feature Selection by Regularized Models
+La regolarizzazione è un metodo per aggiungere ulteriori vincoli o penalità a un modello, con l'obiettivo di prevenire l'overfitting e migliorare la generalizzazione. Invece di minimizzare una funzione di perdita E(X,Y), la funzione di perdita da minimizzare diventa E(X,Y)+α∥w∥, dove w è il vettore dei coefficienti del modello, ∥⋅∥ è tipicamente la norma L1 o L2 e α è un parametro tunable free, che specifica la quantità di regolarizzazione (quindi α=0 implica un modello non regolato). I due metodi di regolarizzazione ampiamente utilizzati sono la regolarizzazione L1 e L2, chiamata anche lazo e ridge.
+I modelli regolarizzati sono un potente insieme di strumenti per l'interpretazione e la selezione delle caratteristiche. Lasso produce soluzioni sparse e come tale è molto utile selezionare un forte sottoinsieme di funzionalità per migliorare le prestazioni del modello. Ridge d'altra parte può essere utilizzato per l'interpretazione dei dati grazie alla sua stabilità e al fatto che le caratteristiche utili tendono ad avere coefficienti diversi da zero. Poiché la relazione tra la variabile di risposta e le caratteristiche è spesso non lineare, l'espansione di base può essere utilizzata per convertire le caratteristiche in uno spazio più adatto, mantenendo i semplici modelli lineari pienamente applicabili.
+Vediamo l'SGDClassifier che ha implementato questo concetto per i casi di classificazione e per affrontare l'asimmetria del nostro set di dati in termini di etichette utilizziamo il parametro class_weight di SGDCassifier e lo impostiamo su "balanced":
+
+
+
+
+X_train, X_test, y, y_test = train_test_split(df, y_train , test_size=0.20,  random_state=101)
+
+    # Add column of random numbers
+    X_train['random'] = np.random.random(size=len(X_train))
+    X_test['random'] = np.random.random(size=len(X_test))
+
+    svm = SGDClassifier(penalty='elasticnet', class_weight='balanced', n_jobs = - 1, random_state=101)
+    svm.fit(X_train, y)
+
+    imp = importances(svm, X_test, y_test, n_samples=-1) # permutation
+    RM = imp[imp!=0].dropna().index
+    if 'random' in RM:
+        RM = RM.drop('random')
+        
+    print('%d features are selected.' % len(RM))
+    plot_importances(imp[imp!=0].dropna(), figsize=(20,7)
+
+ 
+
+
+
+
+
+
+
+
+
+
+
+
+Combine Features Selection Methods
+Poiché ogni modello di apprendimento automatico trae vantaggio dall'uno o dall'altro insieme di funzionalità selezionate, a seconda del proprio metodo, e il nostro set di dati presenta infatti poche funzionalità, poiché per prima cosa abbiamo rimosso il collineare e il multilineare con la correlazione più alta e il più alto grado di FIV che rappresenta un rischio per il nostro modello, ora possiamo unire tutte le caratteristiche selezionate in un insieme unico e controllare quali caratteristiche vengono elette esclusivamente con un metodo unico.
+bcols = set(pv_cols).union(set(FRFE)).union(set(MDI)).union(set(MDA)).union(set(MBR)).union(set(SMcols)).union(set(RM)).\
+        union(set(XGBestCols)).union(set(SBS))
+print("Extra features select by RFE:", set(FRFE).difference(set(pv_cols).union(set(MDI)).union(set(MDA)).union(set(MBR)).union(set(RM)).\
+                                                            union(set(SMcols)).union(set(XGBestCols)).union(set(SBS))), '\n')
+print("Extra features select by pv_cols:", set(pv_cols).difference(set(FRFE).union(set(MDI)).union(set(MDA)).union(set(MBR)).union(set(SMcols)).\
+                                              union(set(RM)).union(set(XGBestCols)).union(set(SBS))), '\n')
+print("Extra features select by Statistical Methods:", set(SMcols).difference(set(pv_cols).union(set(FRFE)).union(set(MDI)).\
+                                                         union(set(MDA)).union(set(MBR)).union(set(RM)).\
+                                                        union(set(XGBestCols)).union(set(SBS))), '\n')
+print("Extra features select by MDI:", set(MDI).difference(set(pv_cols).union(set(FRFE)).union(set(MDA)).union(set(MBR)).\
+                                          union(set(SMcols)).union(set(RM)).union(set(XGBestCols)).union(set(SBS))), '\n')
+print("Extra features select by MDA:", set(MDA).difference(set(pv_cols).union(set(FRFE)).union(set(MDI)).union(set(MBR)).\
+                                          union(set(SMcols)).union(set(RM)).union(set(XGBestCols)).union(set(SBS))), '\n')
+print("Extra features select by MBR:", set(MBR).difference(set(pv_cols).union(set(FRFE)).union(set(MDI)).union(set(MDA)).\
+                                          union(set(SMcols)).union(set(RM)).union(set(XGBestCols)).union(set(SBS))), '\n')
+print("Extra features select by RM:", set(RM).difference(set(pv_cols).union(set(FRFE)).union(set(MDI)).union(set(MDA)).\
+                                          union(set(SMcols)).union(set(MBR)).union(set(XGBestCols)).union(set(SBS))), '\n')
+print("Extra features select by XGBestCols:", set(XGBestCols).difference(set(pv_cols).union(set(FRFE)).union(set(MDI)).union(set(MDA)).\
+                                          union(set(SMcols)).union(set(MBR)).union(set(RM)).union(set(SBS))), '\n')
+print("Extra features select by SBS:", set(SBS).difference(set(pv_cols).union(set(FRFE)).union(set(MDI)).union(set(MDA)).\
+                                          union(set(SMcols)).union(set(MBR)).union(set(RM)).union(set(XGBestCols))), '\n')
+print("Intersection features:",set(MDI).intersection(set(SMcols)).intersection(set(FRFE)).intersection(set(pv_cols)).\
+                                  intersection(set(RM)).intersection(set(MDA)).intersection(set(MBR)).\
+                                  intersection(set(XGBestCols)).intersection(set(SBS)), '\n')
+print('Total number of features selected:', len(bcols))
+print(bcols)
+print('\n{0:2d} features removed if use the union of selections:\n{1:}'.format(len(cols.difference(bcols)), cols.difference(bcols)))
+
+ 
+
+Chose The Features From The Selection Methods
+
+Come puoi vedere i metodi hanno scelto alcune caratteristiche diverse che, se consideriamo l'intersezione, non rimane nulla e se l'unione rimuove solo otto caratteristiche. Come previsto, non possiamo creare una strategia univoca, la scelta giusta dipende dal tuo proposta e il rispettivo modello che gestirai.
+Dal momento che abbiamo poche caratteristiche, poiché non consideriamo tutti i risultati della codifica a caldo dei cognomi, possiamo provare alcuni modelli con insiemi diversi e verificare l'influenza nei risultati, come abbiamo fatto sui metodi che selezionando in base all'accuratezza del modello. D'altra parte, possiamo effettuare la selezione delle caratteristiche come parte della pipeline del modello e selezionare le caratteristiche in base alle migliori per il rispettivo modello. Ciò consente diverse strategie, compreso l'uso di metodi per dati sparsi e quindi valutare i cognomi, o metodi che applicano la regolarizzazione nei dati da sottoporre a modelli che non hanno termini di regolarizzazione.
+Per l'invio, ho già eseguito più volte e ho scelto di inviare. Qui per semplicità, ho scelto il risultato iniziale con solo drop collinearity e multicollinearity, ed ho effettuato la selezione nelle pipeline, ma dobbiamo prima controllare cosa possiamo ottenere dalle tecniche di riduzione dimensionale.
+
+
+
+
+
+
+
+
+
+
+Correlazione con variabile Target 
+La correlazione di spearman funziona anche con  variabili categoriche ,però su apple va ,su foundry no
+import pandas as pd
+import scipy 
+import numpy as np
+import scipy.stats as t
+def corr_feature_1(per_analisi):
+    
+    df = per_analisi.limit(10000).toPandas()
+    mid = df['label']
+    df.drop(labels=['label'], axis=1, inplace = True)
+    df.insert(len(df.columns), 'label', mid) # la metto per ultima altrimenti non ti restituisce giusto il dataframes della correlazione
+    spearman,spearman_p_value = scipy.stats.spearmanr(df.drop('label', axis =1), df.label)
+    spearman = pd.DataFrame(spearman.reshape(-1,len(df.columns)), columns=df.columns, index=df.columns)
+    aa = spearman['label'].reset_index()
+    aa.columns = ['variabili','correlazione']
+    return spark.createDataFrame(aa
+                      # np.absolute
+    )
+    
+Provato sul dataset con anche le variabili categoriche,però ho dovuto abbasare molto il numero dei record 10.000.
+Usa altrimenti per correlazione con variabile target
+Categorical Feature Selection via Chi-Square
+https://towardsdatascience.com/categorical-feature-selection-via-chi-square-fc558b09de43
+Nel nostro lavoro quotidiano di scienza dei dati, spesso incontriamo caratteristiche categoriche. Alcune persone sarebbero confuse su come gestire queste caratteristiche, soprattutto quando si vuole creare un modello di previsione in cui quei modelli sono fondamentalmente un'equazione che accetta il numero, non una categoria.
+Un modo è quello di codificare tutta la variabile di categoria usando il metodo OneHotEncoding (codificare tutta la classe categoriale in valori numerici 0 e 1, dove 0 media assente e 1 è presente).
+ 
+Questo metodo è preferibile da molti in quanto le informazioni sono ancora presenti ed è facile capire il concetto. La caduta è quando si possiedono molte caratteristiche categoriche ad alta cardinalità, il numero delle caratteristiche dopo il processo OneHotEncoding sarebbe enorme. Perché non vogliamo molte caratteristiche nel nostro dataset formativo? È per la maledizione della dimensionalità.
+ 
+Mentre l'aggiunta di caratteristiche potrebbe diminuire l'errore nel nostro modello di previsione, esso diminuirebbe solo fino a un certo numero di caratteristiche, dopo di che l'errore aumenterebbe di nuovo. Questo è il concetto della maledizione della dimensionalità.
+Molti modi per alleviare questo problema, ma una delle mie tecniche per andare avanti è la selezione delle caratteristiche attraverso il test di indipendenza del Chi-Square.
+Chi-Square Test of Independence
+
+Il test del Chi-quadrato di indipendenza viene utilizzato per determinare se esiste una relazione significativa tra due variabili categoriche (nominali). Significa che il Test Chi-quadrato dell'Indipendenza è un test di verifica delle ipotesi con 2 ipotesi presenti; l'Ipotesi Nulla e l'Ipotesi Alternativa. L'ipotesi è scritta qui sotto.
+•	Ipotesi nulla (H0): Non c'è relazione tra le variabili
+•	Ipotesi alternativa (H1): C'è una relazione tra le variabili
+Proprio come ogni test statistico, lo testiamo con il valore p scelto (spesso è 0,05). Se il valore p è significativo, possiamo respingere l'ipotesi nulla e sostenere che i risultati confermano l'ipotesi alternativa. Non mi soffermerei molto sulla teoria statistica, in quanto lo scopo di questo articolo è quello di mostrare come la selezione delle caratteristiche tramite il test del Chi-Square funziona per l'uso pratico.
+Per esempio, lavorerei con un dataset di Kaggle per problemi di classificazione. Qui, il dataset che include varie variabili numeriche, ordinali e nominali come indicato di seguito (ai fini dell'articolo, lascerei tutti i valori Null che in realtà necessitano di un'altra analisi).
+
+import pandas as pd
+loan = pd.read_csv('loan_data_set.csv')
+
+#Dropping the uninformative feature
+loan.drop('Loan_ID')
+
+#Transform the numerical feature into categorical feature
+loan['Loan_Amount_Term'] = loan['Loan_Amount_Term'].astype('object')
+loan['Credit_History'] = loan['Credit_History'].astype('object')
+
+#Dropping all the null value
+loan.dropna(inplace = True)
+
+#Getting all the categorical columns except the target
+categorical_columns = loan.select_dtypes(exclude = 'number').drop('Loan_Status', axis = 1).columns
+
+loan.info()
+
+ 
+Nel test del Chi-Square, visualizziamo i dati in formato cross-tabulation (contingency) con ogni riga che rappresenta un livello (gruppo) per una variabile e ogni colonna che rappresenta un livello (gruppo) per un'altra variabile. Cerchiamo di creare una tabella di crosstabulation tra le colonne Genere e Loan_Status.
+
+pd.crosstab(loan['Gender'], loan['Loan_Status'])
+
+ 
+Ora, proviamo ad usare il test del Chi-Square per testare la relazione tra queste 2 caratteristiche. Per fortuna la libreria di python scipy contiene già la funzione di test da utilizzare.
+
+# Import the function
+from scipy.stats import chi2_contingency
+
+#Testing the relationship
+chi_res = chi2_contingency(pd.crosstab(loan['Loan_Status'], loan['Gender']))
+print('Chi2 Statistic: {}, p-value: {}'.format(chi_res[0], chi_res[1]))
+
+ 
+Se scegliamo il nostro livello di p-value a 0,05, poiché il risultato del test di p-valore è superiore a 0,05 non riusciamo a rifiutare l'Ipotesi Nulla. Ciò significa che non c'è alcuna relazione tra la funzione Genere e Loan_Status basata sul test Chi-Square dell'indipendenza.
+Potremmo provare ad utilizzare questo test con tutte le caratteristiche categoriche presenti.
+
+chi2_check = []
+for i in categorical_columns:
+    if chi2_contingency(pd.crosstab(loan['Loan_Status'], loan[i]))[1] < 0.05:
+        chi2_check.append('Reject Null Hypothesis')
+    else:
+        chi2_check.append('Fail to Reject Null Hypothesis')
+res = pd.DataFrame(data = [categorical_columns, chi2_check] 
+             ).T 
+res.columns = ['Column', 'Hypothesis']
+print(res)
+
+ 
+
+Post Hoc Testing
+
+Il test del Chi-quadrato di indipendenza è un test omnibus, il che significa che verifica i dati nel loro insieme. Se abbiamo più classi all'interno di una categoria, non saremmo in grado di dire facilmente quale classe delle caratteristiche è responsabile della relazione se la tabella Chi-quadrato è più grande di 2×2. Per individuare quale classe è responsabile, abbiamo bisogno di un test post hoc.
+Per condurre test multipli 2×2 Chi-quadrato di indipendenza, dobbiamo raggruppare le caratteristiche di ogni test in una classe di categoria rispetto alle altre. Per fare questo, potremmo applicare OneHotEncoding ad ogni classe e creare una nuova tabella a schede incrociate con l'altra caratteristica.
+Per esempio, proviamo a fare un test post hoc per la funzione Property_Area. Per prima cosa, dobbiamo fare OneHotEncoding alla funzione Property_Area.
+
+property_dummies = pd.get_dummies(data = loan[['Property_Area', 'Loan_Status']], columns = ['Property_Area'])
+
+ 
+Successivamente, creiamo la tabella cross-tab per ciascuna delle classi Property_Area rispetto al target Loan_Status.
+
+#Example
+pd.crosstab(property_dummies['Loan_Status'], property_dummies['Property_Area_Rural'])
+
+ 
+Potremmo quindi fare un test di indipendenza Chi-Square a questa coppia.
+ 
+Tuttavia, c'è qualcosa da ricordare. Confrontando più classi l'una contro l'altra, il tasso di errore di un composto falso positivo con ogni test sarebbe il tasso di errore di un composto falso positivo. Per esempio, se scegliamo il nostro primo test al livello p-valore 0,05 significa che c'è una probabilità del 5% di un falso positivo; se abbiamo più classi, il test dopo di ciò aggraverebbe l'errore con la possibilità di diventare il 10% di un falso positivo, e così via. Ad ogni test successivo, il tasso di errore aumenterebbe del 5%. Nel nostro caso di cui sopra, abbiamo avuto 3 confronti a coppie. Ciò significa che il nostro test del Chi-quadro avrebbe un tasso di errore del 15%. Significa che il nostro p-valore di prova sarebbe pari a 0,15, che è abbastanza alto.
+In questo caso, potremmo utilizzare il metodo Bonferroni-adjusted per correggere il valore p che utilizziamo. Regoliamo il nostro valore P in base al numero di confronti a coppie che vogliamo fare. La formula è p/N, dove p= il valore p del test originale e N= il numero di confronti pianificati a coppie. Per esempio, nel nostro caso, sopra abbiamo 3 classi all'interno della caratteristica Property_Area; il che significa che avremmo 3 confronti a coppie se testiamo tutte le classi contro la caratteristica Loan_Status. Il nostro valore P sarebbe 0,05/3 = 0,0167
+Utilizzando il valore P regolato, abbiamo potuto testare tutti i risultati precedentemente significativi per vedere quale classe è responsabile della creazione di una relazione significativa.
+
+check = {}
+for i in res[res['Hypothesis'] == 'Reject Null Hypothesis']['Column']:
+    dummies = pd.get_dummies(loan[i])
+    bon_p_value = 0.05/loan[i].nunique()
+    for series in dummies:
+        if chi2_contingency(pd.crosstab(loan['Loan_Status'], dummies[series]))[1] < bon_p_value:
+            check['{}-{}'.format(i, series)] = 'Reject Null Hypothesis'
+        else:
+            check['{}-{}'.format(i, series)] = 'Fail to Reject Null Hypothesis'
+res_chi_ph = pd.DataFrame(data = [check.keys(), check.values()]).T
+res_chi_ph.columns = ['Pair', 'Hypothesis']
+res_chi_ph
+
+ 
+Qui includo anche la funzione binaria per il confronto a coppie. Come possiamo vedere, molte delle classi non sono in realtà significative. Anche il Loan_Amount_Term che in precedenza era significativo prima del test post hoc ha dato come risultato tutte le classi non sono significative.
+Utilizzando il P-value regolato, abbiamo potuto testare tutti i risultati precedentemente significativi per vedere quale classe è responsabile della creazione di una relazione significativa.
+Prediction Model
+Lo scopo di questa tecnica di selezione delle caratteristiche è di vedere come influisce sul nostro modello di previsione. Utilizziamo il modello più semplice; la Regressione Logistica come modello di riferimento. Per prima cosa, userei tutti i dati e vedrei le prestazioni del modello nella fase iniziale. Qui considero tutti i dati categorici come nominali (anche i dati ordinali).
+
+
+
+
+
+#OneHotEncoding all the categorical variable except the target; Also drop_first = True to avoid multicollinearity for Logistic Regression
+
+data_log = pd.get_dummies(data = loan, columns = loan.select_dtypes(exclude = 'number').drop('Loan_Status', axis =1).columns, drop_first =True)
+
+#Change the class into numerical value
+
+data_log['Loan_Status'] = data_log['Loan_Status'].apply(lambda x: 0 if x == 'N' else 1)
+
+#Splitting the data into Training and Test data
+
+from sklearn.model_selection import train_test_split
+X_train, X_test, y_train, y_test = train_test_split(data_log.drop('Loan_Status', axis =1), data_log['Loan_Status'], test_size = 0.30, random_state = 101)
+
+#Creating the prediction model
+from sklearn.linear_model import LogisticRegression
+log_model = LogisticRegression(max_iter = 1000)
+log_model.fit(X_train, y_train)
+
+#Performance Check
+from sklearn.metrics import classification_report, confusion_matrix, roc_curve,auc, accuracy_score
+
+predictions = log_model.predict(X_test)
+print(accuracy_score(y_test, predictions))
+Out: 0.7708333333333334
+print(classification_report(y_test,predictions))
+
+ 
+
+
+
+
+
+
+#Creating the ROC-AUC plot
+preds = log_model.predict_proba(X_test)[:,1]
+fpr, tpr, threshold = roc_curve(y_test, preds)
+roc_auc = auc(fpr, tpr)
+plt.figure(figsize=(10,8))
+plt.title('Receiver Operator Characteristic')
+plt.plot(fpr, tpr, 'b', label = 'AUC = {}'.format(round(roc_auc, 2)))
+plt.legend(loc = 'lower right')
+plt.plot([0,1], [0,1], 'r--')
+plt.xlim([0,1])
+plt.ylim([0,1])
+plt.ylabel('True Positive Rate')
+plt.xlabel('False Positive Rate')
+plt.show()
+
+ 
+Sopra c'è la performance del modello se utilizziamo tutti i dati, confrontiamola con i dati che abbiamo selezionato tramite il Chi-Square Test of Independence.
+
+
+
+
+
+
+
+
+#Get the list of all the significant pairwise
+significant_chi = []
+for i in res_chi[res_chi['Hypothesis'] == 'Reject Null Hypothesis']['Pair']:
+    significant_chi.append('{}_{}'.format(i.split('-')[0],i.split('-')[1]))
+#Drop the data with duplicate information
+for i in ['Married_No', 'Credit_History_0.0']:
+    significant_chi.remove(i)
+#Including the numerical data, as I have not analyze any of this feature
+for i in loan.select_dtypes('number').columns:
+    significant_chi.append(i)
+print(significant_chi)
+Out: ['Married_Yes', 'Credit_History_1.0','Property_Area_Semiurban',
+ 'ApplicantIncome','CoapplicantIncome', 'LoanAmount']
+
+In precedenza, se utilizziamo tutti i dati così come sono, ci ritroviamo con 21 variabili indipendenti. Con la selezione delle caratteristiche, abbiamo solo 6 caratteristiche con cui lavorare. Non rifarei la suddivisione del test del treno perché voglio testare i dati con gli stessi dati di allenamento e i dati di prova. Vediamo come sono le prestazioni del nostro modello con queste caratteristiche selezionate.
+
+#Training the model only with the significant features and the numerical features
+log_model = LogisticRegression(max_iter = 1000)
+log_model.fit(X_train[significant_chi], y_train)
+#Metrics check
+predictions = log_model.predict(X_test[significant_chi])
+print(accuracy_score(y_test, predictions))
+Out: 0.7847222222222222
+print(classification_report(y_test,predictions))
+
+ 
+
+ 
+Conclusion
+
+Dal punto di vista metrico, il modello con le caratteristiche selezionate sta andando leggermente meglio di quello addestrato con tutte le caratteristiche. Teoricamente parlando, potrebbe accadere perché eliminiamo tutto il rumore nei dati e finiamo solo con lo schema più importante. Anche se non abbiamo ancora analizzato i dati numerici che potrebbero essere importanti. Nel complesso, ho dimostrato che con la prova di indipendenza del Chi-Square potremmo finire solo con le caratteristiche categoriche più importanti.
+
+
+
+
+
+
+8.Selezione delle Variabili prima del modello
+Usiamo la selezione delle features per selezionare le features utili al modello. Le features irrilevanti possono avere un effetto negativo su un modello. Le features correlate possono rendere instabili o difficili da interpretare i coefficienti di regressione (o l'importanza delle caratteristiche nei modelli ad albero).
+La maledizione della dimensionalità è un'altra questione da considerare. Man mano che aumenti il numero di dimensioni dei tuoi dati, diventa più scarso. Ciò può rendere difficile estrarre un segnale a meno che non si disponga di più dati. I calcoli dei vicini tendono a perdere la loro utilità man mano che vengono aggiunte più dimensioni.  
+Inoltre, il tempo di allenamento è di solito una funzione del numero di colonne (e talvolta è peggiore di quello lineare). Se puoi essere conciso e preciso con le tue colonne, puoi avere un modello migliore in meno tempo. Esamineremo alcuni esempi utilizzando il set di dati agg_df dell'ultimo capitolo. Ricorda che questo è il set di dati Titanic con alcune colonne extra per informazioni sulla cabina. Poiché questo set di dati sta aggregando valori numerici per ogni cabina, mostrerà molte correlazioni. Altre opzioni includono PCA e guarderemo la .feature_importances_di un classificatore ad albero.  
+  
+1.	Colonne Collineari
+È possibile utilizzare la funzione correlated_columns precedentemente definita o eseguire il codice seguente per trovare colonne con un coefficiente di correlazione pari a .95 o superiore:  
+
+
+>>> limit = 0.95
+>>> corr = agg_df.corr()
+>>> mask = np.triu(
+...     np.ones(corr.shape), k=1
+... ).astype(bool)
+>>> corr_no_diag = corr.where(mask)
+>>> coll = [
+...     c
+...     for c in corr_no_diag.columns
+...     if any(abs(corr_no_diag[c]) > threshold)
+... ]
+>>> coll
+['pclass_min', 'pclass_max', 'pclass_mean',
+ 'sibsp_mean', 'parch_mean', 'fare_mean',
+ 'body_max', 'body_mean', 'sex_male', 'embarked_S']
+
+
+
+Il visualizzatore Yellowbrick Rank2 , mostrato in precedenza, traccia una mappa termica delle correlazioni.  
+
+Il pacchetto rfpimp ha una visualizzazione di multicollinearità . La funzione plot_dependence_heatmap crea una Random Forest per ogni colonna numerica dalle altre colonne in un set di dati di train. Il valore di dipendenza è il punteggio R2 dalle stime out-of-bag (OOB) per prevedere quella colonna (vedere la Figura 8-1 ).       
+Il modo suggerito per utilizzare questo diagramma è trovare valori vicini a 1. L'etichetta sull'asse X è la funzione che prevede l'etichetta dell'asse Y. Se una funzione ne prevede un'altra, è possibile rimuovere la funzione prevista (la funzione sull'asse Y). Nel nostro esempio, fare prevede  pclass , sibsp , parch , e embarked_Q . Dovremmo essere in grado di mantenere la fare, rimuovere gli altri e ottenere prestazioni simili :     
+
+
+>>> rfpimp.plot_dependence_heatmap(
+...     rfpimp.feature_dependence_matrix(X_train),
+...     value_fontsize=12,
+...     label_fontsize=14,
+...     figsize=(8, 8),sn
+... )
+>>> fig = plt.gcf()
+>>> fig.savefig(
+...     "images/mlpr_0801.png",
+...     dpi=300,
+...     bbox_inches="tight",
+... )
+
+    
+ 
+Figura 8-1 Mappa del calore di dipendenza. Pclass , sibsp , parch, e embarked_Q può essere previsto da Fare, in modo che possiamo eliminarli. 
+Ecco il codice che mostra che otteniamo un punteggio simile se rimuoviamo queste colonne:
+
+
+
+
+
+
+
+
+
+>>> cols_to_remove = [
+...     "pclass",
+...     "sibsp",
+...     "parch",
+...     "embarked_Q",
+... ]
+>>> rf3 = RandomForestClassifier(random_state=42)
+>>> rf3.fit(
+...     X_train[
+...         [
+...             c
+...             for c in X_train.columns
+...             if c not in cols_to_remove
+...         ]
+...     ],
+...     y_train,
+... )
+>>> rf3.score(
+...     X_test[
+...         [
+...             c
+...             for c in X_train.columns
+...             if c not in cols_to_remove
+...         ]
+...     ],
+...     y_test,
+... )
+0.7684478371501272
+
+>>> rf4 = RandomForestClassifier(random_state=42)
+>>> rf4.fit(X_train, y_train)
+>>> rf4.score(X_test, y_test)
+0.7659033078880407
+
+
+2.	Lasso Regression
+Se si utilizza la regressione lasso, è possibile impostare un parametro alpha che funge da parametro di regolarizzazione. Man mano che aumenti il valore, riduci il peso delle funzioni meno importanti. Qui usiamo il modello LassoLarsCV per iterare su vari valori di alfa e tenere traccia dei coefficienti delle caratteristiche (vedi Figura 8-2 ):    
+
+
+
+
+
+
+
+
+
+
+
+
+ 
+
+>>> from sklearn import linear_model
+>>> model = linear_model.LassoLarsCV(
+...     cv=10, max_n_alphas=10
+... ).fit(X_train, y_train)
+>>> fig, ax = plt.subplots(figsize=(12, 8))
+>>> cm = iter(
+...     plt.get_cmap("tab20")(
+...         np.linspace(0, 1, X.shape[1])
+...     )
+... )
+>>> for i in range(X.shape[1]):
+...     c = next(cm)
+...     ax.plot(
+...         model.alphas_,
+...         model.coef_path_.T[:, i],
+...         c=c,
+...         alpha=0.8,
+...         label=X.columns[i],
+...     )
+>>> ax.axvline(
+...     model.alpha_,
+...     linestyle="-",
+...     c="k",
+...     label="alphaCV",
+... )
+>>> plt.ylabel("Regression Coefficients")
+>>> ax.legend(X.columns, bbox_to_anchor=(1, 1))
+>>> plt.xlabel("alpha")
+>>> plt.title(
+...     "Regression Coefficients Progression for Lasso Paths"
+... )
+>>> fig.savefig(
+...     "images/mlpr_0802.png",
+...     dpi=300,
+...     bbox_inches="tight",
+... )
+
+ 
+Figura 8-2 Coefficienti di funzionalità poiché l'alfa varia durante la regressione del lazo .  
+3.	Recursive Feature Elimination
+L'eliminazione ricorsiva delle funzionalità rimuoverà le funzionalità più deboli, quindi si adatta a un modello (vedere la Figura 8-3 ). Lo fa passando un modello -learn di scikit con a .coef _ o  l’attributo feature_importances _ : 
+
+
+>>> from yellowbrick.features import RFECV
+>>> fig, ax = plt.subplots(figsize=(6, 4))
+>>> rfe = RFECV(
+...     ensemble.RandomForestClassifier(
+...         n_estimators=100
+...     ),
+...     cv=5,
+... )
+>>> rfe.fit(X, y)
+
+>>> rfe.rfe_estimator_.ranking_
+array([1, 1, 2, 3, 1, 1, 5, 4])
+
+>>> rfe.rfe_estimator_.n_features_
+4
+
+>>> rfe.rfe_estimator_.support_
+array([ True,  True, False, False,  True,
+        True, False, False])
+
+>>> rfe.poof()
+>>> fig.savefig("images/mlpr_0803.png", dpi=300)
+
+
+
+ 
+Figura 8-3. Eliminazione di funzionalità ricorsive. 
+
+Useremo l'eliminazione delle features ricorsive per trovare le 10 features più importanti. (In questo set di dati aggregati troviamo che abbiamo trapelato la colonna di sopravvivenza!)
+
+
+>>> from sklearn.feature_selection import RFE
+>>> model = ensemble.RandomForestClassifier(
+...     n_estimators=100
+... )
+>>> rfe = RFE(model, 4)
+>>> rfe.fit(X, y)
+>>> agg_X.columns[rfe.support_]
+Index(['pclass', 'age', 'fare', 'sex_male'], dtype='object')
+
+
+4.	Mutual Information
+Sklearn fornisce test non parametrici che useranno il vicino k-più vicino per determinare le informazioni reciproche tra funzionalità e target. Le informazioni reciproche quantificano la quantità di informazioni acquisite osservando un'altra variabile. Il valore è zero o più. Se il valore è zero, non vi è alcuna relazione tra loro (vedere la Figura 8-4 ). Questo numero non è limitato e rappresenta il numero di bit condivisi tra la funzione e la target:  
+
+
+>>> from sklearn import feature_selection
+
+>>> mic = feature_selection.mutual_info_classif(
+...     X, y
+... )
+>>> fig, ax = plt.subplots(figsize=(10, 8))
+>>> (
+...     pd.DataFrame(
+...         {"feature": X.columns, "vimp": mic}
+...     )
+...     .set_index("feature")
+...     .plot.barh(ax=ax)
+... )
+>>> fig.savefig("images/mlpr_0804.png")
+
+ 
+ 
+
+Figura 8-4. Trama di informazioni reciproche. 
+
+5.	Analisi del componente principale
+Un'altra opzione per la selezione delle features è eseguire l'analisi dei componenti principali. Una volta che hai i principali componenti principali, esamina le features che contribuiscono maggiormente a loro. Queste sono features che hanno una maggiore varianza. Si noti che questo è un algoritmo senza supervisione e non tiene conto di y .Vedi “PCA” per maggiori dettagli.  
+RIDUZIONE DELLA DIMENSIONALITÀ
+Abbiamo coperto la PCA nel Capitolo 3, Sfide di interpretazione, ma non abbiamo estratto la varianza spiegata da essa, e l'abbiamo effettivamente usata per ridurre le dimensioni. Come si vede nel codice seguente, questa volta manterremo il numero di componenti (n_components) come numero di caratteristiche, e sfrutteremo la sua capacità di decomporre la varianza attraverso la decomposizione del valore singolare (SVD):
+import math
+import pandas as pd 
+import numpy as np 
+from sklearn.model_selection import train_test_split 
+# Wrapper Methods
+from mlxtend.feature_selection import SequentialFeatureSelector
+# Models
+from sklearn.discriminant_analysis import LinearDiscriminantAnalysis
+from sklearn.ensemble import ExtraTreesRegressor, RandomForestRegressor
+from sklearn.feature_selection import RFECV
+from sklearn.decomposition import PCA
+
+def pca(miss_imputation, las):
+    # partiamo dalle colonne selezionate dai diversi metodi
+    listavariabilolselezionate = las.rdd.map(lambda row : row[0]).collect()
+    rand = 9 
+    df =miss_imputation.select(listavariabilolselezionate + ['target']).toPandas()
+    # lo faccio su un sample altrimenti non finisce più o si stacca environment
+    sample_size = 0.1
+    sample_train_idx = np.random.choice(df.shape[0],math.ceil(df.shape[0]*sample_size), replace=False)
+    df = df.iloc[sample_train_idx]
+    y = df['target'] 
+    X = df.drop(['target'], axis=1)
+    # splitto train test e validation
+    X_train, X_test, y_train, y_test = train_test_split(X, y,test_size=0.15, random_state=rand)
+    X_train, X_val, y_train, y_val = train_test_split(X_train, y_train,test_size=0.2, random_state=rand)
+
+    pca = PCA(n_components=X_train.shape[1])
+    fitted_pca = pca.fit(X_train)
+
+    pca_evrs = pd.DataFrame({'col':X_train.columns, 'evr':fitted_pca.explained_variance_ratio_}).\
+                            sort_values(by='evr',ascending=False)
+    pca_cols = pca_evrs.head(150).col.tolist()
+
+    lista =  pca_cols
+    lista = list(dict.fromkeys(lista)) # elimino variabili duplicate nella lista
+
+    my_dict = {
+        'variabili': lista
+    }
+    df = spark.createDataFrame(pd.DataFrame(my_dict))
+    return df
+Anche in questo caso avrai una lista di variabili da utilizzare
+
+
+6.	Importanza delle features
+La maggior parte dei modelli di alberi fornisce l'accesso a attributo feature_importances _ dopo la formazione. Un'importanza maggiore indica in genere che si verifica un errore maggiore quando la funzione viene rimossa dal modello. Vedi i capitoli per i vari modelli di alberi per maggiori dettagli.  
+
+7.	Permutazion Importance
+Hai due documneti vedili entrambi
+
+1.Permutation Importance with Multicollinear or Correlated Features
+https://scikit-learn.org/stable/auto_examples/inspection/plot_permutation_importance_multicollinear.html#sphx-glr-auto-examples-inspection-plot-permutation-importance-multicollinear-py
+In questo esempio, calcoliamo l'importanza della permutazione sul set di dati sul cancro al seno del Wisconsin usando la permutation_importance. Il RandomForestClassifier può facilmente ottenere circa il 97% di accuratezza su un set di dati di test. Poiché questo set di dati contiene caratteristiche multicollineari, l'importanza della permutazione mostrerà che nessuna delle caratteristiche è importante. Un approccio alla gestione della multicollinearità consiste nell'eseguire clustering gerarchico sulle correlazioni dell'ordine di rank-order delle caratteristiche di Spearman, scegliendo una soglia e mantenendo una singola caratteristica per ogni cluster.
+See also Permutation Importance vs Random Forest Feature Importance (MDI)
+
+print(__doc__)
+from collections import defaultdict
+
+import matplotlib.pyplot as plt
+import numpy as np
+from scipy.stats import spearmanr
+from scipy.cluster import hierarchy
+
+from sklearn.datasets import load_breast_cancer
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.inspection import permutation_importance
+from sklearn.model_selection import train_test_split
+
+Random Forest Feature Importance on Breast Cancer Data
+
+In primo luogo, addestriamo una foresta casuale sul set di dati sul cancro al seno e ne valutiamo l'accuratezza su un set di test:
+
+data = load_breast_cancer()
+X, y = data.data, data.target
+X_train, X_test, y_train, y_test = train_test_split(X, y, random_state=42)
+
+clf = RandomForestClassifier(n_estimators=100, random_state=42)
+clf.fit(X_train, y_train)
+print("Accuracy on test data: {:.2f}".format(clf.score(X_test, y_test)))
+
+
+Accuracy on test data: 0.97
+
+Successivamente, tracciamo l'importanza delle caratteristiche basate sugli alberi e l'importanza della permutazione. Il grafico dell'importanza della permutazione mostra che il permuting di una caratteristica diminuisce l'accuratezza al massimo di 0,012, il che suggerisce che nessuna delle caratteristiche è importante. Questo è in contraddizione con l'alta precisione del test calcolato sopra: alcune caratteristiche devono essere importanti. L'importanza della permutazione è calcolata sul set di allenamento per mostrare quanto il modello si basa su ogni caratteristica durante l'allenamento.
+
+
+
+
+
+result = permutation_importance(clf, X_train, y_train, n_repeats=10,
+                                random_state=42)
+perm_sorted_idx = result.importances_mean.argsort()
+
+tree_importance_sorted_idx = np.argsort(clf.feature_importances_)
+tree_indices = np.arange(0, len(clf.feature_importances_)) + 0.5
+
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12, 8))
+ax1.barh(tree_indices,
+         clf.feature_importances_[tree_importance_sorted_idx], height=0.7)
+ax1.set_yticklabels(data.feature_names)
+ax1.set_yticks(tree_indices)
+ax1.set_ylim((0, len(clf.feature_importances_)))
+ax2.boxplot(result.importances[perm_sorted_idx].T, vert=False,
+            labels=data.feature_names)
+fig.tight_layout()
+plt.show()
+
+ 
+
+Handling Multicollinear Features
+
+Quando le caratteristiche sono collineari, la permutating una caratteristica avrà uno scarso effetto sulle prestazioni dei modelli perché può ottenere le stesse informazioni da una caratteristica correlata. Un modo per gestire le caratteristiche multicollineari è quello di eseguire clustering gerarchico sulle correlazioni dell'ordine di rank-order di Spearman, selezionando una soglia e mantenendo una singola caratteristica da ogni cluster. In primo luogo, tracciamo una mappa termica delle caratteristiche correlate:
+
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12, 8))
+corr = spearmanr(X).correlation
+corr_linkage = hierarchy.ward(corr)
+dendro = hierarchy.dendrogram(corr_linkage, labels=data.feature_names, ax=ax1,
+                              leaf_rotation=90)
+dendro_idx = np.arange(0, len(dendro['ivl']))
+
+ax2.imshow(corr[dendro['leaves'], :][:, dendro['leaves']])
+ax2.set_xticks(dendro_idx)
+ax2.set_yticks(dendro_idx)
+ax2.set_xticklabels(dendro['ivl'], rotation='vertical')
+ax2.set_yticklabels(dendro['ivl'])
+fig.tight_layout()
+plt.show()
+
+ 
+
+Successivamente, selezioniamo manualmente una soglia tramite ispezione visiva del dendrogram per raggruppare le nostre caratteristiche in cluster e scegliere una caratteristica da mantenere da ogni cluster, selezionare quelle caratteristiche dal nostro dataset, e addestrare una nuova foresta casuale. L'accuratezza della prova della nuova foresta casuale non è cambiata molto rispetto alla foresta casuale addestrata sul set di dati completo.
+
+cluster_ids = hierarchy.fcluster(corr_linkage, 1, criterion='distance')
+cluster_id_to_feature_ids = defaultdict(list)
+for idx, cluster_id in enumerate(cluster_ids):
+    cluster_id_to_feature_ids[cluster_id].append(idx)
+selected_features = [v[0] for v in cluster_id_to_feature_ids.values()]
+
+X_train_sel = X_train[:, selected_features]
+X_test_sel = X_test[:, selected_features]
+
+clf_sel = RandomForestClassifier(n_estimators=100, random_state=42)
+clf_sel.fit(X_train_sel, y_train)
+print("Accuracy on test data with features removed: {:.2f}".format(
+      clf_sel.score(X_test_sel, y_test)))
+
+Accuracy on test data with features removed: 0.97
+
+Tree’s Feature Importance from Mean Decrease in Impurity (MDI)
+
+L'importanza delle features basate sull'impurità classifica le caratteristiche numeriche come le caratteristiche più importanti. Come risultato, la variabile non predittiva random_num è classificata come la più importante!
+Questo problema deriva da due limitazioni delle importazioni di caratteristiche basate sulle impurità:
+•	l’importanza  basate sull'impurità sono orientate verso caratteristiche di cardinalità elevata;
+•	l’inmportanza basate sulle impurità sono calcolate in base alle statistiche dei set di formazione e quindi non riflettono la capacità delle caratteristiche di essere utili per fare previsioni che generalizzano al set di prova (quando il modello ha sufficiente capacità).
+ 
+In alternativa, le importazioni di permutazione di rf sono calcolate su un set di test. Questo mostra che la caratteristica di bassa cardinalità categorica, il sesso, è la caratteristica più importante.
+Si noti anche che entrambe le caratteristiche casuali hanno importanze molto basse (vicine a 0) come previsto.
+
+result = permutation_importance(rf, X_test, y_test, n_repeats=10,
+                                random_state=42, n_jobs=2)
+sorted_idx = result.importances_mean.argsort()
+
+fig, ax = plt.subplots()
+ax.boxplot(result.importances[sorted_idx].T,
+           vert=False, labels=X_test.columns[sorted_idx])
+ax.set_title("Permutation Importances (test set)")
+fig.tight_layout()
+plt.show()
+
+ 
+E' anche possibile calcolare le importazioni di permutazione sul set di formazione. Questo rivela che random_num ottiene una classifica di importanza significativamente più alta rispetto a quella calcolata sul set di test. La differenza tra questi due grafici è una conferma che il modello RF ha una capacità sufficiente per utilizzare quella features numerica casuale da overfittare. È possibile confermare ulteriormente questo fatto eseguendo nuovamente questo esempio con RF vincolata con min_samples_leaf=10.
+
+result = permutation_importance(rf, X_train, y_train, n_repeats=10,
+                                random_state=42, n_jobs=2)
+sorted_idx = result.importances_mean.argsort()
+
+fig, ax = plt.subplots()
+ax.boxplot(result.importances[sorted_idx].T,
+           vert=False, labels=X_train.columns[sorted_idx])
+ax.set_title("Permutation Importances (train set)")
+fig.tight_layout()
+plt.show()
+
+ 
+
+2.Permutation Importance
+L'importanza della caratteristica di permutazione è definita come la diminuzione di un punteggio del modello quando un singolo valore di caratteristica viene mischiato casualmente [2]. Questa tecnica misura la differenza nelle prestazioni se permuti o mescoli un vettore di caratteristiche. L'idea chiave è che una funzione è importante, se le prestazioni del modello diminuiscono se tale funzione viene mescolata.
+I vantaggi di questa tecnica sono:
+•	È molto intuitivo. Qual è il calo delle prestazioni se le informazioni in una funzione vengono distrutte mescolandole?
+•	Modello agnostico. Anche se inizialmente il metodo è stato sviluppato per Random Forest da Brieman, è stato presto adattato a un modello agnostico
+•	Nel modo in cui viene calcolato, tiene automaticamente conto di tutte le interazioni nel modello. Se le informazioni in una funzione vengono distrutte, vengono distrutte anche tutte le sue interazioni
+•	Non è necessario riqualificare il modello e quindi risparmiamo sul calcolo
+
+ALGORITMO
+•	Calcola un punteggio di base utilizzando la metrica, il modello addestrato, la matrice delle caratteristiche e il vettore target
+•	Per ogni funzione nella matrice delle caratteristiche, crea una copia della matrice delle caratteristiche.
+•	Mescola la colonna della funzione, passala attraverso il modello addestrato per ottenere una previsione e utilizza la metrica per calcolare le prestazioni.
+•	Importanza = baseline - Punteggio
+•	Ripetere l'operazione per N volte per la stabilità statistica e assumere un'importanza media durante le prove.
+IMPLEMENTATION
+L'importanza della permutazione è implementata in almeno tre librerie in python: ELI5, mlxtend e in un ramo di sviluppo di Sci-kit Learn. Ho scelto la versione di mlxtend per nessun altro motivo se non la convenienza. Secondo Strobl et al. [3], "l'importanza grezza della [permutazione] ... ha proprietà statistiche migliori". al contrario di normalizzare i valori di importanza dividendo per la deviazione standard. Ho controllato il codice sorgente per mlxtend e Sci-kit Learn e non li normalizzano.
+
+from mlxtend.evaluate import feature_importance_permutation
+#This takes sometime. You can reduce this number to make the process faster
+num_rounds = 50
+imp_vals, all_trials = feature_importance_permutation(
+    predict_method=rf.predict, 
+    X=X_test.values,
+    y=y_test.values,
+    metric='accuracy',
+    num_rounds=num_rounds, 
+    seed=1)
+permutation_importance = pd.DataFrame({'features': X_train.columns.tolist(), "permutation_importance": imp_vals}).sort_values('permutation_importance', ascending=False)
+permutation_importance = permutation_importance.head(25)
+permutation_importance.iplot(kind='bar',
+               y='permutation_importance',
+               x='features',
+               yTitle='Permutation Importance',
+               xTitle='Features',
+               title='Permutation Importances',
+              )
+
+
+ 
+
+Tracciamo anche un diagramma a scatole di tutte le prove per avere un'idea della deviazione.
+
+all_feat_imp_df = pd.DataFrame(data=np.transpose(all_trials),
+                               columns=X_train.columns, index = range(0,num_rounds))
+order_column = all_feat_imp_df.mean(axis=0).sort_values(ascending=False).index.tolist()
+ 
+all_feat_imp_df[order_column[:25]].iplot(kind='box', xTitle = 'Features', yTitle='Permutation Importance')
+
+
+ 
+
+INTERPRETATION
+•	I primi 4 rimangono gli stessi, ma i primi tre (stato civile, istruzione, età) sono molto più pronunciati nell'importanza della permutazione
+•	fnlwgt e random non arrivano nemmeno tra i primi 25
+•	Essere un Manager Exec o una Prof-specialità ha molto a che fare con se stai guadagnando> 50.000 o meno
+•	Tutto sommato, risuona con il nostro modello mentale del processo
+•	Tutto è hunky-dory nella terra di importanza caratteristica? Abbiamo il modo migliore di spiegare quali funzionalità utilizza il modello per le previsioni?
+
+Sappiamo dalla vita che nulla è perfetto e nemmeno questa tecnica. Il tallone d'Achille è una correlazione tra le caratteristiche. Proprio come l'importanza della colonna drop, questa tecnica è influenzata anche dall'effetto della correlazione tra le funzionalità. Strobl et al. in Importanza variabile condizionale per foreste casuali [3] ha mostrato che "l'importanza della permutazione sopravvaluta l'importanza delle variabili predittive correlate". Soprattutto nell'insieme di alberi, se si hanno due variabili correlate, alcuni degli alberi potrebbero avere la funzione di selezione A e altri potrebbero aver scelto la funzione B. E mentre si fa questa analisi, in assenza della funzione A, gli alberi che hanno scelto la funzione B funzionerebbe bene e manterrebbe alte le prestazioni e viceversa. Ciò comporterà che entrambe le caratteristiche correlate A e B avranno importanza gonfiata.
+Un altro svantaggio della tecnica è che l'idea di base nella tecnica riguarda la permutazione di una caratteristica. Ma questa è essenzialmente una casualità che non è sotto il nostro controllo. E per questo motivo i risultati possono variare notevolmente. Non lo vediamo qui, ma se la trama della scatola mostra una grande variazione di importanza per una caratteristica durante le prove, sarò diffidente nella mia interpretazione.
+
+ 
+
+C'è ancora un altro svantaggio di questa tecnica, che secondo me è la più preoccupante. Giles Hooker et al. [6] afferma: "Quando le caratteristiche del set di addestramento mostrano una dipendenza statistica, i metodi di permutazione possono essere molto fuorvianti se applicati al modello originale".
+Consideriamo l'occupazione e l'istruzione. Possiamo comprenderlo da due punti di vista:
+Logico: se ci pensate, l'occupazione e l'istruzione hanno una dipendenza definitiva. Puoi ottenere alcuni lavori solo se hai un'educazione sufficiente e statisticamente puoi tracciare parallelismi tra di loro. Quindi, se stiamo permutando una di quelle colonne, creerebbe combinazioni di caratteristiche che non hanno senso. Una persona con l'istruzione al decimo posto e l'occupazione come specialista del Prof non ha molto senso, vero? Quindi, quando stiamo valutando il modello, stiamo valutando casi senza senso come questi che confondono la metrica che usiamo per valutare l'importanza della caratteristica.
+Matematica: occupazione e istruzione hanno una forte dipendenza statistica (possiamo vederlo dal diagramma di correlazione sopra). Quindi, quando stiamo permutando una di queste caratteristiche, stiamo forzando il modello ad esplorare sottospazi invisibili nello spazio delle caratteristiche ad alta dimensione. E questo costringe il modello a estrapolare e questa estrapolazione è una fonte significativa di errore.
+Giles Hooker et al. [6] suggerisce metodologie alternative che combinano i metodi LOOC e Permutazione, ma tutte le alternative sono computazionalmente più intense e non hanno una forte garanzia teorica di avere migliori proprietà statistiche.
+CON CARATTERISTICHE CORRELATE
+Dopo aver identificato le funzionalità altamente correlate, esistono due modi per gestire le funzionalità correlate.
+•	Raggruppare le variabili altamente correlate e valutare solo una caratteristica del gruppo come rappresentante del gruppo
+•	Quando permuti le colonne, permuta l'intero gruppo di funzioni in una prova.
+
+SIDENOTE (TRAIN OR VALIDATION)
+Durante la discussione dell'importanza della colonna drop e dell'importanza della permutazione, una domanda dovrebbe esserti venuta in mente. Abbiamo passato il test / validation set ai metodi per calcolare l'importanza. Perché non allenarli insieme?
+Questa è un'area grigia nell'applicazione di alcuni di questi metodi. Non c'è giusto o sbagliato qui perché ci sono argomenti a favore e contro entrambi. In Interpretable Machine Learning, Christoph Molnar sostiene un caso sia per i train che per i set di validazione.Il caso dei dati di test / validazione è un gioco da ragazzi. Per lo stesso motivo per cui non giudichiamo un modello in base all'errore nel set di training, non possiamo giudicare l'importanza della funzionalità in termini di prestazioni sul set di training (soprattutto perché l'importanza è intrinsecamente legata all'errore).Il caso dei dati del treno è controintuitivo. Ma se ci pensate, vedrete che ciò che vogliamo misurare è come il modello sta usando le funzionalità. E quali dati migliori giudicarli se non la formazione su cui è stato formato il modello? Un altro aspetto banale è anche il fatto che il modello verrebbe addestrato su tutti i dati disponibili e, in uno scenario così ideale, non ci saranno dati di test o di validazione su cui verificare le prestazioni. In Interpretable Machine Learning [5], la sezione 5.5.2 discute a lungo questo problema e anche con un esempio sintetico di SVM sovradimensionato.Tutto dipende dal fatto che tu voglia sapere su quali funzionalità si basa il modello per fare previsioni o il potere predittivo di ciascuna caratteristica su dati invisibili. Per es. se si sta valutando l'importanza della funzione nel contesto della selezione della funzione, non utilizzare i dati di test in nessuna circostanza (lì si sta adattando in modo eccessivo la selezione della funzione per adattarla ai dati di test).
+
+
+
+
+
+
+
+
+
+
+
+8.	Variance Inflation Factor (VIF)
+Variance inflation factor (VIF)è una tecnica per stimare la gravità della multicollinearità tra variabili indipendenti nel contesto di una regressione. Viene calcolato come il rapporto di tutte le varianze di un modello con più termini, diviso per la varianza di un modello con un solo termine.
+L'implementazione è abbastanza semplice (per il codice completo scaricare il Quaderno Jupyter):
+Per prima cosa, impostiamo una regressione, utilizzando la libreria Patsy per generare matrici di progetto per target e predittori:
+
+import pandas as pd
+import numpy as np
+from patsy import dmatrices, dmatrix
+import statsmodels.api as sm
+from statsmodels.stats.outliers_influence import variance_inflation_factor
+
+
+data.rename(columns={'Gross pay': 'Gross_pay', 'Phi-h': 'Phi_h', 'Random 1': 'Random1', 'Random 2': 'Random2', 
+                     'Gross pay transform': 'Gross_pay_transform'}, inplace = True)
+data.head()
+
+ 
+Regression
+
+
+outcome, predictors = dmatrices("Production ~ Gross_pay +Phi_h +Position +Pressure +Random1 +Random2 +Gross_pay_transform", 
+                                data, return_type='dataframe')
+
+Variance Inflation Factor
+
+
+vif = pd.DataFrame()
+vif["VIF Factor"] = [variance_inflation_factor(predictors.values, i) for i in range(predictors.shape[1])]
+vif["features"] = predictors.columns
+vif.round(1)
+
+ 
+Gross_pay e Gross_pay_transform hanno un elevato fattore di inflazione di varianza perché "spiegano" la stessa varianza all'interno di questo set di dati.
+Per questo modello, il risultato suggerisce di rinunciare a gross Pay o Gross Pay Transform, altrimenti il rischio è quello di costruire un modello ad alta multicollinearità (cioè le previsioni sarebbero molto suscettibili a piccole fluttuazioni di rumore).
+Ma quale dovremmo abbandonare? Mi è venuto in mente che una possibilità sarebbe quella di lasciarne cadere una a turno e ricalcolare i fattori VIF.
+Eliminiamo Gross_pay e ripetiamo il tutto:
+
+data_d1=data.drop(columns=['Gross_pay'])
+data_d1.head()
+
+
+
+outcome, predictors = dmatrices("Production ~ Gross_pay_transform +Phi_h +Position +Pressure +Random1 +Random2", 
+                                data_d1, return_type='dataframe')
+vif = pd.DataFrame()
+vif["VIF Factor"] = [variance_inflation_factor(predictors.values, i) for i in range(predictors.shape[1])]
+vif["features"] = predictors.columns
+
+vif.round(1)
+
+ 
+Come si è visto nella tabella II, dopo aver eliminato i trasferimenti lordi delle retribuzioni, tutti i fattori VIF sono al di sotto del valore limite di 5 (regola empirica suggerita in questo articolo e riferimento in esso). Vorrei fare l'osservazione aggiuntiva che, poiché i fattori per il Phi-h e la retribuzione lorda sono ora vicini, anche se al di sotto del valore di cut-off, ci può essere una certa (minore quantità di) collinearità tra le due variabili, il che è coerente da aspettarsi in quanto entrambe le variabili contengono alcune informazioni sull'altezza (una di retribuzione, una di porosità).
+Vediamo qualcosa di simile quando si toglie la retribuzione lorda; infatti, anche i fattori per la trasformazione della retribuzione lorda e Phi-h nella Tabella III sono vicini, sì, ma più piccoli. Concluderei che il VIF è molto utile per evidenziare la multicollinearità, ma non risponde necessariamente alla domanda di quale caratteristica collinare dovrebbe essere eliminata.
+
+9.	LDA
+Supervised data compression via linear discriminant analysis
+LDA può essere utilizzato come tecnica per l'estrazione di feature per aumentare l'efficienza computazionale e ridurre il grado di overfitting dovuto alla maledizione della dimensionalità nei modelli non regolarizzati. Il concetto generale alla base di LDA è molto simile a PCA, ma mentre PCA tenta di trovare gli assi dei componenti ortogonali della massima varianza in un set di dati, l'obiettivo in LDA è trovare il sottospazio delle features che ottimizza la separabilità delle classi. Nelle sezioni seguenti, discuteremo in dettaglio le somiglianze tra LDA e PCA e vedremo passo dopo passo l'approccio LDA. 
+
+Si trova Capitolo 5 del libro Python Machine Learning da studiare
+
+
+
+
+10.	 Mean Decrease in Impurity
+La riduzione media dell'importanza dell'impurità di una features viene calcolata misurando l'efficacia della feature nel ridurre l'incertezza "uncertainty"  (nella classificazione) o la varianza (nella regressore) durante la creazione di alberi decisionali all'interno di qualsiasi metodo di Albero decisionale (Foresta casuale, Gradient Boosting, etc.).
+ALGORITHM
+Durante la costruzione dell'albero, ogni volta che viene effettuata una divisione, teniamo traccia di quale caratteristica ha reso la divisione, quale era l'impurità di Gini prima e dopo e quanti campioni ha influenzatoAlla fine del processo di costruzione dell'albero, si calcola il guadagno totale nell'indice Gini attribuito a ciascuna caratteristicaE nel caso di una foresta casuale o di alberi potenziati a gradiente, calcoliamo la media di questo punteggio su tutti gli alberi dell'insieme.
+IMPLEMENTATION
+Sci-kit Learn implementa questo per impostazione predefinita nell'importanza delle funzionalità nei modelli basati su alberi. Quindi recuperarli e tracciare le 25 migliori funzionalità è molto semplice.
+Rf è il nostro modello:
+
+feat_imp = pd.DataFrame({'features': X_train.columns.tolist(), "mean_decrease_impurity": rf.feature_importances_}).sort_values('mean_decrease_impurity', ascending=False)
+feat_imp = feat_imp.head(25)
+feat_imp.iplot(kind='bar',
+               y='mean_decrease_impurity',
+               x='features',
+               yTitle='Mean Decrease Impurity',
+               xTitle='Features',
+               title='Mean Decrease Impurity',
+              )
+
+
+ 
+Possiamo anche recuperare e tracciare la diminuzione media dell'impurità di ciascun albero come box plot.
+
+# get the feature importances from each tree and then visualize the
+# distributions as boxplots
+all_feat_imp_df = pd.DataFrame(data=[tree.feature_importances_ for tree in
+                                     rf],
+                               columns=X_train.columns)
+order_column = all_feat_imp_df.mean(axis=0).sort_values(ascending=False).index.tolist()
+ 
+ 
+all_feat_imp_df[order_column[:25]].iplot(kind='box', xTitle = 'Features', yTitle='Mean Decease Impurity')
+
+
+
+ 
+INTERPRETATION
+Le 4 principali features sono lmarital status, education_num, age, and hours_worked. Questo ha perfettamente senso, poiché hanno molto a che fare con quanto guadagni ,Notate le due caratteristiche fnlwgt e random in là? Sono più importanti dell'occupazione di una persona?Un altro avvertimento qui è che stiamo osservando le funzionalità one-hot come funzioni separate e potrebbe avere qualche influenza sul perché le funzioni di occupazione sono classificate in modo più basso che casuale. Affrontare le funzionalità One-hot quando si considera l'importanza delle funzionalità è un altro argomento.Diamo un'occhiata a cosa sono fnlwgt e random.La descrizione del set di dati per fnlwgt è una descrizione lunga e contorta di come l'agenzia di censimento utilizza il campionamento per creare "conteggi ponderati" di qualsiasi specifica caratteristica socio-economica della popolazione. In breve, è un peso di campionamento e nulla a che fare con quanto guadagna una personaE random è proprio quello che dice il nome. Prima di adattare il modello, ho creato una colonna con numeri casuali e l'ho chiamata casual.Ora, sicuramente, questa funzionalità non può essere più importanti di altre funzionalità come occupazione, classe di lavoro, sesso, ecc. Se è così, allora qualcosa non va.
+
+
+
+
+
+
+
+
+Drop column importance a.k.a Leave One Co-variate Out (LOOC)
+Drop column importance è un altro modo intuitivo di considerare l'importanza della features. Come suggerisce il nome, è un modo per rimuovere in modo iterativo una funzione e calcolare le diverse prestazioni.
+I vantaggi della tecnica sono:
+•	Fornisce un quadro abbastanza accurato del potere predittivo di ciascuna features
+•	Uno dei modi più intuitivi per considerare l'importanza delle features
+•	Modello agnostico. Può essere applicato a qualsiasi modello
+•	Nel modo in cui viene calcolato, tiene automaticamente conto di tutte le interazioni nel modello. Se le informazioni in una funzione vengono distrutte, vengono distrutte anche tutte le sue interazioni.
+
+Utilizzare i parametri del modello addestrato e calcolare la metrica desiderata su un campione OOB. È possibile utilizzare la convalida incrociata per ottenere il punteggio. Questa è la tua linea di base.Ora, rilascia una colonna alla volta dal tuo set di allenamento e riqualifica il modello (con gli stessi parametri e lo stato casuale) e calcola il punteggio OOB.Importanza = punteggio OOB –Baseline.
+Codice:
+
+Aumentondo i cv esempio cv=50 faccio 50 fold.Per adesso ne ho messo solo 3 Fold.
+
+Qui hai tutto:
+https://www.kdnuggets.com/2019/12/interpretability-black-box-part-2.html
+
+def dropcol_importances(rf, X_train, y_train, cv = 3):
+    rf_ = clone(rf)
+    rf_.random_state = 42
+    baseline = cross_val_score(rf_, X_train, y_train, scoring='accuracy', cv=cv)
+    imp = []
+    for col in X_train.columns:
+        X = X_train.drop(col, axis=1)
+        rf_ = clone(rf)
+        rf_.random_state = 42
+        oob = cross_val_score(rf_, X, y_train, scoring='accuracy', cv=cv)
+        imp.append(baseline - oob)
+    imp = np.array(imp)
+     
+    importance = pd.DataFrame(
+            imp, index=X_train.columns)
+    importance.columns = ["cv_{}".format(i) for i in range(cv)]
+    return importance
+
+Ho messo come metrica di vautazione accuracy ma potevo utilizzare queste metriche:
+ 
+Facciamo una convalida incrociata di 50 volte per stimare il nostro punteggio OOB. (So che è eccessivo, ma manteniamolo per aumentare i campioni per il nostro diagramma a scatole) Come in precedenza, stiamo pianificando la riduzione media della precisione e il diagramma a scatole per comprendere la distribuzione attraverso le prove di convalida incrociata.
+
+
+drop_col_imp = dropcol_importances(rf, X_train, y_train, cv=50)
+drop_col_importance = pd.DataFrame({'features': X_train.columns.tolist(), "drop_col_importance": drop_col_imp.mean(axis=1).values}).sort_values('drop_col_importance', ascending=False)
+drop_col_importance = drop_col_importance.head(25)
+drop_col_importance.iplot(kind='bar',
+               y='drop_col_importance',
+               x='features',
+               yTitle='Drop Column Importance',
+               xTitle='Features',
+               title='Drop Column Importances',
+              )
+ 
+all_feat_imp_df = drop_col_imp.T
+order_column = all_feat_imp_df.mean(axis=0).sort_values(ascending=False).index.tolist()
+ 
+all_feat_imp_df[order_column[:25]].iplot(kind='box', xTitle = 'Features', yTitle='Drop Column Importance')
+
+
+
+
+ 
+
+ 
+
+
+INTERPRETATION
+Le 4 principali funzionalità still marital status, education_num, age, and hours_worked.
+fnlwgt viene spostato in basso nell'elenco e ora compare dopo alcune delle occupazioni con codifica a caldo.random occupa ancora un alto rango, posizionandosi subito dopo le ore lavorate
+Come previsto, il fnlwgt era molto meno importante del fatto che siamo stati portati a credere dall'importanza della riduzione media nell'impurità. L'elevata posizione della variabile random mi ha lasciato un po 'perplesso e ho rieseguito il calcolo dell'importanza considerando tutte le funzionalità one-hot come una. cioè far cadere tutte le colonne di occupazione e controllare il potere predittivo dell'occupazione. Quando lo faccio, posso vedere un livello casuale e inferiore rispetto all'occupazione e alla classe di lavoro. A rischio di rendere il post più grande di quanto non sia già, lasciamo quell'indagine per un altro giorno.
+
+Quindi, abbiamo la soluzione perfetta? I risultati sono allineati con la riduzione media dell'impurità, hanno un senso coerente e possono essere applicati a qualsiasi modello.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Boruta-shap
+https://github.com/Ekeany/Boruta-Shap
+Questa libreria al momento non è presente in Foundry,provala su apple:
+pip install BorutaShap
+
+BorutaShap è un metodo di selezione delle caratteristiche del wrapper che combina l'algoritmo di selezione delle caratteristiche Boruta con i valori shapley. Questa combinazione ha dimostrato di superare il metodo di importanza della permutazione originale sia in termini di velocità che di qualità del sottoinsieme di funzionalità prodotto. Questo algoritmo non solo fornisce un sottoinsieme migliore di funzionalità, ma può anche fornire contemporaneamente le classifiche globali delle funzionalità più accurate e coerenti che possono essere utilizzate anche per l'inferenza del modello. A differenza del pacchetto R originale, che limita l'utente a un modello Random Forest, BorutaShap consente all'utente di scegliere qualsiasi studente Tree Based come modello base nel processo di selezione delle funzionalità.
+Nonostante i miglioramenti del runtime di BorutaShap, SHAP TreeExplainer scala linearmente con il numero di osservazioni, rendendo il suo utilizzo ingombrante per set di dati di grandi dimensioni. Per combattere questo, BorutaShap include una procedura di campionamento che utilizza il più piccolo sottocampione possibile dei dati disponibili ad ogni iterazione dell'algoritmo. Trova questo campione confrontando le distribuzioni prodotte da una foresta di isolamento del campione e i dati utilizzando ks-test. Dagli esperimenti, questa procedura può ridurre il tempo di esecuzione fino all'80% creando comunque un'approssimazione valida dell'intero set di dati. Anche con questi miglioramenti, l'utente potrebbe comunque desiderare una soluzione più rapida, quindi BorutaShap ha incluso un'opzione per utilizzare la diminuzione media dell'impurità gini. Questa misura di importanza è indipendente dal set di dati delle dimensioni poiché utilizza la struttura dell'albero per calcolare una classifica globale delle funzionalità, rendendolo molto più veloce di SHAP in set di dati più grandi. Sebbene questa metrica restituisca sottoinsiemi di funzionalità in qualche modo comparabili, non è una misura affidabile dell'importanza delle funzionalità globali nonostante il suo ampio utilizzo. Pertanto, consiglierei di utilizzare la metrica SHAP quando possibile.
+
+Utilizzo con LightGBM
+
+import numpy as np
+import pandas as pd
+from numerapi import NumerAPI
+import sklearn
+import lightgbm
+from BorutaShap import BorutaShap
+
+napi = NumerAPI()
+
+current_round = napi.get_current_round(tournament=8)
+
+# load int8 version of the data
+napi.download_dataset("numerai_training_data_int8.parquet", "numerai_training_data_int8.parquet")
+df = pd.read_parquet('numerai_training_data_int8.parquet')
+
+# create era integer column for convenience
+df["erano"] = df.era.astype(int)
+eras = df.erano
+
+# create model to be used by BorutaShap feature selector
+# changes to the model choice affect the features that are chosen so there's lot's of room to experiment here
+model = lightgbm.LGBMRegressor(n_jobs=-1, colsample_bytree=0.1, learning_rate=0.01, n_estimators=2000, max_depth=5)
+
+# initialize the feature selector
+Feature_Selector = BorutaShap(model=model,
+                                    importance_measure='shap',
+                                    classification=False)
+
+# here I iterate over the 4 non-overlapping sets of eras and perform feature selection in each, then take the union of the selected features
+# I'm just using standard 'target' for now, but it would be interesting to investigate other targets as well
+# It may also be useful to look at the borderline features that aren't accepted or eliminated
+good_features = []
+for i in range(1,5):
+    df_tmp = df[eras.isin(np.arange(i, 575, 4))]
+    eras_tmp = eras[eras.isin(np.arange(i, 575, 4))]
+    Feature_Selector.fit(X=df_tmp.filter(like='feature'), y=df_tmp['target'], groups=eras_tmp, n_trials=50, sample=False, train_or_test = 'test', normalize=True, verbose=True)
+    good_features+=Feature_Selector.accepted
+good_features = list(set(good_features))
+
+
+Esempio Classificazione
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+
+from sklearn.metrics import roc_auc_score
+from sklearn.model_selection import train_test_split
+
+from lightgbm import *
+from shaphypetune import BoostSearch, BoostBoruta, BoostRFE
+
+import warnings
+warnings.simplefilter('ignore')
+
+
+### READ DATA ###
+
+df = pd.read_csv("Churn Modeling.csv", index_col='RowNumber')
+df.drop(['Surname'], axis=1, inplace=True)
+
+print(df.shape)
+df.head()
+
+ 
+Prima di iniziare, convertiamo le variabili categoriche in tipo category e aggiungiamo al set di dati alcune colonne casuali composte da semplice rumore. Facciamo questo per capire come il nostro modello calcola l'importanza della caratteristica. Iniziamo ad adattare e mettere a punto il nostro gradient boosting (LGBM). Ripetiamo il processo diverse volte con vari semi di divisione per ignorare la casualità nella selezione dei dati. L'importanza media delle caratteristiche è fornita di seguito:
+### CONVERT CATEGORICAL COLUMNS ###
+
+cat_cols = list(df.head().select_dtypes(object).columns)
+df[cat_cols] = df[cat_cols].astype("category")
+### ADD RANDOM ARTIFICIAL FEATURES ###
+
+np.random.seed(123)
+
+for c in range(1,6):
+    df[f"RANDOM_{c}"] = np.random.normal(0,5, (df.shape[0],1))
+
+Adesso applichiamo shap e facciamo anche un gread_search
+```
+### DEFINE TUNING VARIABLES ###
+
+param_grid = {
+    'n_estimators': 200,
+    'learning_rate': [0.3, 0.2, 0.1],
+    'num_leaves': [20, 25, 30]
+}
+def AUC(y_true, y_hat):
+    return 'auc', roc_auc_score(y_true, y_hat), True
+
+lgbm = LGBMClassifier(random_state=0, n_jobs=-1)
+
+n_trials = 10
+### TUNE PARAMETERS AND EXTRACT IMPORTANCES ###
+
+importances = np.zeros((df.shape[1]-1,))
+
+for i in range(n_trials):
+    
+    print("----- TRIAL {} -----".format(i+1))
+
+    X_train, X_test, y_train, y_test = train_test_split(
+        df.drop(['Exited'], axis=1), df['Exited'], test_size=0.5, shuffle=True, random_state=i)
+
+    X_train, X_valid, y_train, y_valid = train_test_split(
+        X_train, y_train, test_size=0.2, shuffle=True, random_state=i)
+
+    model = BoostSearch(lgbm, param_grid=param_grid, greater_is_better=True, verbose=0)
+    model.fit(X_train, y_train, eval_set=[(X_valid, y_valid)], eval_metric=AUC, early_stopping_rounds=4, verbose=0)
+    
+    importances += model.estimator_.feature_importances_
+    
+importances /= n_trials
+```
+
+Plottiamo la feature importance:
+```
+### PLOT IMPORTANCES ###
+
+imp_id = np.argsort(importances)
+
+plt.figure(figsize=(8,6))
+plt.barh(range(len(importances)), importances[imp_id], 
+         color=['red' if 'RANDOM' in c else 'blue' for c in X_train.columns[imp_id]])
+plt.yticks(range(len(importances)), X_train.columns[imp_id])
+plt.xlabel('importance')
+plt.show()
+```
+![image](https://user-images.githubusercontent.com/18244055/231774386-3c7f6147-29af-4a79-b87f-28aacf48b50b.png)
+
+ 
+Sorprendentemente le caratteristiche casuali sono molto importanti per il nostro modello. Un altro presupposto sbagliato consiste nel considerare CustomerId un utile predittore. Questo è un identificatore univoco dei clienti che è erroneamente considerato importante dall'aumento del gradiente.
+Fatte queste premesse, proviamo alcune tecniche di selezione delle caratteristiche sui nostri dati. Iniziamo con RFE. Combiniamo la messa a punto dei parametri con il processo di selezione delle caratteristiche. Come prima, ripetiamo l'intera procedura per diversi semi di divisione per mitigare la casualità nella selezione dei dati. Per ogni prova, memorizziamo le caratteristiche selezionate considerando le importanza delle caratteristiche standard basate su albero e le importanza SHAP. In questo modo possiamo tracciare quante volte una caratteristica viene selezionata al termine delle prove.
+```
+### TUNE PARAMETERS PLUS RFE AND EXTRACT SUPPORTS ###
+
+supports = np.zeros((df.shape[1]-1,))
+
+for i in range(n_trials):
+    
+    print("----- TRIAL {} -----".format(i+1))
+
+    X_train, X_valid, y_train, y_valid = train_test_split(
+        df.drop(['Exited'], axis=1), df['Exited'], test_size=0.5, shuffle=True, random_state=i)
+
+    model = BoostRFE(lgbm, min_features_to_select=1, step=1, param_grid=param_grid, greater_is_better=True, verbose=0)
+    model.fit(X_train, y_train, eval_set=[(X_valid, y_valid)], eval_metric=AUC, early_stopping_rounds=5, verbose=0)
+
+    supports += model.support_.astype(int)
+
+### PLOT VARIABLE SUPPORTS OVER TRIALS ###
+
+plt.figure(figsize=(8,6))
+plt.barh(range(len(supports)), supports, 
+         color=['red' if 'RANDOM' in c else 'blue' for c in X_train])
+plt.yticks(range(len(supports)), X_train.columns); plt.xlabel('trials')
+plt.title('how many times a feature is selected')
+plt.show()
+```
+![image](https://user-images.githubusercontent.com/18244055/231774174-43889e6d-3444-4cad-94e1-aad50ca56a41.png)
+
+ 
+Adesso BoostBoruta
+```
+### TUNE PARAMETERS PLUS BORUTA AND EXTRACT SUPPORTS ###
+
+supports = np.zeros((df.shape[1]-1,))
+for i in range(n_trials):
+
+    print("----- TRIAL {} -----".format(i+1))
+
+    X_train, X_valid, y_train, y_valid = train_test_split(
+        df.drop(['Exited'], axis=1), df['Exited'], test_size=0.5, shuffle=True, random_state=i)
+
+    model = BoostBoruta(lgbm, perc=100, alpha=0.05, max_iter=100, param_grid=param_grid, greater_is_better=True, verbose=0)
+    model.fit(X_train, y_train, eval_set=[(X_valid, y_valid)], eval_metric=AUC, early_stopping_rounds=5, verbose=0)
+    supports += model.support_.astype(int)
+### PLOT VARIABLE SUPPORTS OVER TRIALS ###
+
+plt.figure(figsize=(8,6))
+plt.barh(range(len(supports)), supports, 
+         color=['red' if 'RANDOM' in c else 'blue' for c in X_train])
+plt.yticks(range(len(supports)), X_train.columns); plt.xlabel('trials')
+plt.title('how many times a feature is selected')
+plt.show()
+```
+ 
+![image](https://user-images.githubusercontent.com/18244055/231774035-8acefd34-9a0e-41b6-9548-86450c7f99e4.png)
+
+
+```
+### TUNE PARAMETERS PLUS RFE WITH SHAP AND EXTRACT SUPPORTS ###
+
+supports = np.zeros((df.shape[1]-1,))
+
+for i in range(n_trials):
+    
+    print("----- TRIAL {} -----".format(i+1))
+
+    X_train, X_valid, y_train, y_valid = train_test_split(
+        df.drop(['Exited'], axis=1), df['Exited'], test_size=0.5, shuffle=True, random_state=i)
+
+    model = BoostRFE(lgbm, min_features_to_select=1, step=1, param_grid=param_grid, greater_is_better=True,
+                     importance_type='shap_importances', train_importance=False, verbose=0)
+    model.fit(X_train, y_train, eval_set=[(X_valid, y_valid)], eval_metric=AUC, early_stopping_rounds=5, verbose=0)
+
+    supports += model.support_.astype(int)
+
+### PLOT VARIABLE SUPPORTS OVER TRIALS ###
+
+plt.figure(figsize=(8,6))
+plt.barh(range(len(supports)), supports, 
+         color=['red' if 'RANDOM' in c else 'blue' for c in X_train])
+plt.yticks(range(len(supports)), X_train.columns); plt.xlabel('trials')
+plt.title('how many times a feature is selected')
+plt.show()
+```
+![image](https://user-images.githubusercontent.com/18244055/231773886-7026eb45-ec90-4ffc-a217-3b8822582f49.png)
+
+ 
+RFE con le importanza standard si rivela imprecisa nel nostro caso. Spesso seleziona i predittori casuali come rilevanti insieme a CustomerId. SHAP + RFE è decisamente meglio non selezionare le funzioni inutili ma concedendo allo stesso tempo alcune scelte sbagliate.
+
+
+
 
 
 
