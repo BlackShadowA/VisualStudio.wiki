@@ -1,4 +1,419 @@
-# Analisi Variabili 
+# Analisi base delle Variabili
+
+Vediamo adesso alcune analisi fatte per analizzare la base dati .
+Si parte dalla tabella fgfidi perimetrata. Si scelgono i prodotti su cui fare analisi
+```
+def credito_al_consumo(fgfidi_pf_all_dedup):
+    
+    prodotti_credito_al_consumo = [
+        'PP - Prestito Personale'
+        , 'PF - Prestito Finalizzato'
+        , 'CQ - Cessione del Quinto'
+        , 'PA - Prestito Auto'
+        , 'MI - Prestito Ipotecario Vitalizio'
+    ]
+
+    df = (
+        fgfidi_pf_all_dedup
+        .where( F.col('prodotto').isin(prodotti_credito_al_consumo))
+    )
+
+    return df
+```
+
+Si plottano i prodotti:
+
+```
+def barplot_prodotti(credito_al_consumo):
+    import seaborn as sns
+    import matplotlib.style as style
+    import matplotlib.pyplot as plt
+    style.use('fivethirtyeight')
+
+    df = (
+        credito_al_consumo
+        .groupby('prodotto')
+        .agg(F.count(F.lit(1)).cast('int').alias('nu_records'))
+        .toPandas()
+        .sort_values('nu_records')
+    )
+
+    fig = plt.figure(figsize=(21,9))
+    ax = fig.add_subplot(111)
+    barplot = sns.barplot(data=df, x='prodotto', y='nu_records', ax=ax, color='deepskyblue')
+
+    # display values
+    #for index, row in df.iterrows():
+    #    barplot.text(row.prodotto, row.nu_records, round(row.nu_records,0), color='black', ha="center")
+
+    #barplot.set_xticklabels(barplot.get_xticklabels(), rotation=90)
+    plt.tight_layout()
+    plt.show()
+
+    return df
+```
+![image](https://user-images.githubusercontent.com/18244055/231668851-1804742e-9c72-4eaf-b2ba-0d02a0075615.png)
+
+![image](https://user-images.githubusercontent.com/18244055/231668868-b772447e-f6e6-4cd4-962f-fc73ca977fa2.png)
+ 
+Adesso plotta per anno a prescindere dal prodotto se ci sono delle emissioni anomale:
+
+```
+def plot_records_x_data_decorrenza(credito_al_consumo):
+
+    import seaborn as sns
+    import matplotlib.style as style
+    import matplotlib.pyplot as plt
+
+    style.use('fivethirtyeight')
+
+    df = (
+        credito_al_consumo
+        .withColumn('year', F.year(F.col('FIDI_DATA_DECORR')))
+        .groupby('year')
+        .agg(F.count(F.lit(1)).alias('nu_records'))
+        .toPandas()
+    )
+    df['year'] = df['year'].astype('int')
+
+    fig = plt.figure(figsize=(21,9))
+    ax = fig.add_subplot(111)
+    barplot = sns.barplot(data=df, x='year', y='nu_records', ax=ax, color='deepskyblue')
+
+    barplot.set_xticklabels(barplot.get_xticklabels(), rotation=90)
+    plt.tight_layout()
+    plt.show()
+
+    return df
+```
+![image](https://user-images.githubusercontent.com/18244055/231668960-4f9114a7-17d2-47ac-b658-2ad2c54d2614.png)
+
+Vede adesso a prescindere dal prodotto se ci sono annomese in cui sono stati erogati molti prodotti:
+```
+def plot_records_x_snapshot_date(credito_al_consumo):
+
+    import seaborn as sns
+    import matplotlib.style as style
+    import matplotlib.pyplot as plt
+
+    style.use('fivethirtyeight')
+
+    df = (
+        credito_al_consumo
+        .withColumn('yearmonth', F.year(F.col('SNAPSHOT_DATE'))*100+F.month(F.col('SNAPSHOT_DATE')))
+        .groupby('yearmonth')
+        .agg(F.count(F.lit(1)).alias('nu_records'))
+        .toPandas()
+    )
+    df['yearmonth'] = df['yearmonth'].astype('int')
+
+    fig = plt.figure(figsize=(21,9))
+    ax = fig.add_subplot(111)
+    lineplot = sns.lineplot(data=df, x='yearmonth', y='nu_records', ax=ax, color='deepskyblue')
+
+    #lineplot.set_xticklabels(lineplot.get_xticklabels(), rotation=90)
+    plt.tight_layout()
+    plt.show()
+
+    return df
+```
+ 
+![image](https://user-images.githubusercontent.com/18244055/231669052-9aeb54b5-e6ea-47da-a338-5afd19fb7df9.png)
+![image](https://user-images.githubusercontent.com/18244055/231669070-7a025db3-476f-4840-aff1-8576adc32363.png) 
+
+Nel 202110 hai un picco
+
+Per verificare se ci sono negli anni delle aperture anomale esempio dei picchi ,si crea dei quarter (quadrimesti) per anno di decorrenza e plotta:
+```
+def plot_prodotti_x_yearmonth(credito_al_consumo):
+
+    import seaborn as sns
+    import matplotlib.style as style
+    import matplotlib.pyplot as plt
+    style.use('fivethirtyeight')
+
+    df = (
+        credito_al_consumo
+        .withColumn('yearquarter', F.year(F.col('FIDI_DATA_DECORR'))*100+F.quarter(F.col('FIDI_DATA_DECORR')))
+        .groupby('yearquarter','prodotto')
+        .agg(F.count(F.lit(1)).alias('nu_records'))
+        .toPandas()
+    )
+    df['yearquarter'] = df['yearquarter'].astype('int')
+    #df['nu_records'] = np.log(df['nu_records'])
+    df = df.loc[df['yearquarter'] >= 201601]
+
+    fig = plt.figure(figsize=(21,9))
+    ax = fig.add_subplot(111)
+    barplot = sns.barplot(data=df, x='yearquarter', y='nu_records', hue='prodotto', ax=ax)#, color='deepskyblue')
+    barplot.set_xticklabels(barplot.get_xticklabels(), rotation=90)
+    plt.yscale('log')
+    plt.tight_layout()
+    plt.show()
+
+    return df
+
+ ```
+![image](https://user-images.githubusercontent.com/18244055/231669165-c1944fa6-d390-43e9-a8b1-057d410de728.png)
+
+![image](https://user-images.githubusercontent.com/18244055/231669187-72fb3bc6-9853-4309-adcb-4c24317510ac.png)
+ 
+
+Per quarter vede l’importo erogato
+```
+def plot_importo_erogato_x_yearquarter_personali(prestiti_personali):
+
+    import seaborn as sns
+    import matplotlib.style as style
+    import matplotlib.pyplot as plt
+
+    style.use('fivethirtyeight')
+
+    df = (
+        prestiti_personali
+        .withColumn('yearmonth_quarter', F.year(F.col('FIDI_DATA_DECORR'))*100+F.quarter(F.col('FIDI_DATA_DECORR')))
+        .groupby('yearmonth_quarter')
+        .agg(F.avg(F.col("FIDI_IMPORTO_DELIBERATO")).alias('avg_importo_erogato'))
+        .toPandas()
+    )
+    df['yearmonth_quarter'] = df['yearmonth_quarter'].astype('int')
+
+    fig = plt.figure(figsize=(21,9))
+    ax = fig.add_subplot(111)
+    barplot = sns.barplot(data=df, x='yearmonth_quarter', y='avg_importo_erogato', ax=ax, color='deepskyblue')
+
+    barplot.set_xticklabels(barplot.get_xticklabels(), rotation=90)
+    plt.tight_layout()
+    plt.show()
+
+    return df
+```
+ 
+![image](https://user-images.githubusercontent.com/18244055/231669238-ca857403-db9c-42a7-9d33-6c6dc1953106.png)
+
+Per ogni singolo prodotto plotta vediamo i prestiti finalizzati ,lo puoi fare per i prestiti e cessione: 
+```
+def plot_prestiti_finalizzati_x_yearmonth(prestiti_finalizzati):
+    import seaborn as sns
+    import matplotlib.style as style
+    import matplotlib.pyplot as plt
+    style.use('fivethirtyeight')
+
+    df = (
+        prestiti_finalizzati
+        .withColumn('yearmonth_data_decorr', F.year(F.col('FIDI_DATA_DECORR'))*100+F.month(F.col('FIDI_DATA_DECORR')))
+        .groupby('yearmonth_data_decorr')
+        .agg(F.count(F.lit(1)).alias('nu_records'))
+        .toPandas()
+    )
+    df['yearmonth_data_decorr'] = df['yearmonth_data_decorr'].astype('int')
+    
+    fig = plt.figure(figsize=(21,9))
+    ax = fig.add_subplot(111)
+    barplot = sns.barplot(data=df, x='yearmonth_data_decorr', y='nu_records', ax=ax, color='deepskyblue')
+
+    barplot.set_xticklabels(barplot.get_xticklabels(), rotation=90)
+    #plt.yscale('log')
+    plt.tight_layout()
+    plt.show()
+
+    return df
+```
+![image](https://user-images.githubusercontent.com/18244055/231669286-7fd633c5-c35c-44b7-9e5b-6bb0745602c3.png)
+![image](https://user-images.githubusercontent.com/18244055/231669307-318e03c8-5c9d-4b9d-a510-e5586642074a.png)
+
+Lo fa per quarter partendo dal 2016
+```
+def plot_prestiti_finalizzati_x_yearquarter(prestiti_finalizzati):
+
+    import seaborn as sns
+    import matplotlib.style as style
+    import matplotlib.pyplot as plt
+
+    style.use('fivethirtyeight')
+
+    df = (
+        prestiti_finalizzati
+        .withColumn('yearquarter', F.year(F.col('FIDI_DATA_DECORR'))*100+F.quarter(F.col('FIDI_DATA_DECORR')))
+        .where(F.col('yearquarter') >= 201601)
+        .groupby('yearquarter')
+        .agg(F.count(F.lit(1)).alias('nu_records'))
+        .toPandas()
+    )
+    df['yearquarter'] = df['yearquarter'].astype('int')
+    
+    fig = plt.figure(figsize=(21,9))
+    ax = fig.add_subplot(111)
+    barplot = sns.barplot(data=df, x='yearquarter', y='nu_records', ax=ax, color='deepskyblue')
+
+    barplot.set_xticklabels(barplot.get_xticklabels(), rotation=90)
+    #plt.yscale('log')
+    plt.tight_layout()
+    plt.show()
+
+    return df
+```
+![image](https://user-images.githubusercontent.com/18244055/231669382-79e535ad-df8f-40a0-904a-de4a2552742a.png)
+
+
+E poi media deliberato
+```
+def plot_importo_erogato_prestiti_finalizzati(prestiti_finalizzati):
+
+    import seaborn as sns
+    import matplotlib.style as style
+    import matplotlib.pyplot as plt
+
+    style.use('fivethirtyeight')
+
+    df = (
+        prestiti_finalizzati
+        .withColumn('yearmonth_data_decorr', F.year(F.col('FIDI_DATA_DECORR'))*100+F.month(F.col('FIDI_DATA_DECORR')))
+        .groupby('yearmonth_data_decorr')
+        .agg(F.avg(F.col("FIDI_IMPORTO_DELIBERATO")).alias('avg_importo_erogato'))
+        .toPandas()
+    )
+    df['yearmonth_data_decorr'] = df['yearmonth_data_decorr'].astype('int')
+
+    fig = plt.figure(figsize=(21,9))
+    ax = fig.add_subplot(111)
+    barplot = sns.barplot(data=df, x='yearmonth_data_decorr', y='avg_importo_erogato', ax=ax, color='deepskyblue')
+
+    barplot.set_xticklabels(barplot.get_xticklabels(), rotation=90)
+    plt.tight_layout()
+    plt.show()
+
+    return df
+```
+![image](https://user-images.githubusercontent.com/18244055/231669434-88e49c6e-e614-4883-b55a-e97e1cd2340b.png)
+
+E poi lo fa per quarter
+```
+def plot_importo_erogato_prestiti_finalizzati_yearquarter(prestiti_finalizzati):
+
+    import seaborn as sns
+    import matplotlib.style as style
+    import matplotlib.pyplot as plt
+
+    style.use('fivethirtyeight')
+
+    df = (
+        prestiti_finalizzati
+        .withColumn('yearquarter', F.year(F.col('FIDI_DATA_DECORR'))*100+F.quarter(F.col('FIDI_DATA_DECORR')))
+        .groupby('yearquarter')
+        .agg(F.avg(F.col("FIDI_IMPORTO_DELIBERATO")).alias('avg_importo_erogato'))
+        #.where(F.col('yearquarter') >= 201601)
+        .toPandas()
+    )
+    df['yearquarter'] = df['yearquarter'].astype('int')
+
+    fig = plt.figure(figsize=(21,9))
+    ax = fig.add_subplot(111)
+    barplot = sns.barplot(data=df, x='yearquarter', y='avg_importo_erogato', ax=ax, color='deepskyblue')
+
+    barplot.set_xticklabels(barplot.get_xticklabels(), rotation=90)
+    plt.tight_layout()
+    plt.show()
+
+    return df
+```
+![image](https://user-images.githubusercontent.com/18244055/231669494-5f184a12-9676-4060-a2ad-58384c945e0a.png)
+
+ 
+Una cosa vista fare a Giulia di prometea è l’utilizzo della mediana al posto della media e fa un grafico di questo tipo,questo perché la media può essere alterata da outliers :
+```
+def prestiti_aperture_mediana_anno(prestiti):
+    import seaborn as sns
+    sns.set_theme()
+    df = (
+        prestiti
+        .where(F.col("FLG_NUOVA_EROGAZIONE") == 1)
+        .withColumn("year", F.year("SNAPSHOT_DATE"))
+        .groupby("year")
+        .agg(
+            F.expr("percentile_approx(VALORE_ACQUISTO, 0.5)").alias("median"),
+            F.count("KEY").alias("N")
+        )
+        .toPandas()
+        .sort_values(["year"])
+    )
+    fig, ax = plt.subplots(figsize=(16,12))
+    plt.rcParams.update({'font.size': 20})
+
+    bar = ax.bar(df.year, df["median"], color="lightgreen", width=0.9)
+    # Add counts above the two bar graphs
+    for rect in bar:
+        height = rect.get_height()
+        ax.text(rect.get_x() + rect.get_width() / 2.0, height  / 2, f'{height:.0f}', ha='center', va='bottom')
+    ax2 = ax.twinx()
+    ax2.plot(df.year, df.N, marker="o", color="blue")
+    #ax.axes.set_ylim(-0.5,110000)
+    #ax2.axes.set_ylim(20000,52000)
+    ax.set_xlabel('Anno decorrenza', fontsize=20)
+    ax.set_ylabel("Mediana Importo Deliberato", fontsize=20)
+    ax2.set_ylabel("# nuove aperture", fontsize=20)
+    ax.tick_params(axis='both', labelsize=18)
+    ax2.tick_params(axis='both', labelsize=18)
+
+    plt.show()
+    plt.grid()
+```
+![image](https://user-images.githubusercontent.com/18244055/231669560-b08a2f36-8793-47a6-a866-333d6bcd6deb.png)
+ 
+La prima cosa da fare comunque è andare a vedere se ci sono delle anomalie nel conteggio per mese di erogazione:
+```
+def dates_each_month(fgfidi):
+    import seaborn as sns
+    sns.set_theme()
+    plt.figure(figsize=(14, 8))
+    df = (
+        fgfidi
+        .withColumn("month", F.last_day("snapshot_date"))
+        .dropDuplicates(["month", "snapshot_date"])
+        .groupby("month")
+        .count()
+        .toPandas()
+        .sort_values(["month"])
+    )
+    plt.bar(df["month"].astype(str), df["count"], color="lightgreen", width=0.9)
+    plt.xlabel("Observations months", fontsize=20)
+    plt.ylabel("Count distinct dates for each month", fontsize=20)
+    plt.tick_params(axis='both', labelsize=18)
+    plt.xticks(rotation=90)
+    plt.tight_layout()
+    plt.show()
+```
+ 
+![image](https://user-images.githubusercontent.com/18244055/231669659-df63fa4c-959b-4a8a-80d6-9a8c539c1d7a.png)
+
+Come vedi hai un doppio nel 2018-12-31.
+
+Altro grafico interessante:
+
+def count_IDs(fgfidi):
+    import seaborn as sns
+    sns.set_theme()
+    df = (
+        fgfidi
+        .withColumn("KEY", F.concat(F.col("ndg"), F.lit("_"), F.col("nr_prog_fido")))
+        .groupby("snapshot_date")
+        .agg(F.count("ndg").alias("count"), F.countDistinct("KEY").alias("count_distinct"))
+        .toPandas()
+        .sort_values(["snapshot_date"]))
+    plt.figure(figsize=(14,8))
+    plt.plot(df["snapshot_date"], df["count"], color="blue", label="count IDs")
+    plt.plot(df["snapshot_date"], df["count_distinct"], color="lightgreen", label="count distinct IDs")
+    plt.xlabel("Snapshot Date", fontsize=20)
+    plt.ylabel("Observations count", fontsize=20)
+    plt.tick_params(axis='both', labelsize=18)
+    plt.legend()
+    plt.show()
+
+
+ 
+
+
+# Analisi Variabili  e Selezione
 
 * Analisi delle principali statistiche
 * Analisi Grafica
