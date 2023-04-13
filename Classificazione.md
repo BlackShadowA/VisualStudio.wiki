@@ -353,9 +353,8 @@ def unnamed_1(complete_2019_distinct_df):
 ```
 ![image](https://user-images.githubusercontent.com/18244055/231677727-a7fb12bf-0433-40a2-81c6-20235b893d56.png)
 
- 
 Adesso vedo un grafico che ho preso da  Interpretable machine learning with python
-
+```
 import numpy as np
 import pandas as pd
 import seaborn as sns
@@ -370,17 +369,21 @@ def unnamed_1_1_1(complete_2019_distinct_df):
     plt.tight_layout()
     plt.show()
     return None
+```
+![image](https://user-images.githubusercontent.com/18244055/231678047-0e50c913-8381-47cb-a70b-4337dd080572.png)
 
-
- 
 Questo ti dice esempio che Agricolo a T.Determinato ha una probabilità del 8% di fare un prestito.
+
 Ho fatto i due grafici per il titolo di studio:
+![image](https://user-images.githubusercontent.com/18244055/231678160-ee6cb526-6133-4dfd-adf0-ee7e82fa3901.png)
  
 È la sintesi dei due grafici:
- 
+![image](https://user-images.githubusercontent.com/18244055/231678207-3e81c33d-3699-4d22-a1bd-c7de6ee39468.png)
+![image](https://user-images.githubusercontent.com/18244055/231678244-546305af-53c6-4404-9bb2-a5417ee3f0c9.png)
  
 I diplomati sono il 48% sia nella parte sotto del primo grafico che su quest’ultimo.Il primo ed il secondo dicono la stessa cosa il secondo non considera i decimali ma se vedi N:A per entrambi ha 8%.
 Ecco la funzione
+```
 def plot_prob_progression(x, y, x_intervals=7, use_quartiles=False,\
                           xlabel=None, ylabel=None, title=None, model=None, X_df=None, x_col=None,\
                          mean_line=False, figsize=(12,6), x_margin=0.01):
@@ -484,19 +487,12 @@ def discretize(v, v_intervals, use_quartiles=False, use_continuous_bins=False):
         bins = v_intervals
                        
     return v, bins
+```
 
-
-
-
-
-
-
-
-
-Vediamo altri grafici
+**Vediamo altri grafici**
 Gender vs target
 Usando il blocco di codice sottostante, possiamo facilmente visualizzare l'aspetto di Churn Rate (1-Retention Rate) per ogni valore:
-
+```
 df_plot = df_data.groupby('gender').Churn.mean().reset_index()
 plot_data = [
     go.Bar(
@@ -516,10 +512,13 @@ plot_layout = go.Layout(
     )
 fig = go.Figure(data=plot_data, layout=plot_layout)
 pyoff.iplot(fig)
-
+```
+![image](https://user-images.githubusercontent.com/18244055/231678373-4f8349fe-4a2c-4022-8e20-53aeb2e60b8d.png)
  
 Ripartizione per genere per il tasso di churn rate:
  
+![image](https://user-images.githubusercontent.com/18244055/231678397-fb07eca9-1719-47ea-8b18-2321099fd046.png)
+
  
 I clienti di sesso femminile hanno maggiori probabilità di churn rispetto ai clienti di sesso maschile, ma la differenza è minima (~0,8%).
 
