@@ -2277,3 +2277,604 @@ Il poli risolutore degenera la nostra precisione.
 Con il risolutore rbf abbiamo l'overfitting.
 Con sigmoide o coseno l'accuratezza è la peggiore.
 Pertanto, l'applicazione di trasformazioni non lineari a tutti questi dati potrebbe non essere la migliore ed è importante confrontarla con le prestazioni del modello. Inoltre, poiché potresti notare che queste trasformazioni sono soggette a iperparametrizzazione, non dovresti ignorarlo se il tuo caso ha costi computazionali
+
+# Inserimento Variabili Categoriche nei modelli
+
+Al momento ho solo due modelli che gestiscono le variabili categoriche sono :
+* LightGBM
+* CatBoost
+
+XGBosst non gestisce le variabili categoriche.Inoltre se vuoi utilizzare molti altri algoritmi devi trasformarle
+Nella parte in cui abbiamo visto le variabili categoriche,abbiamo visto solo alcuni metodi di trasformazione delle variabili categoriche e purtroppo non ancora disponibile in Foundry la libreria category_encoding
+Importante: One-Hot encoding non funziona bene per i modelli basati su albero e per le features  a cardinalità elevata(che hanno molte modalità).
+
+Vedremo:
+* Trasformazioni Pyspark variabili categoriche
+* Libreria category_encoding
+
+
+**Trasformazioni Pyspark variabili categoriche**
+Vedremo le trasformazioni delle variabili categoriche in Pyspark:
+Hai due tipi di variabili categoriche:
+* Categoriche ordinali
+* Categoriche non ordinali
+
+**Importante**:dato che devi applicare le stesse trasformazioni che fai al Training anche all’application, vedi documento Palantir – Salvataggio Pipeline Pyspark.
+
+**Categoriche ordinali**
+
+Le categoriche ordinali hanno un ordinamento, esempio il livello di scolarizzazione, in Pyspark si usa lo **StringIndexer**,però questo non da un ordine devo mapparlo.
+Nel Car del modello del Compact ho la variabile titolo di studio:
+![image](https://user-images.githubusercontent.com/18244055/231755919-65168ce9-7dee-4d95-972a-eee10fb25f68.png)
+
+Faccio cosi mappo Altro con 1,Diploma con 2 e Laurea con 3 ,N.A con 0
+```
+from itertools import chain
+simple_dict = {'N.A': 0, 'Altro':1, 'Diploma':2, 'Laurea':3}
+
+mapping_expr = F.create_map([F.lit(x) for x in chain(*simple_dict.items())])
+# mapping_expr è   Column<b'map(N.A, 0, Altro, 1, Diploma, 2, Laurea, 3)'>
+
+df = df.withColumn('titolo_studio_mappato', mapping_expr[df['titolo_studio']])
+```
+
+![image](https://user-images.githubusercontent.com/18244055/231757245-e48c13fa-4bcc-4772-99dc-360ea05e627b.png)
+
+Puoi usare per fare lo StringIndexer di Pyspark su molte colonne
+```
+def one(P99_Test_Renewal_202104):
+    df = P99_Test_Renewal_202104
+    from pyspark.ml.feature import OneHotEncoder, StringIndexer
+    from pyspark.ml import Pipeline
+    categoricalCols = ['occupazione','tipo_attivita']
+    indexers = [StringIndexer(inputCol=c, outputCol="{0}_indexed".format(c)) for c in categoricalCols]
+    pipeline = Pipeline(stages=indexers)
+    df_r = pipeline.fit(df).transform(df)
+    return df_r
+```
+ecco l’output:
+
+![image](https://user-images.githubusercontent.com/18244055/231758067-59d311d7-2d8f-4c62-9df6-9380561cee15.png)
+
+**Categoriche non ordinali**
+La trasformazione che si fa di solito delle variabili categoriche è il one-hot-encoding.
+```
+def oneHot(P99_Test_Renewal_202104):
+    from pyspark.ml.feature import OneHotEncoder, StringIndexer
+    from pyspark.ml import Pipeline
+    df = P99_Test_Renewal_202104
+    categoricalCols = ['occupazione','tipo_attivita']
+    #devi prima fare l'indexer
+    indexers = [StringIndexer(inputCol=c, outputCol="{0}_indexed".format(c)) for c in categoricalCols]
+    # dopo fai il hone Hot
+    encoders = [ OneHotEncoder(inputCol=indexer.getOutputCol(),outputCol="{0}_encoded".format(indexer.getOutputCol()),dropLast=False) for indexer in indexers ]
+    pipeline = Pipeline(stages=indexers + encoders)
+    model=pipeline.fit(df)
+    data = model.transform(df)
+    return data
+```
+ecco l’output:
+ 
+![image](https://user-images.githubusercontent.com/18244055/231758144-d5061cd6-73a9-4d78-bbfe-29c46df332e0.png)
+
+Io però voglio avere  tutte le colonne one-hot-encoding per poter usare queste colonne in modelli non solo di Pyspark
+
+Per una sola variabile categorica, solo occupazione
+```
+def unnamed_1(oneHot):
+    from pyspark.ml.feature import OneHotEncoder, StringIndexer
+    from pyspark.ml import Pipeline
+    from pyspark.sql.types import FloatType, IntegerType
+    from pyspark.sql.functions import lit, udf
+    fd = oneHot
+    fd = fd.withColumn('occupazione', F.regexp_replace(F.col("occupazione"), "\\s+", "_"))
+    ss = StringIndexer(inputCol='occupazione',outputCol="c_idx")
+    # need to save the indexer model object for indexing label info to be used later
+    ss_fit = ss.fit(fd)
+    ff = ss_fit.transform(fd)
+    oe = OneHotEncoder(inputCols=["c_idx"],outputCols=["c_idx_vec"])
+    oe_fit = oe.fit(ff)
+    fe = oe_fit.transform(ff)
+
+    ith = udf(lambda v, i: float(v[i]), FloatType())
+    fx = fe
+    for sidx, oe_col in zip([ss_fit], oe.getOutputCols()):
+    # iterate over string values and ignore the last one
+        for ii, val in list(enumerate(sidx.labels))[:-1]:
+            fx = fx.withColumn(sidx.getInputCol() + '_' + val,ith(oe_col, lit(ii)).astype(IntegerType()))
+
+    return fx
+
+```
+ 
+![image](https://user-images.githubusercontent.com/18244055/231759485-182a12cf-00cc-4434-a2b3-f60cf6122f76.png)
+
+Se vuoi farlo per più colonne categoriche:
+```
+def unnamed_1(oneHot):
+    from pyspark.ml.feature import OneHotEncoder, StringIndexer
+    from pyspark.ml import Pipeline
+    from pyspark.sql.types import FloatType, IntegerType
+    from pyspark.sql.functions import lit, udf
+    fd = oneHot
+    categories =['occupazione' ,'tipo_attivita']
+    for cat in categories:
+        fd = fd.withColumn(cat, F.regexp_replace(F.col(cat), "\\s+", "_"))
+        ss = StringIndexer(inputCol=cat,outputCol=f'{cat}_idx')
+        # need to save the indexer model object for indexing label info to be used later
+        ss_fit = ss.fit(fd)
+        ff = ss_fit.transform(fd)
+        oe = OneHotEncoder(inputCols=[f'{cat}_idx'],outputCols=[f'{cat}_idx_vec'])
+        oe_fit = oe.fit(ff)
+        fe = oe_fit.transform(ff)
+
+        ith = udf(lambda v, i: float(v[i]), FloatType())
+        fd = fe
+        for sidx, oe_col in zip([ss_fit], oe.getOutputCols()):
+        # iterate over string values and ignore the last one
+            for ii, val in list(enumerate(sidx.labels))[:-1]:
+                fd = fd.withColumn(sidx.getInputCol() + '_' + val,ith(oe_col, lit(ii)).astype(IntegerType()))\
+                       
+        fd = fd.drop(f'{cat}_idx',f'{cat}_idx_vec')               
+
+    return fd
+```
+
+![image](https://user-images.githubusercontent.com/18244055/231759611-1f2f01eb-aa81-4549-ab4f-44a78b3639e4.png)
+
+
+**Libreria category_encoders **
+Al momento non è presente in Foundry ma haI molti metodi di trasformazione delle variabili categoriche.
+Questa parte ti conviene farla sempre nel repository.Alla fine creati le variabili categoriche trasformate in numeriche e poi eliminale nel workbook.Visto che mi devo copiare una classe dove si trova la libreria.
+Mi sono costruito una folder nella mia utenza UR00601 in Foundry:
+ 
+![image](https://user-images.githubusercontent.com/18244055/231759690-b8f61372-ce86-4975-986d-3143b009be20.png)
+ e un repository  
+![image](https://user-images.githubusercontent.com/18244055/231759724-77d7329a-92c4-4edf-b7cf-c44fa78bd1ae.png)
+
+Qui trovi il github dove ho preso tutta la classe:
+https://github.com/scikit-learn-contrib/category_encoders
+![image](https://user-images.githubusercontent.com/18244055/231759799-22ce808f-3844-41ce-9fc2-508d7edb5cdd.png)
+
+Questi sono tutti i metodi non me li sono copiati tutti per adesso mi sono creato un .py 
+![image](https://user-images.githubusercontent.com/18244055/231759918-f320b1ff-7781-4dac-880c-e629216ed211.png)
+
+Adesso mi devo importare le librerie che utilizza category_encoding
+```
+import pandas as pd
+import numpy as np
+from scipy.sparse.csr import csr_matrix
+from sklearn.base import BaseEstimator
+from sklearn.base import BaseEstimator, TransformerMixin
+import warnings
+from sklearn.utils.random import check_random_state
+import scipy
+from scipy import optimize
+from sklearn.utils.random import 
+```
+mi sono messo le libreire che mi servono in **meta.yaml**
+
+![image](https://user-images.githubusercontent.com/18244055/231760046-a1b9b063-fa90-4b0f-a143-ca1d9a6a5c59.png)
+
+Adesso ti devi creare una folder chiamata libreria in src in cui copi il file python contenenti leclassi
+![image](https://user-images.githubusercontent.com/18244055/231760076-516ef769-1d17-41e0-a636-08866f852034.png)
+
+
+Adesso sotto myproject-datasets richiami la classe che ti serve
+
+![image](https://user-images.githubusercontent.com/18244055/231760131-0f74f436-dc36-45e8-9dd3-1d42a7440038.png)
+
+E poi visto che userò la trasformazione CatBoostEncoder
+```
+classetrasformazionecategorie.CatBoostEncoder(cols=str_cols)
+```
+I metodi che mi sono copiato sono:
+* Ordinal or Label Encoder
+* Target Encoder
+* M-Estimate encoder
+* James -Stein Encoder
+* Leove-one-out encoder
+* Catbosst encoder
+Vediamo cosa fanno dopo
+Tuttavia, gli encoder più stabili e precisi sono gli encoder basati su target con doppia convalida: Catboost Encoder, James-Stein Encoder e Target Encoder;
+encoder.fit_transform() sull'intero train è una strada verso il nulla: si è scoperto che la convalida singola è un'opzione molto migliore rispetto alla convalida None comunemente usata. Se vuoi ottenere un punteggio elevato stabile, Double Validation è la tua scelta, ma tieni presente che richiede molto più tempo per essere addestrato;
+Vediamo il codice che ho usato
+La prima cosa che devi vedere se nelle variabili categoriche ci sono null vanno codificate ,le ho codificate come ‘N.A’:
+```
+dataset_ = dataset.toPandas().fillna('N.A')
+```
+Se non lo metti non funziona .
+Vediamo il codice
+
+```
+# from pyspark.sql import functions as F
+from transforms.api import transform_df, Input, Output
+import pandas as pd
+from pyspark.sql.types import StructField, StructType, StringType, ArrayType
+from librerie import classetrasformazionecategorie
+@transform_df(
+    Output("/Users/UR00601/category_encoder/datasets/Trasformazione_categoriche"),
+    pool=Input("/uci/Consumer Finance/progetti/models/loans_model/production/compact/versionlastoldmodel/trainingoutput/complete_2019_distinct_df"),
+)
+def compute(ctx, pool):
+    list_drop = ["customer_key", "modello_di_riferimento", "hh_key", "privacy_profilazione"]
+    pool = pool.drop(*list_drop)
+```
+la prima cos ache faccio è portarmi la libreria contenente le classi con la trasformazione delle variabili categoriche:
+```
+    def categorizzazione(dataset, target):
+        schema = StructType([StructField('variabile', StringType()),
+                             StructField('name', ArrayType(StringType())),
+                             StructField('value', ArrayType(StringType()))]
+                             )
+```
+
+Come output uscirò con un dataframes con tre colonne :
+una contenente il nome della variabile ,la seconda una lista contenente le modalità della variabile e la terza la trasformazione numerica delle modalità delle variabili categoriche. Ecco l’output che avrò:
+
+![image](https://user-images.githubusercontent.com/18244055/231760465-9365ba84-3844-4f56-8958-7d34ab005e1e.png)
+ 
+Il resto del codice:
+```
+        dt = pd.DataFrame(columns=['variabile', 'name', 'value'])
+        str_cols = [f.name for f in dataset.schema.fields if isinstance(f.dataType, StringType)]
+        selctcolumn = [x for x in str_cols] + [target]
+        dataset = dataset.select(selctcolumn)
+        dataset_ = dataset.fillna('N.A').toPandas() # devi trasformare i null
+        df_ = dataset_[[x for x in str_cols] + [target]]
+        y = df_[target]
+        encoder = classetrasformazionecategorie.CatBoostEncoder(cols=str_cols)    \
+            .fit(df_, y)\
+            .transform(df_).drop(target, axis=1)
+        encoder.columns = [f'{x}_num' for x in str_cols]
+        for x in str_cols:
+            duplicate = dataset_[x].drop_duplicates().to_list()
+            valori = encoder[f'{x}_num'].drop_duplicates().to_list()
+            dt = dt.append({'variabile': x, 'name': duplicate, 'value': valori}, ignore_index=True)
+        return ctx.spark_session.createDataFrame(dt, schema=schema)
+
+    target = 'label'
+    ll = categorizzazione(pool, target)
+```
+come vedi metti I missing a N.A e poi scegli come trasformazione classetrasformazionecategorie.CatBoostEncoder ,puoi scegliere altre trasformazioni presenti nella classe.
+Ecco tutto il codice:
+```
+from transforms.api import transform_df, Input, Output
+from pyspark.sql.types import StructField, StructType, StringType, ArrayType
+from librerie import classetrasformazionecategorie
+@transform_df(
+    Output("/Users/UR00601/category_encoder/datasets/Trasformazione_categoriche"),
+    pool=Input("/uci/Consumer Finance/progetti/models/loans_model/production/compact/versionlastoldmodel/trainingoutput/complete_2019_distinct_df"),
+)
+def compute(ctx, pool):
+    list_drop = ["customer_key", "modello_di_riferimento", "hh_key", "privacy_profilazione"]
+    pool = pool.drop(*list_drop)
+
+    def categorizzazione(dataset, target):
+        schema = StructType([StructField('variabile', StringType()),
+                             StructField('name', ArrayType(StringType())),
+                             StructField('value', ArrayType(StringType()))])
+
+        dt = pd.DataFrame(columns=['variabile', 'name', 'value'])
+        str_cols = [f.name for f in dataset.schema.fields if isinstance(f.dataType, StringType)]
+        selctcolumn = [x for x in str_cols] + [target]
+        dataset = dataset.select(selctcolumn)
+        dataset_ = dataset.fillna('N.A').toPandas() # devi trasformare i null
+        df_ = dataset_[[x for x in str_cols] + [target]]
+        y = df_[target]
+        encoder = classetrasformazionecategorie.CatBoostEncoder(cols=str_cols)    \
+            .fit(df_, y)\
+            .transform(df_).drop(target, axis=1)
+        encoder.columns = [f'{x}_num' for x in str_cols]
+        for x in str_cols:
+            duplicate = dataset_[x].drop_duplicates().to_list()
+            valori = encoder[f'{x}_num'].drop_duplicates().to_list()
+            dt = dt.append({'variabile': x, 'name': duplicate, 'value': valori}, ignore_index=True)
+        return ctx.spark_session.createDataFrame(dt, schema=schema)
+
+    target = 'label'
+    ll = categorizzazione(pool, target)
+
+    return ll
+```
+Ecco l’output:
+ 
+![image](https://user-images.githubusercontent.com/18244055/231760711-ad7dee9a-f415-43dc-ace4-1bf9bf7e37bc.png)
+
+Adesso applico al dataset di training
+```
+from pyspark.sql import functions as F
+from transforms.api import transform_df, Input, Output
+from itertools import chain
+@transform_df(
+    Output("/Users/UR00601/category_encoder/datasets/Application_trasformazione"),
+    pool=Input("/uci/Consumer Finance/progetti/models/loans_model/production/compact/versionlastoldmodel/trainingoutput/complete_2019_distinct_df"),
+    category=Input("/Users/UR00601/category_encoder/datasets/Trasformazione_categoriche")
+)
+def compute(pool, category):
+    variabili_categoriche = category.select('variabile').rdd.map(lambda row: row[0]).collect()  # noqa
+
+    for x in variabili_categoriche:  # noqa
+        lls = category.filter(F.col('variabile') == x)
+        categorie = lls.select('name').rdd.map(lambda row: row[0]).collect()[0]  # noqa
+        valore = lls.select('value').rdd.map(lambda row: row[0]).collect()[0]  # noqa
+        dizionario = dict(zip(categorie, valore))
+        mapping_expr = F.create_map([F.lit(x) for x in chain(*dizionario.items())])
+        pool = pool.fillna('N.A', subset=x).withColumn(f'{x}_num', mapping_expr.getItem(F.col(x)))
+
+    return pool
+```
+Questa parte è la parte che rimappa le categorie:
+```
+dizionario = dict(zip(categorie, valore))
+mapping_expr = F.create_map([F.lit(x) for x in chain(*dizionario.items())])
+Column<b'map(F, 0.06307650679874731, M, 0.07112014595039305)'>
+```
+E poi applico creando una nuova colonna:
+```
+pool = pool.withColumn(f'{x}_num', mapping_expr.getItem(F.col(x)))
+```
+![image](https://user-images.githubusercontent.com/18244055/231762057-f4aa686e-92ac-49bb-8f29-11e6903d1f95.png)
+
+All’interno del dataset ho anche le vecchie variabili categoriche Eliminale.
+Importantissimo:Quando applichi ad un nuovo dataset ricordati che se hai una nuova modalita sull’application set li mette a null. Devi percò ricodificarli a mano mettendo esempio  -999 .basta mettere:
+```
+return pool.fillna(-999, subset=variabili_categoriche)
+```
+
+Nel caso in cui ndl train set non hai missing mentre nel dataset di application li hai avendo messo
+```
+pool.fillna('N.A', subset=x)
+```
+lui mette a N:A i missing ma poi non essendo mappata mette i valori missing a null quindi sistemi con 
+```
+pool.fillna(-999, subset=variabili_categoriche)
+```
+**Tecniche di codifica categoriale della libreria category encoding**
+La regolarizzazione è un must per i codificatori basati su target.
+Se stai cercando una migliore comprensione della codifica categoriale, ti consiglio di prendere carta e penna e fare i tuoi calcoli con le formule che ho fornito di seguito. Non ci vorrà molto tempo, ma è davvero utile. Nelle formule utilizzerò i seguenti parametri:
+* y e y+ — il numero totale di osservazioni e il numero totale di osservazioni positive (y=1);
+* xi, yi — l'i-esimo valore di categoria e obiettivo;
+* n e n+ — il numero di osservazioni e il numero di osservazioni positive (y=1) per un dato valore di una colonna categoriale;
+* a — un iperparametro di regolarizzazione (selezionato da un utente), prior — un valore medio del target.
+* Il set di dati del train di esempio è simile al seguente:
+![image](https://user-images.githubusercontent.com/18244055/231762381-6e2a6efc-0cda-41c7-a62f-59ad2e517202.png)
+* y=10, y+=5;
+* n di ”D”, yi=1 per la nona riga del dataset (l'ultima osservazione);
+* Per la categoria B: n=3, n+=1;
+* prior = y+/ y= 5/10 = 0,5.
+Con questo in mente, partiamo da quelli semplici aumentando gradualmente la complessità dell'encoder.
+
+**Label Encoder (LE) or Ordinal Encoder (OE)**
+ 
+Non considera la variabile target.
+Il modo più comune per gestire le categorie è semplicemente mappare ogni categoria con un numero. Applicando tale trasformazione, un modello tratterebbe le categorie come numeri interi ordinati, il che nella maggior parte dei casi è sbagliato. Tale trasformazione non dovrebbe essere utilizzata "così com'è" per diversi tipi di modelli (modelli lineari, KNN, reti neurali, ecc.). Durante l'applicazione dell'aumento del gradiente, può essere utilizzato solo se il tipo di colonna è specificato come "category":
+df['category_representation'] = df['category_representation'].astype('category')
+
+Le nuove categorie in Label Encoder vengono sostituite con "-1" o None. Se stai lavorando con dati tabulari e il tuo modello sta aumentando il gradiente (in particolare la libreria LightGBM, attento però perche LightGBM se i valori categoriali sono negativi li tratta come missing), LE è il modo più semplice ed efficiente per lavorare con le categorie in termini di memoria (il tipo di categoria in python consuma molta meno memoria del tipo di oggetto ).
+```
+encoder = OrdinalEncoder(cols=["category_representation"])
+temp = encoder.fit_transform(df_train, df_train["target"])
+display(temp)
+temp = encoder.transform(df_test)
+display(temp)
+```
+![image](https://user-images.githubusercontent.com/18244055/231762964-c45d626f-6cd3-4a4f-8710-29ea3fea9986.png)
+
+Importante nel train set non avevi la NewCategory ma solo sul test quando applica la OrdinalEncoder al test mette la NewCategory a -1.0.
+
+**One-Hot-Encoder (OHE) (dummy encoding)**
+![image](https://user-images.githubusercontent.com/18244055/231763040-6400ebb7-f830-42c9-a642-7d3ef02685c7.png)
+
+One Hot Encoding è un altro modo semplice per lavorare con colonne categoriali. Prende una colonna categoriale che è stata codificata per etichetta e quindi divide la colonna in più colonne. I numeri vengono sostituiti da 1 e 0 a seconda di quale colonna ha quale valore.
+OHE espande le dimensioni del tuo set di dati, il che lo rende un codificatore inefficiente in termini di memoria. Esistono diverse strategie per superare il problema della memoria con OHE, una delle quali sta lavorando con una rappresentazione di dati sparse e non dense.
+```
+encoder = OrdinalEncoder(cols=["category_representation"])
+temp = encoder.fit_transform(df_train, df_train["target"])
+display(temp)
+temp = encoder.transform(df_test)
+display(temp)
+```
+ 
+![image](https://user-images.githubusercontent.com/18244055/231763157-5957cdc1-3dd6-47f9-95da-7014b2faefc5.png)
+
+Anche in questo caso la NewCategory è presente solo nel test come vedi non crea una nuova colonna per questa categoria.
+
+**Frequency Encoder**
+![image](https://user-images.githubusercontent.com/18244055/231763224-825b1bd2-e01f-4ad0-9976-42cfc6595097.png)
+
+La codifica della frequenza conta il numero di occorrenze di una categoria nel set di dati. Nuove categorie nel set di dati di test codificate con "1" o conteggi di categoria in un set di dati di test, il che rende questo codificatore un po' complicato: la codifica per diverse dimensioni del batch di test potrebbe essere diversa. Dovresti pensarci in anticipo e rendere la preelaborazione del treno il più vicino possibile al test.
+Per evitare tale problema, potresti anche considerare l'utilizzo di una variazione dell'encoder di frequenza — Rolling Frequency Encoder (RFE). RFE conta il numero di occorrenze di una categoria per gli ultimi dt timestep da una data osservazione (ad esempio, per dt= 24 ore).
+Tuttavia, la codifica della frequenza e l'RFE sono particolarmente efficienti quando la colonna della tua categoria ha "code lunghe", ovvero diversi valori frequenti e quelli rimanenti hanno solo pochi esempi nel set di dati. In tal caso, la codifica della frequenza catturerebbe la somiglianza tra colonne rare.
+```
+class FrequencyEncoder:
+    def __init__(self, cols):
+        self.cols = cols
+        self.counts_dict = None
+
+    def fit(self, X: pd.DataFrame, y=None) -> pd.DataFrame:
+        counts_dict = {}
+        for col in self.cols:
+            values, counts = np.unique(X[col], return_counts=True)
+            counts_dict[col] = dict(zip(values, counts))
+        self.counts_dict = counts_dict
+
+    def transform(self, X: pd.DataFrame) -> pd.DataFrame:
+        counts_dict_test = {}
+        res = []
+        for col in self.cols:
+            values, counts = np.unique(X[col], return_counts=True)
+            counts_dict_test[col] = dict(zip(values, counts))
+
+            # if value is in "train" keys - replace "test" counts with "train" counts
+            for k in [key for key in counts_dict_test[col].keys() if key in self.counts_dict[col].keys()]:
+                counts_dict_test[col][k] = self.counts_dict[col][k]
+
+            res.append(X[col].map(counts_dict_test[col]).values.reshape(-1, 1))
+        res = np.hstack(res)
+
+        X[self.cols] = res
+        return X
+
+    def fit_transform(self, X: pd.DataFrame, y=None) -> pd.DataFrame:
+        self.fit(X, y)
+        X = self.transform(X)
+        return X
+encoder = FrequencyEncoder(cols=["category_representation"])
+temp = encoder.fit_transform(df_train, df_train["target"])
+display(temp)
+temp = encoder.transform(df_test)
+display(temp)
+```
+
+**Target Encoder (TE)**
+
+ 
+![image](https://user-images.githubusercontent.com/18244055/231763363-74f4ba99-6d42-4231-8d1e-ff5454a1a78a.png)
+
+Target Encoding è probabilmente diventato il tipo di codifica più popolare a causa delle competizioni di Kaggle. Richiede informazioni sul target per codificare le categorie, il che lo rende estremamente potente. I valori della categoria codificata vengono calcolati secondo le seguenti formule:
+ 
+![image](https://user-images.githubusercontent.com/18244055/231763414-a2f5ecdc-72b9-41a5-8d75-625ccfd5eaca.png)
+
+Qui, mdl — dati min (campioni) in leaf, un — parametro di smoothing, che rappresenta il potere di regolarizzazione. I valori consigliati per mdl e a sono compresi nell'intervallo da 1 a 100. I nuovi valori di categoria e i valori con un'unica apparizione nel set di dati del treno vengono sostituiti con quelli precedenti. Target Encoder è uno strumento potente, ma presenta un enorme svantaggio: la dispersione del target: utilizza le informazioni sul target. A causa della perdita di destinazione, il modello supera i dati di addestramento, il che si traduce in una convalida inaffidabile e punteggi dei test inferiori. Per ridurre l'effetto della perdita di destinazione, possiamo aumentare la regolarizzazione (è difficile mettere a punto quegli iperparametri senza una convalida inaffidabile), aggiungere rumore casuale alla rappresentazione della categoria nel set di dati del treno (una sorta di aumento) o utilizzare la doppia convalida. 
+```
+encoder = TargetEncoder(cols=["category_representation"])
+temp = encoder.fit_transform(df_train, df_train["target"])
+display(temp)
+temp = encoder.transform(df_test)
+display(temp)
+```
+
+**M-Estimate Encoder**
+
+ 
+![image](https://user-images.githubusercontent.com/18244055/231763507-7a6f61f6-f72a-4c54-87a0-d73bb7d5e55a.png)
+
+M-Estimate Encoder è una versione semplificata di Target Encoder. Ha un solo iperparametro — m, che rappresenta il potere di regolarizzazione. Il valore più alto di m si traduce in una contrazione più forte. I valori consigliati per m sono compresi tra 1 e 100.
+
+![image](https://user-images.githubusercontent.com/18244055/231763557-64b0422a-3d2c-489d-ba08-651aade7fa16.png)
+
+In diverse fonti, potresti trovare un'altra formula di M-Estimator. Invece di y+ c'è n al denominatore. Ho scoperto che tale rappresentazione ha punteggi simili.
+UPD (17.07.2019): la formula per M-Estimate Encoder nella libreria Categorical Encoder conteneva un bug. Quello di destra dovrebbe avere n al denominatore. Tuttavia, entrambi gli approcci mostrano punteggi abbastanza buoni. Il seguente benchmark viene eseguito tramite la formula "sbagliata".
+```
+encoder = MEstimateEncoder(cols=["category_representation"])
+temp = encoder.fit_transform(df_train, df_train["target"])
+display(temp)
+temp = encoder.transform(df_test)
+display(temp)
+```
+
+**Weight Of Evidence Encoder (WOE)**
+![image](https://user-images.githubusercontent.com/18244055/231763835-fca1a68c-0d8b-4805-b645-fa96ee63552d.png)
+
+ 
+Weight Of Evidence è un codificatore basato su target comunemente utilizzato nel punteggio di credito. È una misura della "forza" di un raggruppamento per separare il rischio buono e cattivo (default). Si calcola dall'odds ratio di base:
+```
+a = Distribution of Good Credit Outcomes
+b = Distribution of Bad Credit Outcomes
+WoE = ln(a / b)
+```
+Tuttavia, se utilizziamo le formule così come sono, potrebbe portare a perdite target e overfit. Per evitare ciò, viene indotto il parametro di regolarizzazione a e il WoE viene calcolato nel modo seguente:
+![image](https://user-images.githubusercontent.com/18244055/231764070-32b171ee-a1f5-437a-9e03-6b75b7c3779c.png)
+
+```
+encoder = WOEEncoder(cols=["category_representation"])
+temp = encoder.fit_transform(df_train, df_train["target"])
+display(temp)
+temp = encoder.transform(df_test)
+display(temp)
+```
+
+**James-Stein Encoder**
+![image](https://user-images.githubusercontent.com/18244055/231764138-31d22ff6-e391-4d37-935e-c782200ad201.png)
+
+James-Stein Encoder è un codificatore basato su target. Questo codificatore è ispirato allo stimatore di James-Stein, la tecnica che prende il nome da Charles Stein e Willard James, che hanno semplificato il metodo di stima della media dei vettori casuali gaussiani originali di Stein del 1956. Stein e James hanno dimostrato che uno stimatore migliore del "perfetto" (cioè medio) esiste uno stimatore, il che sembra essere in qualche modo un paradosso. Tuttavia, lo stimatore di James-Stein supera la media campionaria quando ci sono diverse popolazioni sconosciute, non solo una.
+L'idea alla base di James-Stein Encoder è semplice. La stima del target medio per la categoria k può essere calcolata secondo la seguente formula:
+ 
+![image](https://user-images.githubusercontent.com/18244055/231764167-fcf8e2d6-15ab-49d6-b0b0-2704dc44126f.png)
+
+La codifica ha lo scopo di migliorare la stima del target medio della categoria (primo componente dell'importo) restringendolo verso una media più centrale (secondo membro dell'importo). L'unico iperparametro nella formula è B: il potere di contrazione. Potrebbe essere inteso come il potere di regolarizzazione, ovvero i valori maggiori di B risulteranno nel peso maggiore della media globale (underfit), mentre i valori più bassi di B sono, il peso maggiore della media della condizione (overfit).
+Un modo per selezionare B è sintonizzarlo come un iperparametro tramite la convalida incrociata, ma Charles Stein ha trovato un'altra soluzione al problema:
+ 
+![image](https://user-images.githubusercontent.com/18244055/231764195-752f932a-e076-4902-b398-e5e42bf534d2.png)
+
+Intuitivamente, la formula può essere vista nel seguente senso: se non potessimo fare affidamento sulla stima della categoria media da raggiungere (ha una varianza elevata), significa che dovremmo assegnare un peso maggiore alla media globale.
+Aspetta, ma come potremmo fidarci della stima della varianza se non potessimo fare affidamento sulla stima della media? Bene, possiamo dire che la varianza tra tutte le categorie è la stessa ed è uguale alla varianza globale di y (che potrebbe essere una buona stima, se non abbiamo troppi valori categoriali univoci; è chiamata varianza aggregata o aggregata modello) o sostituire le varianze con errori standard quadrati, che penalizzano piccoli conteggi di osservazione (modello indipendente).
+Sembra abbastanza giusto, ma James-Stein Estimator ha un grosso svantaggio: è definito solo per la distribuzione normale (che non è il caso per qualsiasi attività di classificazione). Per evitarlo, possiamo convertire i target binari con un rapporto log-odds come è stato fatto in WoE Encoder (che viene utilizzato per impostazione predefinita perché è semplice) o utilizzare la distribuzione beta.
+```
+encoder = JamesSteinEncoder(cols=["category_representation"])
+temp = encoder.fit_transform(df_train, df_train["target"])
+display(temp)
+temp = encoder.transform(df_test)
+display(temp)
+```
+
+**Leave-one-out Encoder (LOO)**
+ 
+![image](https://user-images.githubusercontent.com/18244055/231764368-7c443ebf-b07d-42c6-b65c-cd1a6568b9c0.png)
+
+
+La codifica leave-one-out (LOO o LOOE) è un altro esempio di codificatori basati su target. Il nome del metodo parla chiaramente da sé: calcoliamo l'obiettivo medio della categoria k per l'osservazione j se l'osservazione j viene rimossa dal set di dati:
+
+![image](https://user-images.githubusercontent.com/18244055/231764413-e9028e53-e27e-415f-ab79-b869da966612.png)
+
+Durante la codifica del set di dati di test, una categoria viene sostituita con l'obiettivo medio della categoria k nel set di dati del train:
+
+![image](https://user-images.githubusercontent.com/18244055/231764461-c4a67596-93c8-4246-99d5-a44e702544ff.png)
+ 
+Uno dei problemi con LOO, proprio come con tutti gli altri codificatori basati su target, è la perdita di target. Ma quando si tratta di LOO, questo problema diventa davvero drammatico, per quanto possiamo classificare perfettamente il set di dati di allenamento effettuando una singola divisione: la soglia ottimale per la categoria k potrebbe essere calcolata con la seguente formula:
+
+![image](https://user-images.githubusercontent.com/18244055/231764498-99dc3de8-2164-4a62-bc46-e4332a14b43c.png)
+ 
+Un altro problema con LOO è uno spostamento tra i valori nel train e i campioni di test. Puoi osservarlo dall'immagine sopra. I valori possibili per la categoria "A" nel campione del train sono 0,67 e 0,33, mentre in quello di prova — 0,5. È il risultato del diverso numero di conteggi nei set di dati del train e del test: per la categoria "A" il denominatore è uguale a n per il test e n-1 per il set di dati del treno. Tale cambiamento può ridurre gradualmente le prestazioni dei modelli ad albero.
+```
+encoder = LeaveOneOutEncoder(cols=["category_representation"])
+temp = encoder.fit_transform(df_train, df_train["target"])
+display(temp)
+temp = encoder.transform(df_test)
+display(temp)
+```
+
+**Catboost Encoder**
+
+ 
+![image](https://user-images.githubusercontent.com/18244055/231764638-91882ac2-5a43-449b-8c8f-c9a4b7a57760.png)
+
+Catboost è un codificatore categoriale basato su target creato di recente. Ha lo scopo di superare i problemi di perdita di destinazione inerenti a LOO. Per fare ciò, gli autori di Catboost hanno introdotto l'idea di "tempo": l'ordine delle osservazioni nel set di dati. Chiaramente, i valori della statistica target per ogni esempio si basano solo sulla cronologia osservata. Per calcolare la statistica per l'osservazione j nel set di dati del train, possiamo usare solo le osservazioni, che sono raccolte prima dell'osservazione j, cioè i≤j:
+ 
+![image](https://user-images.githubusercontent.com/18244055/231764689-c55b58ed-b372-4699-96eb-7e2ce2bc1e11.png)
+
+Per evitare l'overfitting, il processo di codifica del target per il set di dati del train viene ripetuto più volte su versioni mescolate del set di dati e viene calcolata la media dei risultati. I valori codificati dei dati di test vengono calcolati allo stesso modo di LOO Encoder:
+
+![image](https://user-images.githubusercontent.com/18244055/231764748-cb34d3e1-79ed-41fa-a297-99f12734d54f.png)
+
+ 
+La codifica Catboost è uno dei principali vantaggi di CatBoost, la libreria per l'aumento del gradiente, che ha mostrato risultati all'avanguardia su diversi set di dati tabulari quando è stata presentata da Yandex.
+
+Molti algoritmi di apprendimento automatico richiedono che i dati siano numerici. Quindi, prima di addestrare un modello, dobbiamo convertire i dati categoriali in forma numerica. Sono disponibili vari metodi di codifica categoriale. Catboost è uno di questi. Catboost è un codificatore categoriale basato su target. È un codificatore supervisionato che codifica le colonne categoriali in base al valore target. Supporta obiettivi binomiali e continui.
+Target encoding è una tecnica popolare utilizzata per la codifica categoriale. Sostituisce una caratteristica categoriale con il valore medio del Target corrispondente a quella categoria nel set di dati di addestramento combinato con la probabilità dell'obiettivo sull'intero set di dati. Ma questo introduce una perdita di destinazione poiché l'obiettivo viene utilizzato per prevedere l'obiettivo. Tali modelli tendono ad essere sovradimensionati e non si generalizzano bene in circostanze invisibili.
+Un codificatore CatBoost è simile alla Target Encoding, ma prevede anche un principio di ordinamento per superare questo problema di dispersione del target. Utilizza il principio simile alla convalida dei dati delle serie temporali. I valori della statistica target si basano sulla cronologia osservata, ovvero la probabilità target per la caratteristica corrente viene calcolata solo dalle righe (osservazioni) precedenti.
+Vediamo i parametri che si possono selezionare
+* **verbose**: verbosità dell'output, ovvero se stampare o meno l'output di elaborazione sullo schermo. 0 per nessuna stampa, valore positivo per la stampa delle elaborazioni intermedie.
+* **cols**: un elenco di features (colonne) da codificare. Per impostazione predefinita, è None a indicare che tutte le colonne con un tipo di dati object devono essere codificate.
+* **drop_invariant**: True significa eliminare le colonne con varianza zero (stesso valore per ogni riga). False, per impostazione predefinita.
+* **return_df**: True per restituire un dataframe pandas da transform, False restituirà invece un array numpy.True, per impostazione predefinita.
+* **handle_missing**: modo di gestire i valori mancanti (non compilati). error genera un valore mancante error, return_nan restituisce NaN e value restituisce la media target. L'impostazione predefinita è il valore.
+* handle_unknown: modo di gestire i valori sconosciuti (non definiti). Le opzioni sono le stesse del parametro handle_missing.
+* ++sigma**: Viene utilizzato per ridurre l'overfitting. I dati di addestramento vengono aggiunti con il rumore di distribuzione normale, mentre i dati di test non vengono modificati. sigma è la deviazione standard di quella distribuzione normale.
+* **a**: Valore float per la levigatura additiva. È necessario per gli scenari in cui attributi o punti dati non erano presenti nel set di dati di addestramento ma potrebbero essere presenti nel set di dati di test. Per impostazione predefinita, è impostato su 1. 
+
+```
+encoder = CatBoostEncoder(cols=["category_representation"])
+temp = encoder.fit_transform(df_train, df_train["target"])
+display(temp)
+temp = encoder.transform(df_test)
+display(temp)
+```
+
+
+ 
+
+
+
+
