@@ -242,59 +242,25 @@ lls =df.groupby(columns).count().orderBy("count",ascending=False).drop('count').
 
 Adesso lo posso mettere in fillna
 
+```
+df = df.fillna(lls)
+```
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-Eliminazione variabili categoriche con una sola modalità
+*Eliminazione variabili categoriche con una sola modalità*
 Se una variabile categorica contiene solo una modalità la si può eliminare
-
+```
 # per le categoriche se hanno un valore univoco
 colonne_categoriche =  df.select_dtypes([bool, object]).columns
 categoriche_costanti = df[colonne_categoriche].nunique()[lambda x : x<2].index.tolist()
 print(f'variabili categoriche univoche = {categoriche_costanti}')
-
+```
 
 mi restituisce una lista di eventuali variabili con una sola modalità
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-Relazione con variabile Target
+**Relazione con variabile Target**
 Esempio nel modello CQS ,una variabile molto importante è la professione, ho fatto un grafico della variabile professione vs label:
 Lo vedo Graficamente
-
+```
 import matplotlib.pyplot as plt
 df = SplitTrainTest.select('cust_prof_activity_cd_desc', 'label')
 tr =df.toPandas().groupby(['cust_prof_activity_cd_desc','label']).cust_prof_activity_cd_desc.count().unstack()
@@ -316,15 +282,15 @@ for p in ax.patches:
     x, y = p.get_xy() 
     ax.annotate('{:.0%}'.format(height), (x, y + height + 0.01))
 plt.show()
+```
+![image](https://user-images.githubusercontent.com/18244055/231677428-7dde2a16-29c9-4c83-95ba-0b4391654c11.png)
 
  
 Come vedi hai alcune categorie che hanno una incidenza maggiore deggli 1.
 
-
-
-
 Una cosa che ho fatto è stata raggruppare la variabile delle professioni,in tre gruppi sentendo Antonio che alla fine in iniziativa entrano i dipendenti pubblici e Penionati,
 
+```
 df =df.withColumn(‘professione’,F.when(F.col(‘cust_prof_activity_cd_desc’).isin([‘DIPENDENTE PUBBLICA AMMIN.’,’DIRIGENTE PUBBLICA AMMIN.’,’DIRIGENTE PUBBLICA AMMIN.’,’DOCENTE UNIVERSITARIO’,’INSEGNANTE’,’MAGISTRATO’,’MILITARE’,’PARAMEDICO’,’UFFICIALE’,’INSEGNANTE ATT.RICREATIVE’,’UFFICIALE’]),’DIPENDENTE PUBBLICO’).otherwise(F.when(F.col(‘cust_prof_activity_cd_desc’)== ‘PENSIONATO’,’PENSIONATO’).otherwise(‘ALTRE ATTIVITA’))).toPandas()
 tr =df.groupby([‘professione’,’label’]).professione.count().unstack()
 percentuale_riga = tr.div(tr.sum(1), axis=0)
@@ -345,23 +311,21 @@ for p in ax.patches:
     x, y = p.get_xy() 
     ax.annotate(‘{:.0%}’.format(height), (x, y + height + 0.01))
 plt.show()
+```
 
-
-
- 
+![image](https://user-images.githubusercontent.com/18244055/231677547-a8f7e657-2444-409f-83d5-288784bdd39a.png)
 
 Come vedi Dipendenti pubblici e Pensionati hanno una maggiore % di clienti che hanno fatto CQS.
 
+__Ho lanciato due modelli uno con la variabile non raggruppata e uno con lavariabile raggruppata:
 
+![image](https://user-images.githubusercontent.com/18244055/231677621-c783e95e-a1c9-4a13-8239-b34841435ae2.png) 
+![image](https://user-images.githubusercontent.com/18244055/231677656-300e98e4-3049-4104-a45e-32fcfbf50705.png)
 
-
-
-Ho lanciato due modelli uno con la variabile non raggruppata e uno con lavariabile raggruppata:
-  
 
 Come vedi in entrambi i casi la professione e cust_prof_activity_cd_desc sono al secondo posto ,è solo di pocchissimo diminuto AUC nel modello con la raggruppazione della professione.
 Un altro grafico per rappresentare la variabile target vs la label è :
-
+```
 import seaborn as sns
 import matplotlib.pyplot as plt
 import seaborn as sns
@@ -386,7 +350,8 @@ def unnamed_1(complete_2019_distinct_df):
     fig.suptitle("titolo_di_studio vs. Label")
     plt.tight_layout()
     plt.show()
-
+```
+![image](https://user-images.githubusercontent.com/18244055/231677727-a7fb12bf-0433-40a2-81c6-20235b893d56.png)
 
  
 Adesso vedo un grafico che ho preso da  Interpretable machine learning with python
