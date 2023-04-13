@@ -1077,43 +1077,49 @@ Come puoi vedere i punti dati maggiori di 65 sono considerati come valori anomal
 Si prega di notare che ho intenzione di mostrare la capacità di Spark di rilevare valori anomali ma trattare i valori anomali e quale approccio è migliore è la tua arte.
 
 **2.Outliers di molte variabili** 
+
 Parto dal DataFrames titanic che ho caricato prima
+
 ![image](https://user-images.githubusercontent.com/18244055/231717163-89f4d0ce-096d-4bda-bd72-eacb36579cd3.png)
 
 come visto prima rivedo i tipi delle colonne:
+```
 titanic.printSchema()
-
+```
+![image](https://user-images.githubusercontent.com/18244055/231717571-9a45fc0a-c02a-4c0f-a58c-4b0570b68b3e.png)
  
-lo faccio solo per 3  fetures:
-
+lo faccio solo per 2  fetures:
+```
 lista = ['Fare', 'Age']
-
+```
 mi sono creato una lista contenente i loro nomi. Calcolo i valori anomali solo per queste colonne.
 Mi calcolo Q1 e Q3 con approxQuantile come fatto prima , però lo faccio per tutte le colonne della lista.
-N:B: quello che vedi da adesso in poi lo devi imparare bene , perché è spettacolare su come lavorare con i dizionari e con Pyspark:
+**N:B: quello che vedi da adesso in poi lo devi imparare bene , perché è spettacolare su come lavorare con i dizionari e con Pyspark:**
+```
 bounds = {
     c: dict(
         zip(["q1", "q3"], titanic.approxQuantile(c, [0.25, 0.75], 0))#sono due liste che vengono zippate
     )
     for c in titanic.columns if c in lista
 }
-
+```
 Questo mi crea un dizionario contenente il Q1 e Q3 per ogni ferature della lista
- 
+![image](https://user-images.githubusercontent.com/18244055/231717860-6575824a-e4b4-4c97-bc25-708581f3f00e.png)
+
 Adesso aggiungo i valori 
 Low = Q1 - 1,5 * IQR
 Up = Q3 + 1,5 * IQR
 Al dizionario bounds che  mi sono creato:
-
+```
 for c in bounds:
     print c
     iqr = bounds[c]['q3'] - bounds[c]['q1']
     bounds[c]['lower'] = bounds[c]['q1'] - (iqr * 1.5)#aggiungo al dizionario lower ed il suo valore
     bounds[c]['upper'] = bounds[c]['q3'] + (iqr * 1.5)#aggiungo al dizionario upper ed il suo valore
-
+```
  
 Adesso mi creo tante colonne per quante sono quelle nella lista ,con _out finale, in cui valgono 1 per le righe per quella colonna outliers.
-
+```
 titanic = titanic.select(
     "*",#seleziona tutte le colonne del Dataframes 
     *[
@@ -1124,29 +1130,32 @@ titanic = titanic.select(
         for c in titanic.columns if c in lista
     ] #aggiungo le nuove colonne
 )
-
-
+```
+![image](https://user-images.githubusercontent.com/18244055/231718014-d2386938-ddb4-43d2-921d-7702ff8dbaac.png)
   
 adesso dovrei filtrare le nuove colonne valorizzate a 0, che non sono i valori anomali:
+```
 titanic = titanic.filter((F.col('Age_out') == 0) & (F.col('Fare_out') == 0))
+```
 
 N:B: Verifica sempre quante righe hai eliminato
  
-3.Filtrare tutte le variabili con outliers
-La parte di prima la posso ulteriormente automatizzare senza crearmi delle variabili dummy e poi mettere nel filter tutte le colonne.
+**3.Filtrare tutte le variabili con outliers**
 
+La parte di prima la posso ulteriormente automatizzare senza crearmi delle variabili dummy e poi mettere nel filter tutte le colonne.
+```
 from pyspark.sql.functions import *
 from functools import reduce
 from operator import and_ ,or_
 import pyspark.sql.functions as F
-
+```
 scelgo le variabili su cui voglio calcolare gli outliers:
-
+```
 variabili = ['Age', 'Fare']
-
+```
 
 posso mettere tutte le colonne numeriche che voglio ,ricordati non devi avere dei missing nei dati
-
+```
 def iqr_filter(df, cols, relativeError=0):
     # Find quantiles
     quantiles = (df.approxQuantile(cols, [0.25, 0.5, 0.75], relativeError))
@@ -1158,57 +1167,57 @@ def iqr_filter(df, cols, relativeError=0):
     expr2  = reduce(and_, [col(c) < t for c, t in zip(cols, upper)])
     # Filter
     return df.where(expr &expr2)
-
+```
 
 Adesso la  applico al datafames
-
+```
 dataframesFiltrato = iqr_filter(dataF,variabili)
-
+```
 Vediamolo pezzo per pezzo :
+```
 quantiles = (df.approxQuantile(cols, [0.25, 0.5, 0.75], relativeError))
-mi restituisce 
+# mi restituisce 
 [[6.0, 24.0, 35.0], [7.8958, 14.4542, 31.0]]
+```
 è una lista di liste in cui la prima contiene il q1 =6.0 della variabile Age, la mediana =24 e q3 =35 ,mentre la seconda lista contiene i valori della variabile Fare 
-
+```
 upper = [q3 + 1.5 * (q3 - q1) for q1, _, q3 in quantiles]
 low = [q1 - 1.5 * (q3 - q1) for q1, _, q3 in quantiles]
-
-
-mi restituiscono I valori upper e low delle due variabili
+#mi restituiscono I valori upper e low delle due variabili
 upper = [78.5, 65.6563]
 low = [-37.5, -26.7605]
+```
 
 Adesso con reduce mi calcolo un tipo nuovo prima per il low
+```
 expr  = reduce(and_, [col(c) > t for c, t in zip(cols, low)])
 Column<b'((Age > -37.5) AND (Fare > -26.7605))'>
-Adesso per gli upper
+#Adesso per gli upper
 expr2  = reduce(and_, [col(c) < t for c, t in zip(cols, upper)])
 Column<b'((Age < 78.5) AND (Fare < 65.6563))'>
-E alla fine con queste due espressioni le posso mettere nella where
+#E alla fine con queste due espressioni le posso mettere nella where
 df.where(expr &expr2)
+```
 
-Filtare righe partendo da una lista di liste
+**Filtare righe partendo da una lista di liste**
 Posso utilizzare questo metodo per filtare dei valori Esempio se mi creo una lista di liste con valori scelti da me
+```
 thresholds2 = [[-37.5,78.5],[-26.7605,65.6563]]
 expr  = reduce(and_, [col(c) > t for c, t in zip(variabili, [item[0] for item in thresholds2])])
 
 Column<b'((Age > -37.5) AND (Fare > -26.7605))'>
+```
 Posso mettere anche un or 
-
+```
 expr2  = reduce(or_, [col(c) < t for c, t in zip(variabili, [item[1] for item in thresholds2])])
 Column<b'((Age < 78.5) OR (Fare < 65.6563))'>
+```
 e poi le metto in where
+```
 df.where(expr &expr2)
+```
 
-
-
-
-
-
-
-
-
-Standardizzazione delle Varibili
+**Standardizzazione delle Varibili**
 Quando standardizzare i dati:
 1- PRIMA DELLA PCA:
 Nell'analisi dei componenti principali, le funzionalità con varianze elevate / ampie gamme, ottengono più peso rispetto a quelle con varianza bassa e, di conseguenza, finiscono per dominare illegalmente i primi componenti principali (componenti con la varianza massima). Ho usato la parola "Illegittimamente" qui, perché la ragione per cui queste caratteristiche hanno variazioni elevate rispetto alle altre è solo perché sono state misurate su scale diverse.La standardizzazione può impedirlo, dando lo stesso peso a tutte le features.
