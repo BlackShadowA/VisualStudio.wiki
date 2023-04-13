@@ -389,7 +389,7 @@ def dates_each_month(fgfidi):
 Come vedi hai un doppio nel 2018-12-31.
 
 Altro grafico interessante:
-
+```
 def count_IDs(fgfidi):
     import seaborn as sns
     sns.set_theme()
@@ -409,8 +409,10 @@ def count_IDs(fgfidi):
     plt.legend()
     plt.show()
 
-
+```
  
+![image](https://user-images.githubusercontent.com/18244055/231669857-8c1a0757-948b-42a9-a81b-fe49c279909c.png)
+
 
 
 # Analisi Variabili  e Selezione
