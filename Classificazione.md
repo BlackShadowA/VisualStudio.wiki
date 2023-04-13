@@ -522,3 +522,1286 @@ Ripartizione per genere per il tasso di churn rate:
  
 I clienti di sesso femminile hanno maggiori probabilità di churn rispetto ai clienti di sesso maschile, ma la differenza è minima (~0,8%).
 
+# Analisi Variabili Numeriche
+
+In questa parte vedremo:
+* Analisi preliminare di tutte le variabili continue
+* Missing e imput missing
+* Eliminazione Variabili con poca varianza e duplicate
+* Outliers 
+* Standardizzazione delle variabili
+* Relazione con variabile Target
+* Relazione due variabili continue e variabile Target
+* Da quale variabile partire per analisi
+
+**Analisi preliminare tutte le variabili continue**
+Prima di iniziare analisi sulle variabili continue mi faccio delle analisi su tutte le variabili continue:Distribuzione dei missing delle variabili continue.
+* Grafico distribuzione di tutte le variabili continue 
+
+Distribuzione dei missing delle variabili continue
+Vediamo la percentuale di missing nelle variabili continue:
+```
+def distribution_m(per_analaisi_categoriche):
+    #escludo le variabili categoriche ,faccio una valutazione a parte per loro
+    non_string_cols = [nome for nome, tipo in per_analaisi_categoriche.dtypes if tipo !='string']
+    result = per_analaisi_categoriche.select([F.count(F.when(F.col(c).isNull(), c)).alias(c) for c in non_string_cols if c not in('target','ndg')]).toPandas().T.reset_index()
+    result.columns = ['Variabili', 'count']
+    countNull =spark.createDataFrame(result)
+    #Elimino le variabili che hanno zero come numero di missing
+    countNull = countNull.filter(F.col('count') > 0)
+
+    count_ = per_analaisi_categoriche.count() 
+    percent  = countNull.withColumn('perc',(F.col('count')/count_)*100)
+
+    return percent
+```
+![image](https://user-images.githubusercontent.com/18244055/231709112-ace0df6d-68f5-4cbe-b7c9-747a5dfbb7a5.png)
+
+Ci sono variabili che hanno più del 90 percento di missing. Plotto i risultati in un grafico
+
+```
+import seaborn as sns
+import matplotlib.pyplot as plt
+def distribution_m(per_analaisi_categoriche):
+    #escludo le variabili categoriche ,faccio una valutazione a parte per loro
+    non_string_cols = [nome for nome, tipo in per_analaisi_categoriche.dtypes if tipo !='string']
+    result = per_analaisi_categoriche.select([F.count(F.when(F.col(c).isNull(), c)).alias(c) for c in non_string_cols if c not in('target','ndg')]).toPandas().T.reset_index()
+    result.columns = ['Variabili', 'count']
+    countNull =spark.createDataFrame(result)
+    #Elimino le variabili che hanno zero come numero di missing
+    countNull = countNull.filter(F.col('count') > 0)
+
+    count_ = per_analaisi_categoriche.count() 
+    percent  = countNull.withColumn('perc',(F.col('count')/count_)*100)
+
+    df = percent.select('Variabili','perc').toPandas()
+    bar,ax = plt.subplots(figsize=(80,40)) # ho messo 80 perchè le variabili sono 80 con missing >0, 40 è altezza
+    ax = sns.barplot(df.Variabili, df.perc)
+    ax.axhline(50) #aggiungo una linea orizzontale al 50 percento
+    plt.title('Frequency Percenteg of missing')
+    plt.ylabel('Number of Occurrences', fontsize=5)
+    plt.xticks(rotation = 90,fontsize=30)#rotazione dei valori dell'asse delle x e ridimensionamento dei nomi,puoi mttere 45 obbliquo ma quando hai molti valori meglio 90
+    plt.xlabel('Variabili', fontsize=5)
+    plt.tight_layout()
+    plt.show()
+    return percent
+```
+![image](https://user-images.githubusercontent.com/18244055/231709643-2b01a8d9-96a0-433a-868d-ab72d3bb1293.png)
+
+Ci sono molte variabili che hanno più del 50% di missing,il 50 percento è la linea .
+
+Se voglio lo stesso grafico ma per orizzontale basta invertire :
+```
+ax = sns.barplot(df.Variabili, df.perc)
+
+#in
+ax = sns.barplot(df.perc,df.Variabili)
+```
+Lo vediamo adesso
+```
+import seaborn as sns
+import matplotlib.pyplot as plt
+def distribution_m(per_analaisi_categoriche):
+    #escludo le variabili categoriche ,faccio una valutazione a parte per loro
+    non_string_cols = [nome for nome, tipo in per_analaisi_categoriche.dtypes if tipo !='string']
+    result = per_analaisi_categoriche.select([F.count(F.when(F.col(c).isNull(), c)).alias(c) for c in non_string_cols if c not in('target','ndg')]).toPandas().T.reset_index()
+    result.columns = ['Variabili', 'count']
+    countNull =spark.createDataFrame(result)
+    #Elimino le variabili che hanno zero come numero di missing
+    countNull = countNull.filter(F.col('count') > 0)
+
+    count_ = per_analaisi_categoriche.count() 
+    percent  = countNull.withColumn('perc',(F.col('count')/count_)*100)
+
+    df = percent.select('Variabili','perc').toPandas()
+    ax = plt.figure(figsize=(40,40))
+    ax = sns.barplot(df.perc,df.Variabili) # per averlo orizzontale è stato sufficiente invertire la x con la y
+    plt.axvline(x=50,color='b', ls='--', lw=2.5, label='50% of missing')# aggiungo linea verticale del 50 percento
+    plt.title('Frequency Percenteg of missing')
+    plt.ylabel('Number of Occurrences', fontsize=10)
+    plt.yticks(fontsize=12)#ho dovuto ridurre dimenzioni dei nomi delle variabili
+    plt.xticks(rotation = 90,fontsize=30)#rotazione dei valori dell'asse delle x e ridimensionamento dei nomi,puoi mttere 45 obbliquo ma quando hai molti valori meglio 90
+    plt.xlabel('Variabili', fontsize=5)
+    plt.tight_layout()
+    plt.show()
+    return percent
+```
+![image](https://user-images.githubusercontent.com/18244055/231709845-6853060b-b61f-4600-ac62-9e372683c3d1.png)
+ 
+Ho dovuto un po’ ridurre e aumentare:
+```
+ax = plt.figure(figsize=(40,40))
+```
+e 
+```
+plt.yticks(fontsize=12)#ho dovuto ridurre dimenzioni dei nomi delle variabili
+```
+per avere un grafico un po’ leggibile
+
+
+**Grafico distribuzione di tutte le variabili continue**
+Faccio la distribuzione delle singole variabili continue,viste che sono tante per adesso faccio un grafico solo con 21 varabili numeriche,posso modificare il grafico
+```
+import seaborn as sns
+import matplotlib.pyplot as plt
+def unnamed_2(per_analaisi_categoriche):
+    non_string_cols = [nome for nome, tipo in per_analaisi_categoriche.dtypes if tipo !='string' and nome !='target']
+    prime_venti_colonne=non_string_cols[0:20] # prendo le prime 36 colonne numeriche
+
+    X = per_analaisi_categoriche.select(*prime_venti_colonne).toPandas()
+
+    sns.set_style('dark')
+    fig = plt.figure(figsize = (20,20))
+    fig.subplots_adjust(hspace = 0.30, wspace = 0.30)
+    k=0
+    for i in range(1, len(X.columns) + 1):
+        ax = fig.add_subplot(11, 4, i)
+        sns.distplot(X[X.columns[k]],color = 'teal')
+        k = k + 1
+        if k == len(X.columns): break
+    plt.tight_layout()
+    plt.show()
+```
+![image](https://user-images.githubusercontent.com/18244055/231710048-49115dd0-ddb6-4b2c-9d00-e70971e2f034.png)
+
+
+Nota :solo poche hanno una distribuzione normale ed in più i grafici sono fatti con i missing ,ancora non ho imputato i missing.Dopo per le variabili non normali fare la trasformazione logaritmica come esempio su Kaggle: https://www.kaggle.com/lasmith/house-price-regression-with-lightgbm
+
+
+**Missing e imput missing**
+Vedo distribuzione missing ed elimino se non importanti le variabili con più del 60% di missing,valuta sempre se sono importanti
+* Elimino variabili con più del 60% percento di missing
+* Inputo i missing 
+* Vedi se non cambi la distribuzione graficamente delle variabili
+
+Elimino variabili con più del 60% percento di missing
+Se voglio eliminare le variabili con più del 60 percento di missing:
+```
+def missing(df):
+    threshold = 0.60
+    result = df.select([F.count(F.when(F.col(c).isNull(), c)).alias(c) for c in df.columns if c not in('label','key')]).toPandas().T.reset_index()
+    result.columns = ['Variabili', 'count']
+    countNull =spark.createDataFrame(result)
+
+    
+    count_ = df.count() 
+    percent  = countNull.withColumn('perc',(F.col('count')/count_))
+    listdrop = percent.filter(F.col('perc')>threshold).rdd.map(lambda row : row[0]).collect()
+    print(listdrop)
+    df = df.drop(* listdrop)
+    return  df
+```
+Importante: valuta sempre quali solo le variabili che stai eliminando
+
+**Inputo i missing**
+La mediana è spesso una scelta migliore della media. La mediana garantisce che metà dei dati sia superiore al valore dato e metà dei dati sia inferiore. La media, al contrario, è vulnerabile agli outlier.
+```
+def get_imputer(df):
+        from pyspark.ml.feature import Imputer
+        float_cols = [col for col,col_type in df.dtypes if col_type in ['double', 'int','float']]
+        imputer = Imputer(inputCols=float_cols, \
+            outputCols=float_cols).setStrategy("median")
+        out_df = imputer.fit(df).transform(df)
+        return out_df 
+
+    df = get_imputer(df) 
+ ```
+
+Vedi se non cambi la distribuzione graficamente delle variabili
+Per vedere se cambia la distribuzione prima e dopo l’imputazione dei missing è meglio crearmi le tabelle imputate con il prefix,modifico la query precedente
+```
+def get_imputer(df):
+    from pyspark.ml.feature import Imputer
+    float_cols = [col for col,col_type in df.dtypes if col_type in ('double', 'integer')]
+    imputer = Imputer(inputCols=float_cols, \
+        outputCols=[f'{f}_imputer' for f in float_cols]).setStrategy("median")
+    out_df = imputer.fit(df).transform(df)
+    return out_df 
+
+df = get_imputer(df) 
+```
+Adesso faccio i grafici
+Devo prendere le stesse colonne normali e quelle inputate con la mediana
+```
+import seaborn as sns
+import matplotlib.pyplot as plt
+
+def grap(no_trasformation_1_1):
+    df = no_trasformation_1_1
+    float_cols = [col for col,col_type in df.dtypes if col_type == 'double']
+    col_inputer = [i for i in float_cols if '_imputer' in i]
+    col = [i for i in float_cols if '_imputer' not in i]
+    ll_insieme = []
+    for i in col_inputer:
+        for j in col:
+            if j in i:
+               ll_insieme.append(j),ll_insieme.append(i)
+
+    df = no_trasformation_1_1.toPandas()
+    sns.set_style('dark')
+    fig = plt.figure(figsize = (20,20))
+    # vedo solo le prime n colonne 
+    n_colonne = 10
+    ll_insieme = ll_insieme [:n_colonne ]
+
+    k=0
+    for i in range(0,len(ll_insieme)):
+        ax = fig.add_subplot(n_colonne, 2, i+1)
+        sns.distplot(df[ll_insieme[i]],color = 'teal')
+        k = k + 1
+        if k == len(ll_insieme): break
+    fig.tight_layout()
+    plt.tight_layout()
+    plt.show()
+
+```
+![image](https://user-images.githubusercontent.com/18244055/231713553-625be34a-164d-43f8-98f2-74048008211e.png)
+ 
+Ha destra hai la variabile normale a sinistra quella inputata
+
+**Grafico distribuzione di tutte le variabili continue**
+Faccio la distribuzione delle singole variabili continue,viste che sono tante per adesso faccio un grafico solo con 21 varabili numeriche,posso modificare il grafico
+```
+import seaborn as sns
+import matplotlib.pyplot as plt
+def unnamed_2(per_analaisi_categoriche):
+    non_string_cols = [nome for nome, tipo in per_analaisi_categoriche.dtypes if tipo !='string' and nome !='target']
+    prime_venti_colonne=non_string_cols[0:20] # prendo le prime 36 colonne numeriche
+
+    X = per_analaisi_categoriche.select(*prime_venti_colonne).toPandas()
+
+    sns.set_style('dark')
+    fig = plt.figure(figsize = (20,20))
+    fig.subplots_adjust(hspace = 0.30, wspace = 0.30)
+    k=0
+    for i in range(1, len(X.columns) + 1):
+        ax = fig.add_subplot(11, 4, i)
+        sns.distplot(X[X.columns[k]],color = 'teal')
+        k = k + 1
+        if k == len(X.columns): break
+    plt.tight_layout()
+    plt.show()
+```
+![image](https://user-images.githubusercontent.com/18244055/231714139-2adfb5ba-da21-45de-afc1-856374d72700.png)
+
+ 
+Nota :solo poche hanno una distribuzione normale ed in più i grafici sono fatti con i missing ,ancora non ho imputato i missing. 
+
+
+
+**Missing e imput missing**
+Vedo distribuzione missing ed elimino se non importanti le variabili con più del 60% di missing,valuta sempre se sono importanti
+* Elimino variabili con più del 60% percento di missing
+* Inputo i missing 
+* Vedi se non cambi la distribuzione graficamente delle variabili
+
+_Elimino variabili con più del 60% percento di missing_
+Se voglio eliminare le variabili con più del 60 percento di missing:
+```
+def missing(df):
+    threshold = 0.60
+    result = df.select([F.count(F.when(F.col(c).isNull(), c)).alias(c) for c in df.columns if c not in('label','key')]).toPandas().T.reset_index()
+    result.columns = ['Variabili', 'count']
+    countNull =spark.createDataFrame(result)
+
+    
+    count_ = df.count() 
+    percent  = countNull.withColumn('perc',(F.col('count')/count_)*100)
+    listdrop = percent.filter(F.col('perc')>threshold).rdd.map(lambda row : row[0]).collect()
+    print(listdrop)
+    df = df.drop(* listdrop)
+    return  df
+```
+
+Importante: valuta sempre quali solo le variabili che stai eliminando.
+
+**Inputo i missing**
+La mediana è spesso una scelta migliore della media. La mediana garantisce che metà dei dati sia superiore al valore dato e metà dei dati sia inferiore. La media, al contrario, è vulnerabile agli outlier.Importante se hai una variabile che ha tanti missing va in errore devi eliminare,con il passo precedente
+``` 
+def get_imputer(df):
+        from pyspark.ml.feature import Imputer
+        float_cols = [col for col,col_type in df.dtypes if col_type == 'double']
+        imputer = Imputer(inputCols=float_cols, \
+            outputCols=float_cols).setStrategy("median")
+        out_df = imputer.fit(df).transform(df)
+        return out_df 
+
+    df = get_imputer(df) 
+ ```
+
+**Vedi se non cambi la distribuzione graficamente delle variabili**
+Per vedere se cambia la distribuzione prima e dopo l’imputazione dei missing è meglio crearmi le tabelle imputate con il prefix,modifico la query precedente
+```
+def get_imputer(df):
+    from pyspark.ml.feature import Imputer
+    float_cols = [col for col,col_type in df.dtypes if col_type == 'double']
+    imputer = Imputer(inputCols=float_cols, \
+        outputCols=[f'{f}_imputer' for f in float_cols]).setStrategy("median")
+    out_df = imputer.fit(df).transform(df)
+    return out_df 
+
+df = get_imputer(df) 
+```
+Adesso faccio i grafici
+Devo prendere le stesse colonne normali e quelle inputate con la mediana
+```
+import seaborn as sns
+import matplotlib.pyplot as plt
+
+def grap(no_trasformation_1_1):
+    df = no_trasformation_1_1
+    float_cols = [col for col,col_type in df.dtypes if col_type == 'double']
+    col_inputer = [i for i in float_cols if '_imputer' in i]
+    col = [i for i in float_cols if '_imputer' not in i]
+    ll_insieme = []
+    for i in col_inputer:
+        for j in col:
+            if j in i:
+               ll_insieme.append(j),ll_insieme.append(i)
+
+    df = no_trasformation_1_1.toPandas()
+    sns.set_style('dark')
+    fig = plt.figure(figsize = (20,20))
+    # vedo solo le prime n colonne 
+    n_colonne = 10
+    ll_insieme = ll_insieme [:n_colonne ]
+
+    k=0
+    for i in range(0,len(ll_insieme)):
+        ax = fig.add_subplot(n_colonne, 2, i+1)
+        sns.distplot(df[ll_insieme[i]],color = 'teal')
+        k = k + 1
+        if k == len(ll_insieme): break
+    fig.tight_layout()
+    plt.tight_layout()
+    plt.show()
+
+```
+![image](https://user-images.githubusercontent.com/18244055/231714938-4d58d832-46cf-4480-a92d-b3e6b618048e.png)
+
+Ha destra hai la variabile normale a sinistra quella inputata
+
+**Eliminazione Variabili con poca varianza e duplicate**
+Dai modelli si eliminano le variabili che hanno varianza bassisima.L’ho applico al dataset con i valori missing inputati,prova a farlo anche per un dataset che non ha missing inputati:
+```
+import numpy as np
+from sklearn.feature_selection import VarianceThreshold
+
+#eliminazione variabili con  varianza zero
+# si effettua solo sulle variabili numeriche
+df = miss_imputation.toPandas()
+colonne_numeriche = df.select_dtypes([np.number]).columns
+num_const=VarianceThreshold(threshold=0)
+num_const.fit(df[colonne_numeriche])
+variabili_numeriche_con_zero_variance = list(set(df[colonne_numeriche].columns) - set(colonne_numeriche[num_const.get_support()]))
+print(f'variabili con varianza zero = {variabili_numeriche_con_zero_variance}')
+```
+mi ha restituito una lista contenente un elenco di variabili
+```
+variabili con varianza zero = ['TRANSACTIONAL_DATA_USCITE_occasional_incomes_model_amount_sum_feature_over_12month', 'TRANSACTIONAL_DATA_USCITE_occasional_incomes_model_amount_count_feature_over_12month', 'TRANSACTIONAL_DATA_USCITE_occasional_incomes_model_amount_max_feature_over_12month', 'TRANSACTIONAL_DATA_USCITE_occasional_incomes_model_amount_90_perc_feature_over_12month', 'TRANSACTIONAL_DATA_USCITE_occasional_incomes_model_amount_sd_feature_over_12month', 'TRANSACTIONAL_DATA_USCITE_occasional_incomes_model_amount_median_feature_over_12month']
+```
+Posso eliminare anche le variabili che hanno un solo valore :
+```
+#eliminazione di colonne che contengono quasi un solo valore
+# sono quelle variabili che hanno un valore pari al 99% del totale
+
+soglia =0.999 # puoi ridurre la soglia
+variabili_quasi_costanti=[]
+num_row = df.shape[0]
+for col in df.columns:
+    top_val = (df[col].value_counts()/num_row).sort_values(ascending=False).values[0]
+    if top_val >= soglia:
+        variabili_quasi_costanti.append(col)
+```
+mi restituisce un elenco
+```
+variabili costanti = ['TRANSACTIONAL_DATA_ENTRATE_insurance_model_amount_median_feature_over_12month', 'TRANSACTIONAL_DATA_ENTRATE_taxes_model_amount_median_feature_over_12month', 'TRANSACTIONAL_DATA_USCITE_legals_model_amount_max_feature_over_12month', 'TRANSACTIONAL_DATA_USCITE_legals_model_amount_median_feature_over_12month', 'TRANSACTIONAL_DATA_USCITE_legals_model_amount_90_perc_feature_over_12month', 'TRANSACTIONAL_DATA_USCITE_occasional_incomes_model_amount_max_feature_over_12month', 'TRANSACTIONAL_DATA_USCITE_occasional_incomes_model_amount_sum_feature_over_12month', 'TRANSACTIONAL_DATA_USCITE_occasional_incomes_model_amount_sd_feature_over_12month', 'TRANSACTIONAL_DATA_USCITE_occasional_incomes_model_amount_count_feature_over_12month', 'TRANSACTIONAL_DATA_USCITE_occasional_incomes_model_amount_median_feature_over_12month', 'TRANSACTIONAL_DATA_USCITE_occasional_incomes_model_amount_90_perc_feature_over_12month', 'TRANSACTIONAL_DATA_USCITE_school_and_education_model_amount_max_feature_over_12month']
+```
+anche queste variabili posso essere eliminate.
+Ci potrebbero essere variabili duplicate,contenete le stesse info.
+```
+# dupicazione di colonne (colonne uguali) questa temo che possa esplodere con dataset molto grandi
+#non ho capito se ti restituisce le due  colonne duplicate o le colonne che sono duplicate ad altre verifica
+X_train_transposed = df.T
+dup_cols=X_train_transposed[X_train_transposed.duplicated()].index.tolist()
+print(f'variabili duplicate ={dup_cols}')
+    
+return spark.createDataFrame(df[dup_cols])
+```
+ti restituisce un elenco di variabili che hanno gli stessi valori in questo caso eliminane una delle due.
+
+
+ **OUTLIERS**
+Alla fine se vuoi una funzione che ti elimina tutte le righe delle colonne che sono degli outliers con questa funzione risolvi tutto la vedi nell’esempio 3.Vedi anche il secondo metodo che utilizza dei dizionari per cui posso utilizzare per creare delle nuove colonne.
+In questo argomento vedremo :
+* Come identificare gli outliers graficamente 
+* Outliers di molte variabili 
+* Filtrare tutte le variabili con outliers
+Vedi tutti è tre gli esempi sono fondamentali, il terzo è quello che ti automatizza tutto,uso questo terzo metodo.
+**Come identificare gli outliers graficamente**
+I valori anomali sono punti di dati in un set di dati che si trovano lontano dagli altri punti dati. L’identificazione di valori anomali è uno dei passaggi principali nella preparazione dei dati nella scienza dei dati. Più errori si hanno nel set di dati più l'asimmetria si ha nei modelli predittivi.
+In questo post ho intenzione di mostrarvi come Spark ci consente di rilevare i valori anomali in un set di dati.
+Per fare ciò, ho scelto il set di dati Titanic che ho ricevuto da Kaggle.com
+Dopo aver scaricato il set di dati e attivato Spark 2.2 con Spark Notebook e poi inizializzato Spark Session, ho creato un Dataframe:
+```
+import os
+from pyspark import SparkContext
+from pyspark.sql import SQLContext
+import pyspark.sql.functions as F
+import pandas as pd
+from pyspark.sql.types import StringType, StructField, StructType, IntegerType, DoubleType
+
+os.environ['SPARK_HOME'] = "/MioLavoro/Programmi/spark-2.4.0-bin-hadoop2.7"
+
+sc = SparkContext("local[*]", "Simple App")
+sc.setLogLevel('WARN')
+sc.setLogLevel('OFF')
+spark = SQLContext(sc)
+
+mySchema = StructType([StructField("PassengerId", IntegerType(), True)
+                       , StructField("Survived", IntegerType(), True)
+                       , StructField("Pclass", IntegerType(), True)
+                       , StructField("Name", StringType(), True)
+                       , StructField("Sex", StringType(), True)
+                       , StructField("Age", DoubleType(), True)
+                       , StructField("SibSp", IntegerType(), True)
+                       , StructField("Parch", IntegerType(), True)
+                       , StructField("Ticket", StringType(), True)
+                       , StructField("Fare", DoubleType(), True)
+                       , StructField("Cabin", StringType(), True)
+                       , StructField("Embarked", StringType(), True)])
+#First load dataframe by schema
+titanic_train = pd.read_csv("/MioLavoro/R-gui/titanic_train.csv")
+titanic = spark.createDataFrame(titanic_train, mySchema)
+
+titanic.show()
+titanic.printSchema()
+```
+![image](https://user-images.githubusercontent.com/18244055/231715704-0db057e6-f2e0-4287-b973-4d3d85696929.png)
+
+seleziono  la feature "Fare" e vedere il riepilogo delle statistiche di base quali: min, max, media e così via:
+```
+fare = titanic.select('Fare').describe()
+fare.show()
+```
+![image](https://user-images.githubusercontent.com/18244055/231715790-809198f0-38ae-4d19-b720-917e632d4b05.png)
+
+Nonostante l'enorme variazione indicata da Intervallo da 0 a 512, la sua Media è solo 32. Ciò significa che se li si ordina su un asse, la maggior parte di essi si radunerà nella parte sinistra.
+Per ottenere una migliore comprensione, lascia che disegni un grafico a dispersione per osservare la dispersione. Per disegnare un grafico a dispersione in Spark Notebook è necessario un set di dati e due colonne come asse X e Y, quindi inserire la classe **ScatterPlot**:
+```
+perPlot = titanic.groupBy('Fare').count().orderBy('Fare')
+perPlotPandas = perPlot.toPandas()
+
+perPlotPandas.plot.scatter(x='Fare', y='count', c='DarkBlue')
+plt.show()
+```
+![image](https://user-images.githubusercontent.com/18244055/231716186-6fa922fd-2c29-40d0-b489-4648f79f6910.png)
+ 
+Come puoi vedere, oltre il 90% dei record è inferiore a 100 e i valori anomali sono esposti nella parte destra.
+Poiché mi baso sulla misurazione numerica più della visualizzazione, ho intenzione di eseguire un bucketize dei record per misurare la distribuzione. Dividiamo i record in 5 bins nell'intervallo da 0 a 100, tra 100 a 200, da 200 a 300, da 300 a 400 e oltre i 400:
+```
+from pyspark.ml.feature import Bucketizer
+# Transform original data into its bucket index.
+bucketedData = bucketizer.transform(titanic)
+bucketedData.show()
+
+bucketedData.groupBy('bucketedFare').count().show()
+```
+![image](https://user-images.githubusercontent.com/18244055/231716299-5283f3c4-969e-4477-a082-700d0fdec95b.png)
+
+OK. circa il 90% dei record si trova nel bucket0 che dimostra la trama di scatter.
+Ora abbiamo scoperto che il nostro set di dati è infetto da valori anomali. Ma quali dati devono essere considerati come valori anomali? Hai più opzioni. Dato che questo post è incentrato su Spark, intendo usare un'opzione che Spark fornisce 
+
+L’ "approxquantile" per calcolare IQR. Se hai lavorato con Box Plot sai cosa sto per dire.
+Se si dispone un set di dati ordinati , la prima metà dei dati viene chiamata Mediana (o Q2 nel contesto di IQR). Quindi dividere il set di dati in base alla Mediana:
+* Q1 è la metà della prima metà (25%).
+* Q3 è il terzo quartileè la metà della seconda metà (75%).
+L'intervallo interquartile (IQR) è = Q3 - Q1
+ 
+![image](https://user-images.githubusercontent.com/18244055/231716473-b33f111a-16a6-47ac-93c6-c65408cb9a18.png)
+
+Una volta trovato IQR, Q1, Q3, calcoliamo i limiti e i dati fuori da questo limite sono potenzialmente anomali:
+
+* limite inferiore: Q1 - 1,5 * IQR
+* confine superiore: Q3 + 1,5 * IQR
+
+quindi chiamiamo il metodo "approxquantile" con i seguenti parametri:
+
+1. col: String: i nomi delle colonne numeriche
+2. Array [Double]: un elenco di probabilità quantili Ogni numero deve appartenere a [0, 1]. Ad esempio 0 è il minimo, 0.5 è la mediana, 1 è il massimo
+3. relativeError: la precisione del target relativo da raggiungere (maggiore o uguale a 0). Se impostato su zero, vengono calcolati i quantili esatti, che potrebbero essere molto costosi. Si noti che i valori superiori a 1 sono accettati ma danno lo stesso risultato di 1.
+Infine filtriamo i record fuori dal limite:
+```
+from pyspark.sql import DataFrameStatFunctions as statFunc
+q1_q3 = statFunc(titanic).approxQuantile( "Fare", [0.25, 0.75], 0)
+```
+
+Ho messo 0 alla fine ,in modo che mi restituisca i valori dei Quantili esatti e non approssimati.
+Se adesso printo
+```
+print q1_q3
+```
+![image](https://user-images.githubusercontent.com/18244055/231716646-91b42c92-9e47-405a-bf9e-cb6bb6b7a7c4.png)
+ 
+Per estrarre il primo quantile 
+```
+q1_q3[0]
+q1_q3[1]
+```
+![image](https://user-images.githubusercontent.com/18244055/231716771-6102ed41-3a31-4158-9950-4193bd16343e.png)
+ 
+Adesso mi calclo IQR e il limite inferiore e superiore
+**IQR = Q3 - Q1**
+Il limite inferiore e superiore
+**Low = Q1 - 1,5 * IQR**
+**Up = Q3 + 1,5 * IQR**
+calcolati in Pyspark
+```
+IQR = q1_q3[1] - q1_q3[0]
+low = q1_q3[0] - (1.5 * IQR)
+up = q1_q3[1] + (1.5 * IQR)
+```
+![image](https://user-images.githubusercontent.com/18244055/231716990-fe237199-51ed-4c9c-b757-0609494e5e7b.png)
+
+Ora costruiamo il dataframe senza outlier ,eliminando i valori sotto il numero inferiore e quelli sopra il limite superioree  tracciamo di nuovo il plot:
+```
+titanic = titanic.filter((F.col('Fare') > low) & (F.col('Fare') < up))
+perPlot = titanic.groupBy('Fare').count().orderBy('Fare')
+perPlotPandas = perPlot.toPandas()
+perPlotPandas.plot.scatter(x='Fare', y='count', c='DarkBlue')
+plt.show()
+```
+![image](https://user-images.githubusercontent.com/18244055/231717065-262feb7f-8e28-4cb0-b2de-ef44ab85dc33.png)
+
+Come puoi vedere i punti dati maggiori di 65 sono considerati come valori anomali.
+Si prega di notare che ho intenzione di mostrare la capacità di Spark di rilevare valori anomali ma trattare i valori anomali e quale approccio è migliore è la tua arte.
+
+**2.Outliers di molte variabili** 
+Parto dal DataFrames titanic che ho caricato prima
+![image](https://user-images.githubusercontent.com/18244055/231717163-89f4d0ce-096d-4bda-bd72-eacb36579cd3.png)
+
+come visto prima rivedo i tipi delle colonne:
+titanic.printSchema()
+
+ 
+lo faccio solo per 3  fetures:
+
+lista = ['Fare', 'Age']
+
+mi sono creato una lista contenente i loro nomi. Calcolo i valori anomali solo per queste colonne.
+Mi calcolo Q1 e Q3 con approxQuantile come fatto prima , però lo faccio per tutte le colonne della lista.
+N:B: quello che vedi da adesso in poi lo devi imparare bene , perché è spettacolare su come lavorare con i dizionari e con Pyspark:
+bounds = {
+    c: dict(
+        zip(["q1", "q3"], titanic.approxQuantile(c, [0.25, 0.75], 0))#sono due liste che vengono zippate
+    )
+    for c in titanic.columns if c in lista
+}
+
+Questo mi crea un dizionario contenente il Q1 e Q3 per ogni ferature della lista
+ 
+Adesso aggiungo i valori 
+Low = Q1 - 1,5 * IQR
+Up = Q3 + 1,5 * IQR
+Al dizionario bounds che  mi sono creato:
+
+for c in bounds:
+    print c
+    iqr = bounds[c]['q3'] - bounds[c]['q1']
+    bounds[c]['lower'] = bounds[c]['q1'] - (iqr * 1.5)#aggiungo al dizionario lower ed il suo valore
+    bounds[c]['upper'] = bounds[c]['q3'] + (iqr * 1.5)#aggiungo al dizionario upper ed il suo valore
+
+ 
+Adesso mi creo tante colonne per quante sono quelle nella lista ,con _out finale, in cui valgono 1 per le righe per quella colonna outliers.
+
+titanic = titanic.select(
+    "*",#seleziona tutte le colonne del Dataframes 
+    *[
+        F.when(
+            F.col(c).between(bounds[c]['lower'], bounds[c]['upper']),
+            0
+        ).otherwise(1).alias(c+"_out")
+        for c in titanic.columns if c in lista
+    ] #aggiungo le nuove colonne
+)
+
+
+  
+adesso dovrei filtrare le nuove colonne valorizzate a 0, che non sono i valori anomali:
+titanic = titanic.filter((F.col('Age_out') == 0) & (F.col('Fare_out') == 0))
+
+N:B: Verifica sempre quante righe hai eliminato
+ 
+3.Filtrare tutte le variabili con outliers
+La parte di prima la posso ulteriormente automatizzare senza crearmi delle variabili dummy e poi mettere nel filter tutte le colonne.
+
+from pyspark.sql.functions import *
+from functools import reduce
+from operator import and_ ,or_
+import pyspark.sql.functions as F
+
+scelgo le variabili su cui voglio calcolare gli outliers:
+
+variabili = ['Age', 'Fare']
+
+
+posso mettere tutte le colonne numeriche che voglio ,ricordati non devi avere dei missing nei dati
+
+def iqr_filter(df, cols, relativeError=0):
+    # Find quantiles
+    quantiles = (df.approxQuantile(cols, [0.25, 0.5, 0.75], relativeError))
+    # Creo upper e lover
+    upper = [q3 + 1.5 * (q3 - q1) for q1, _, q3 in quantiles]
+    low = [q1 - 1.5 * (q3 - q1) for q1, _, q3 in quantiles]
+    # creo le due espressioni da mettere nella where
+    expr  = reduce(and_, [col(c) > t for c, t in zip(cols, low)])
+    expr2  = reduce(and_, [col(c) < t for c, t in zip(cols, upper)])
+    # Filter
+    return df.where(expr &expr2)
+
+
+Adesso la  applico al datafames
+
+dataframesFiltrato = iqr_filter(dataF,variabili)
+
+Vediamolo pezzo per pezzo :
+quantiles = (df.approxQuantile(cols, [0.25, 0.5, 0.75], relativeError))
+mi restituisce 
+[[6.0, 24.0, 35.0], [7.8958, 14.4542, 31.0]]
+è una lista di liste in cui la prima contiene il q1 =6.0 della variabile Age, la mediana =24 e q3 =35 ,mentre la seconda lista contiene i valori della variabile Fare 
+
+upper = [q3 + 1.5 * (q3 - q1) for q1, _, q3 in quantiles]
+low = [q1 - 1.5 * (q3 - q1) for q1, _, q3 in quantiles]
+
+
+mi restituiscono I valori upper e low delle due variabili
+upper = [78.5, 65.6563]
+low = [-37.5, -26.7605]
+
+Adesso con reduce mi calcolo un tipo nuovo prima per il low
+expr  = reduce(and_, [col(c) > t for c, t in zip(cols, low)])
+Column<b'((Age > -37.5) AND (Fare > -26.7605))'>
+Adesso per gli upper
+expr2  = reduce(and_, [col(c) < t for c, t in zip(cols, upper)])
+Column<b'((Age < 78.5) AND (Fare < 65.6563))'>
+E alla fine con queste due espressioni le posso mettere nella where
+df.where(expr &expr2)
+
+Filtare righe partendo da una lista di liste
+Posso utilizzare questo metodo per filtare dei valori Esempio se mi creo una lista di liste con valori scelti da me
+thresholds2 = [[-37.5,78.5],[-26.7605,65.6563]]
+expr  = reduce(and_, [col(c) > t for c, t in zip(variabili, [item[0] for item in thresholds2])])
+
+Column<b'((Age > -37.5) AND (Fare > -26.7605))'>
+Posso mettere anche un or 
+
+expr2  = reduce(or_, [col(c) < t for c, t in zip(variabili, [item[1] for item in thresholds2])])
+Column<b'((Age < 78.5) OR (Fare < 65.6563))'>
+e poi le metto in where
+df.where(expr &expr2)
+
+
+
+
+
+
+
+
+
+Standardizzazione delle Varibili
+Quando standardizzare i dati:
+1- PRIMA DELLA PCA:
+Nell'analisi dei componenti principali, le funzionalità con varianze elevate / ampie gamme, ottengono più peso rispetto a quelle con varianza bassa e, di conseguenza, finiscono per dominare illegalmente i primi componenti principali (componenti con la varianza massima). Ho usato la parola "Illegittimamente" qui, perché la ragione per cui queste caratteristiche hanno variazioni elevate rispetto alle altre è solo perché sono state misurate su scale diverse.La standardizzazione può impedirlo, dando lo stesso peso a tutte le features.
+2- PRIMA DEL CLUSTER:
+I modelli di clustering sono algoritmi basati sulla distanza, al fine di misurare le somiglianze tra osservazioni e cluster di moduli usano una metrica della distanza. Pertanto, le funzionalità con intervalli elevati avranno un'influenza maggiore sul clustering. Pertanto, è richiesta la standardizzazione prima di creare un modello di clustering.
+3- PRIMA DI KNN:
+k-nn è un classificatore basato sulla distanza che classifica le nuove osservazioni in base a misure di somiglianza (ad es. metriche della distanza) con osservazioni etichettate del set di addestramento. La standardizzazione fa sì che tutte le variabili contribuiscano equamente alle misure di somiglianza.
+4- PRIMA DI SVM
+Support Vector Machine cerca di massimizzare la distanza tra il piano di separazione e i vettori di supporto. Se una features ha valori molto grandi, dominerà su altre features quando si calcola la distanza. Quindi la standardizzazione dà a tutte le caratteristiche la stessa influenza sulla metrica della distanza.
+5- PRIMA DI MISURARE L'IMPORTANZA VARIABILE NEI MODELLI DI REGRESSIONE (anche la Logistica)
+È possibile misurare l'importanza delle variabili nell'analisi di regressione, adattando un modello di regressione utilizzando le variabili indipendenti standardizzate e confrontando il valore assoluto dei loro coefficienti standardizzati. Ma se le variabili indipendenti non sono standardizzate, il confronto dei loro coefficienti diventa insignificante.
+6- PRIMA DELLA REGRESSIONE DI LASSO E RIDGE
+Le regressioni di LASSO e Ridge pongono una penalità sull'entità dei coefficienti associati a ciascuna variabile. E la scala delle variabili influenzerà la penalità che verrà applicata ai loro coefficienti. Perché i coefficienti di variabili con varianza elevata sono piccoli e quindi meno penalizzati. Pertanto, è necessaria la standardizzazione prima di adattare entrambe le regressioni.
+Quando non standardizzare i dati.
+1-MODELLI DI REGRESSIONE LOGISTICA E BASATI SU ALBERI
+Gli algoritmi di regressione logistica e basati su albero come Albero decisionale, Foresta casuale e potenziamento del gradiente, non sono sensibili all'entità delle variabili. Quindi la standardizzazione non è necessaria prima di montare questo tipo di modelli.Anche se in casi di Regressione per gli alberi ha funzionato scalere le feature.
+Ecco l’articolo letto:
+Ha condotto un buon caso di studio su come l'errore di classificazione viene drasticamente ridotto applicando la standardizzazione e la normalizzazione dei dati delle features. Funzionerà nella maggior parte dei problemi di previsione dell'apprendimento supervisionato.
+Tuttavia, ho avuto alcuni problemi quando l'applicazione di questo tipo di pre-elaborazione ha effettivamente aumentato il rapporto di errore (cosa interessante che ha influenzato i modelli di albero di aumento del gradiente più importanti - xgboost e lightgbm). Pertanto ho imparato a provare sempre alcuni esperimenti con e senza funzionalità di normalizzazione / ridimensionamento per vedere come funziona per un problema specifico.Quindi nel caso di Regressione anche se usi Alberi fai una prova anche scalando le variabili. Per la classificazione ho visto ,puoi vedere documento lightGBM è ininfluente.
+La  standardization delle features va fatta post imputazione dei missing.
+Prometeia: per il modello credit Ras ha inputato i missing con la mediana e poi standardizzato:
+Il primo passo che hanno fatto è elimnare le variabili con più del 55% di missing:
+
+def missing(dropColumns):
+    result = dropColumns.select([F.count(F.when(F.col(c).isNull(), c)).alias(c) for c in dropColumns.columns if c not in('label','key')]).toPandas().T.reset_index()
+    result.columns = ['Variabili', 'count']
+    countNull =spark.createDataFrame(result)
+    count_ = dropColumns.count() 
+    percent  = countNull.withColumn('perc',(F.col('count')/count_)*100)
+    listdrop = percent.filter(F.col('perc')>55).rdd.map(lambda row : row[0]).collect()
+    print(listdrop)
+    df = dropColumns.drop(* listdrop)
+    return  df
+
+
+poi inputato i missing con la mediana:
+
+def fill_missing_with_median(drop_na_null_cols):
+    '''
+    Fills missing values with median value
+    '''
+    def get_imputer(df):
+        from pyspark.ml.feature import Imputer
+        float_cols = [col for col,col_type in df.dtypes if col_type == 'double']
+        imputer = Imputer(inputCols=float_cols, \
+            outputCols=float_cols).setStrategy("median")
+        out_df = imputer.fit(df).transform(df)
+        return out_df 
+
+
+
+
+
+
+poi standardizzato :
+
+def min_max_scaled(Vector_Assembler):
+    VectorAssembler = Vector_Assembler
+
+    def add_min_max_scaler(df, input_col='correlation_features', \
+                           output_col='scaled_features'):
+
+        from pyspark.ml.feature import MinMaxScaler 
+
+        scaler = MinMaxScaler(inputCol=input_col, outputCol=output_col)
+        model = scaler.fit(df)
+        out_df= model.transform(df)
+        print(scaler.getMax(),scaler.getMin())
+        return out_df
+
+    return add_min_max_scaler(VectorAssembler)
+
+
+Nota: la standardizzazione che funziona meglio è quella che :
+
+ 
+Verifica se MinMaxScaler fa qesto di pyspark.
+Attento : il metodo usato da Prometeia non va bene per un modello di Classificazione,una volta che hanno scalato dividono il train dal test e validation ,ma cosi non va bene,il metodo che devi fare e scalare post divisione train ,test e validation ,fai apprendere lo scaler sul train e lo applichi a test e validation.
+Ecco come  Fa Manuel che è la cosa giusta.
+
+label_col = 'label'
+features_col = [col for col in sdf.columns if col != label_col]
+
+# Assembly the vector column (this is required by StandardScaler and other components)
+assembler = VectorAssembler(inputCols=features_col, outputCol='features')
+sdf = assembler.transform(sdf)
+metadata = sdf.schema['features'].metadata  # Take the metadata with the original column names
+
+
+La prima cosa che fa è predere tutto il DataFrames Spark è mette le variabili in un VectorAssembler.
+
+
+
+
+
+Dopo splitta train e test e validation
+
+# Split train/validation/test sets in a stratified way (with Spark)
+sdf_train, sdf_test = model_selection.train_test_split(sdf, test_size=0.20, stratify_col=label_col)
+sdf_train, sdf_val = model_selection.train_test_split(sdf_train, test_size=0.25, stratify_col=label_col)
+
+
+poi Scala sul training:
+
+# Standardize features
+scaler = StandardScaler(inputCol='features', outputCol='scaledFeatures', withStd=True, withMean=True)
+scaler_fit = scaler.fit(sdf_train)  # Fit on the training set
+sdf_train = scaler_fit.transform(sdf_train)
+
+infine applica sul test e validation quello che ha imparato dal training.Questo è fondamentale, è il modo giusto ,non devi rifare il fit su validation e il test e applicare ,ma applicare l’ equazione del test.
+
+sdf_val = scaler_fit.transform(sdf_val)
+sdf_test = scaler_fit.transform(sdf_test)
+
+
+Per estrarre il nome delle colonne per poi metterle nel modello basta che fai:
+
+def extract(row):
+    return (row.cust_segment_cd_desc,row.cust_prof_activity_cd_desc,row.ndg_province,row.label, )+tuple(row.scaledFeatures.toArray().tolist())
+
+final_data = scaledData.select("cust_segment_cd_desc","cust_prof_activity_cd_desc","ndg_province","label","scaledFeatures").rdd.map(extract).toDF(["cust_segment_cd_desc","cust_prof_activity_cd_desc","ndg_province","label"] + double_cols)
+
+
+
+la perte importante è row.scaledFeatures che avevi messo nello StandarScaler come output outputCol="scaledFeatures".
+
+Quidi se applichi dopo il VectoAssembler delle trasformazioni di Spark ml devi ricordariti l’output e quindi usare questo metodo di estrazione delle variabili
+
+
+
+
+Tipi di Scaler
+Nota: Alla fine i due scaling che non sono condizionati dalla presenza degli outliers sono :
+•	RobustScaler
+•	QuantileTrasformer
+
+Vediamo i diversi tipi di scaler.
+Ogni trasformazione viene tracciata mostrando due funzioni trasformate, con il diagramma a sinistra che mostra l'intero set di dati e la destra ingrandita per mostrare il set di dati senza i valori anomali marginali. Una grande maggioranza dei campioni è compattata in un intervallo specifico, [0, 10] per il reddito mediano e [0, 6] per il numero di famiglie. Nota che ci sono alcuni valori anomali marginali (alcuni blocchi hanno più di 1200 famiglie). Pertanto, una pre-elaborazione specifica può essere molto utile a seconda dell'applicazione. Di seguito, presentiamo alcune intuizioni e comportamenti di tali metodi di pre-elaborazione in presenza di valori anomali marginali.
+ 
+il grafico a sinistra è uno zoom di quello a destra.
+StandardScaler
+StandardScaler rimuove la media e ridimensiona i dati in base alla varianza dell'unità. Tuttavia, gli outlier hanno un'influenza nel calcolare la media empirica e la deviazione standard che riducono l'intervallo dei valori delle caratteristiche come mostrato nella figura a sinistra in basso. Si noti in particolare che poiché i valori anomali su ciascuna caratteristica hanno dimensioni diverse, la diffusione dei dati trasformati su ciascuna caratteristica è molto diversa: la maggior parte dei dati si trova nell'intervallo [-2, 4] per la caratteristica di reddito mediano trasformata mentre la stessa i dati vengono compressi nell'intervallo più piccolo [-0,2, 0,2] per il numero trasformato di famiglie.
+
+ 
+StandardScaler non può quindi garantire scale di caratteristiche bilanciate in presenza di valori anomali.
+
+ 
+
+MinMaxScaler
+MinMaxScaler ridimensiona il set di dati in modo tale che tutti i valori delle funzionalità siano compresi nell'intervallo [0, 1], come mostrato nel riquadro di destra in basso. Tuttavia, questo ridimensionamento comprime tutti gli inlier nell'intervallo ristretto [0, 0,005] per il numero trasformato di famiglie.
+Come StandardScaler, MinMaxScaler è molto sensibile alla presenza di valori anomali.
+
+ 
+
+ 
+
+
+Questa trasformazione è la meno indicata ,era quella usata Da Renzo nelle serie,come vedi riduce molto la varianza ,quindi meglio non usarla.
+
+
+Normalizer
+Il normalizzatore ridimensiona il vettore per ogni campione in modo che abbia una norma unitaria, indipendentemente dalla distribuzione dei campioni. Può essere visto su entrambe le figure sottostanti in cui tutti i campioni sono mappati sul cerchio unitario. Nel nostro esempio le due funzionalità selezionate hanno solo valori positivi; pertanto i dati trasformati si trovano solo nel quadrante positivo. Questo non sarebbe il caso se alcune caratteristiche originali avessero un mix di valori positivi e negativi.
+
+ 
+
+RobustScaler
+A differenza dei precedenti scaler, le statistiche di centratura e ridimensionamento di questo scaler si basano su percentili e non sono quindi influenzate da un numero limitato di valori anomali marginali molto grandi. Di conseguenza, l'intervallo risultante dei valori delle feature trasformate è maggiore rispetto ai precedenti scaler e, cosa ancora più importante, sono approssimativamente simili: per entrambe le feature la maggior parte dei valori trasformati si trova in un intervallo [-2, 3] come si vede nello zoom- in figura. Si noti che gli stessi valori anomali sono ancora presenti nei dati trasformati. Se è desiderabile un ritaglio anomalo separato, è necessaria una trasformazione non lineare (vedere di seguito).
+
+ 
+
+
+QuantileTransformer (uniform output)
+
+[QuantileTransformer applica una trasformazione non lineare in modo tale che la funzione di densità di probabilità di ciascuna caratteristica sia mappata su una distribuzione uniforme. In questo caso, tutti i dati saranno mappati nell'intervallo [0, 1], anche gli outlier che non possono più essere distinti dagli inlier.](https://scikit-learn.org/stable/auto_examples/preprocessing/plot_all_scaling.html#quantiletransformer-uniform-output)
+
+[Come RobustScaler, QuantileTransformer è robusto per i valori anomali, nel senso che l'aggiunta o la rimozione di valori anomali nel set di addestramento produrrà all'incirca la stessa trasformazione sui dati dati. Ma contrariamente a RobustScaler, QuantileTransformer farà anche collassare automaticamente qualsiasi valore anomalo impostandoli sui limiti di intervallo definiti a priori (0 e 1).](https://scikit-learn.org/stable/auto_examples/preprocessing/plot_all_scaling.html#quantiletransformer-uniform-output)
+
+ 
+
+
+
+
+
+
+
+
+
+
+Relazione con variabile Target
+Prendo alcune variabili e vedo la relazione con la variabile Target.
+import seaborn as sns
+import matplotlib.pyplot as plt
+sns.set()   
+sns.set_style('whitegrid')
+# https://arabicprogrammer.com/article/88922313914/
+df = complete_2019_distinct_df.select('label','min_mesi_erogazione_pp','acct_mindt_finanziamenti','trans_cc_neg_prelievi_l1m_n','trans_cc_neg_prelievi_l3m_n')
+X = df.toPandas()
+y = X.pop('label')
+X = X.to_numpy()
+
+fig, axes = plt.subplots(1, X.shape[1], figsize=(15, 4))
+for i in range(X.shape[1]):
+    for label in (0, 1):
+        sns.kdeplot(X[y == label, i], label=str(label), ax=axes[i])
+    axes[i].legend(title='class')
+    axes[i].set_xlabel('Feature x[{}]'.format(i))
+    axes[i].set_ylabel('Density')
+
+plt.tight_layout()
+plt.show()
+
+ 
+
+
+
+
+
+
+
+
+
+Prendo ad esempio 2 variabili continue e vedo la relazione con variabile target:
+
+import matplotlib.pyplot as plt
+import seaborn as sns
+def numeric(complete_2019_distinct_df):
+
+    colonne =['tan_last_pp','n_mesi_residui_last_pp','label']
+    df =complete_2019_distinct_df.select(*colonne).fillna(0).toPandas()
+
+    colonne.remove('label') 
+    rows, cols = len(colonne), 2 #numero di righe quante seono le variabili e numero di colonne 2
+    fig, ax = plt.subplots(rows, cols,
+                        sharex='row', 
+                        sharey='col', figsize=(15,8))
+
+    fig.tight_layout(pad=3.0)
+    rr = range(len(colonne))
+    for row in zip(rr,colonne):
+        for col in range(2):
+            if col == 0:
+                ax[row[0], col].twinx().twiny()
+                #.set_title(row[1], fontsize='large', loc='center', y=1.10)#con y =1.0 evito la sovrapposizione del titolo con le misure
+                sns.kdeplot(df[row[1]][df.label == 1], color="darkturquoise", shade=True,Label='si')
+                sns.kdeplot(df[row[1]][df.label == 0], color="lightcoral", shade=True,Label='no')
+                plt.legend() 
+
+            if col == 1:
+                ax[row[0], col].twinx().twiny().set_title(row[1], fontsize='large')
+                sns.violinplot(x='label', y=df[row[1]], data=df,legend_out=False) # metto .twinx() e twiny altrimenti i due grafici hanno le stesse scale e non vanno bene
+    fig.tight_layout() 
+    plt.show()
+
+ 
+Questi grafici però non ti dicono molto una cosa che puoi fare è analizzare una variabile vs la target.
+Bucketizzo la variabile continua in 6 o più bucket e conto la propozione di 1 all’interno dei singoli bucket
+def quantile(base_model_1, complete_2019_distinct_df):
+    from pyspark.ml.feature import QuantileDiscretizer
+    
+
+    features = ['numero_mesi_erogazione_last_pp']
+    df = complete_2019_distinct_df.select(features)
+
+    steps = QuantileDiscretizer(numBuckets=6,inputCol='numero_mesi_erogazione_last_pp',outputCol='discretized')\
+        .fit(df).transform(df)
+
+    rr = steps.groupby('discretized').agg(
+        F.min('numero_mesi_erogazione_last_pp').alias('min'),
+        F.max('numero_mesi_erogazione_last_pp').alias('max'),
+        F.count("*").alias('n'),
+        (F.sum('label') /F.count("*")).alias('label')
+    )
+
+    return rr
+
+ 
+Come vedi nel primo bucket che va da 0.03 a 12 ho un probabilità di 1 pari al 9%.Se vedi è decresente man mano che aumentanoi mesi.
+
+N:B prova a fare più bucket più di 6,vedi se ci sono picchi o meno cosi si affoga un po’ tutto
+
+
+
+
+
+
+
+
+Posso fare un grafico che ho trovato in un librto.Prima cosa devi trasformare la variabile continua in intero:
+
+import matplotlib.pyplot as plt
+import seaborn as sns
+import pandas as pd
+import numpy as np
+import matplotlib.ticker as plticker
+def numeric_1(complete_2019_distinct_df):
+
+    colonne =['tan_last_pp','n_mesi_residui_last_pp','label']
+    df =complete_2019_distinct_df.select(*colonne).fillna(0)\
+        .withColumn('tan_last_pp',F.col('tan_last_pp').cast('integer')).toPandas()
+    plot_prob_progression(df.tan_last_pp, df.label ,x_intervals=10,use_quartiles=True, xlabel='Tan ultimo Prestito',title='Probability of Tan ultimo Prestito', mean_line=True)
+    plt.tight_layout()
+    plt.show()
+    return None
+
+Metto in relazione la variabile target con la variabile 'tan_last_pp'
+ 
+La probabilità più alta del 8% la ho tra i tan 5-6%.
+Questa la funzione plot_prob_progression
+def plot_prob_progression(x, y, x_intervals=7, use_quartiles=False,\
+                          xlabel=None, ylabel=None, title=None, model=None, X_df=None, x_col=None,\
+                         mean_line=False, figsize=(12,6), x_margin=0.01):
+    if isinstance(x, list): x = np.array(x)
+    if isinstance(y, list): y = np.array(y)
+    if (not isinstance(x, (str, pd.core.series.Series, np.ndarray))) or (not isinstance(y, (str, pd.core.series.Series, np.ndarray))):
+        raise Exception("x and y must be either lists, pandas series or numpy arrays. x can be string when dataset is provided seperately")
+    if (isinstance(x, (pd.core.series.Series, np.ndarray)) and (len(x.shape) != 1)) or ((isinstance(y, (pd.core.series.Series, np.ndarray))) and (len(y.shape) != 1)):
+        raise Exception("x and y must have a single dimension")
+    if (isinstance(x_intervals, (int)) and (x_intervals < 2)) or (isinstance(x_intervals, (list, np.ndarray)) and (len(x_intervals) < 2)):
+        raise Exception("there must be at least two intervals to plot")
+    if not np.isin(y.dtype, [int, float, 'int8', 'int16', 'int32', 'float16', 'float32']):
+        raise Exception("y dimension must be a list, pandas series or numpy array of integers or floats")
+    if max(y) == min(y):
+        raise Exception("y dimension must have at least two values")
+    elif len(np.unique(y)) == 2 and ((max(y) != 1) or (min(y) != 0)):
+        raise Exception("y dimension if has two values must have a max of exactly 1 and min of exactly zero")
+    elif len(np.unique(y)) > 2 and ((max(y) <= 1) or (min(y) >= 0)):
+        raise Exception("y dimension if has more than two values must have range between between 0-1")
+    x_use_continuous_bins = (model is not None) and (isinstance(x_intervals, (list, np.ndarray)))
+    x, x_bins = discretize(x, x_intervals, use_quartiles, x_use_continuous_bins)
+    x_range = [*range(len(x_bins))]
+    plot_df = pd.DataFrame({'x':x_range})
+    if (model is not None) and (X_df is not None) and (x_col is not None):
+        preds = model.predict(X_df).squeeze()
+        if len(np.unique(preds)) <= 2:
+            preds = model.predict_proba(X_df)[:,1]
+        x_, _ = discretize(X_df[x_col], x_intervals, use_quartiles, x_use_continuous_bins)
+        xy_df = pd.DataFrame({'x':x_, 'y':preds})
+    else:
+        xy_df = pd.DataFrame({'x':x,'y':y})
+    probs_df = xy_df.groupby(['x']).mean().reset_index()
+    probs_df = pd.merge(plot_df, probs_df, how='left', on='x').fillna(0)
+    
+    sns.set()
+    x_bin_cnt = len(x_bins)
+    l_width = 0.933
+    r_width = 0.05
+    w, h = figsize
+    wp = (w-l_width-r_width)/9.27356902357
+    xh_margin = ((wp-(x_margin*2))/(x_bin_cnt*2))+x_margin
+    fig, (ax0, ax1) = plt.subplots(2, 1, figsize=figsize,\
+                                   gridspec_kw={'height_ratios': [3, 1]})
+    if title is not None:
+        fig.suptitle(title, fontsize=21)
+        plt.subplots_adjust(top = 0.92, bottom=0.01, hspace=0.001, wspace=0.001)
+    else:
+        plt.subplots_adjust(top = 0.99, bottom=0.01, hspace=0.001, wspace=0.001)
+    ax0.minorticks_on()
+    sns.lineplot(data=probs_df, x='x', y='y', ax=ax0)
+    ax0.set_ylabel('Probability', fontsize=10)
+    ax0.set_xlabel('')
+    ax0.grid(b=True, axis='x', which='minor', color='w', linestyle=':')
+    #ax0.set_xticks([], [])
+    ax0.margins(x=xh_margin)
+    if mean_line:
+        ax0.axhline(y=xy_df.y.mean(), c='red', linestyle='dashed', label="mean")
+        ax0.legend()
+    sns.histplot(xy_df, x="x", stat='probability', bins=np.arange(x_bin_cnt+1)-0.5, ax=ax1)
+    ax1.set_ylabel('Observations', fontsize=10)
+    ax1.set_xticklabels(xlabel, rotation = 45, ha="right",fontsize=7)
+    ax1.set_xlabel(xlabel, fontsize=10)
+    ax1.xaxis.set_major_locator(plticker.MultipleLocator(base=1.0))
+    ax1.set_xticklabels(['']+list(x_bins))
+    ax1.margins(x=x_margin)
+    plt.show()
+
+def discretize(v, v_intervals, use_quartiles=False, use_continuous_bins=False):
+    if isinstance(v, (pd.core.series.Series, np.ndarray)) and isinstance(v_intervals, (list, np.ndarray)) and len(np.unique(v)) != len(v_intervals):
+        raise Exception("length of interval must match unique items in array")
+        
+    if isinstance(v, (str)) and isinstance(v_intervals, (list, np.ndarray)):
+        #name of variable instead of array and list of intervals used
+        if isinstance(v_intervals, list): v_intervals = np.array(v_intervals)
+        return v, v_intervals
+    
+    if (np.isin(v.dtype, [int, float, 'int8', 'int16', 'int32', 'float16', 'float32'])) and (isinstance(v_intervals, (int))) and (len(np.unique(v)) >= v_intervals) and (max(v) > min(v)):
+        #v is discretizable, otherwise assumed to be already discretized
+        if use_continuous_bins:
+            if use_quartiles:
+                v, bins = pd.qcut(v, v_intervals, duplicates='drop', retbins=True, labels=True, precision=2)
+            else:
+                v, bins = pd.cut(v, v_intervals, duplicates='drop', retbins=True, labels=True, precision=2)
+        else:
+            if use_quartiles:
+                v = pd.qcut(v, v_intervals, duplicates='drop', precision=2)
+            else:
+                v = pd.cut(v, v_intervals, duplicates='drop', precision=2)
+        
+    if np.isin(v.dtype, [object, 'category']):
+        if not isinstance(v, (pd.core.series.Series)):
+            v = pd.Series(v)
+        bins = np.sort(np.unique(v)).astype(str)
+        v = v.astype(str)
+        bin_dict = {bins[i]:i for i in range(len(bins))} 
+        v = v.replace(bin_dict)
+    else:
+        bins = np.unique(v)
+        
+    if isinstance(v_intervals, (list, np.ndarray)) and len(bins) == len(v_intervals):
+        bins = v_intervals
+                       
+    return v, bins
+
+Un grafico simile lo puoi fare con la libreria  ,inoltre la variabile non deve avere missing
+
+from pdpbox import pdp, info_plots
+import pdpbox 
+import matplotlib.pyplot as plt
+import pandas as pd
+
+def unnamed_1_1_1_3_2( outTest):
+    df = outTest\
+        .select("label",'numero_mesi_erogazione_last_pp').toPandas()
+
+    # ale plot
+    #df = pd.DataFrame(data=boston['data'], columns=boston['feature_names'])
+    fig, axes, summary_df = info_plots.target_plot(
+        df=df, feature='numero_mesi_erogazione_last_pp', feature_name='numero_mesi_erogazione_last_pp', target='label')
+    plt.tight_layout()
+    plt.show()
+
+
+ 
+
+Questa è la probabilità media
+Anche se i bims sono diversi è uguale a questo:
+ 
+
+
+
+Possiamo fare un grafico separato tra 0 e 1 della variabile continua
+import matplotlib.pyplot as plt
+import seaborn as sns
+def numeric_2(complete_2019_distinct_df):
+
+    colonne =['tan_last_pp','n_mesi_residui_last_pp','label']
+    df =complete_2019_distinct_df.select(*colonne).fillna(0).toPandas()
+
+    colonne.remove('label') 
+    rows, cols = len(colonne), 2 #numero di righe quante seono le variabili e numero di colonne 2
+    fig, ax = plt.subplots(rows, cols,
+                        sharex='row', 
+                        sharey='col', figsize=(15,8))
+
+    fig, axes = plt.subplots(nrows=1, ncols=2,figsize=(16, 4))
+    ax = sns.distplot(df[df['label']==1].tan_last_pp, bins = 30, ax = axes[0], kde = False)
+    ax.set_title('label =1')
+    ax = sns.distplot(df[df['label']==0].n_tan_last_pp, bins = 30, ax = axes[1], kde = False)
+    ax.set_title('label =0')
+    fig.tight_layout() 
+    plt.show()
+    return None
+
+ 
+Puoi vedere che gli 1 sono più concentrati intorno a 6 di tan
+
+
+
+
+
+
+
+
+
+Relazione due variabili continue e variabile Target
+Un grafico che puoi fare è vedere come duve variabili interaggiscono con la variabile target:
+import matplotlib.pyplot as plt
+import seaborn as sns
+def numeric_2_1_1(complete_2019_distinct_df):
+
+    colonne =['tan_last_pp','n_mesi_residui_last_pp','label']
+    df =complete_2019_distinct_df.select(*colonne).fillna(0).toPandas()
+
+    colonne.remove('label') 
+    rows, cols = len(colonne), 2 #numero di righe quante seono le variabili e numero di colonne 2
+    fig, ax = plt.subplots(rows, cols,
+                        sharex='row', 
+                        sharey='col', figsize=(15,8))
+
+    sns.lmplot(x='n_mesi_residui_last_pp', y='tan_last_pp', data=df, hue='label', fit_reg=False, palette='coolwarm', size=6, aspect=2)
+    plt.title('tan_last_pp vs n_mesi_residui_last_pp')
+
+    fig.tight_layout() 
+    plt.show()
+    return None
+
+ 
+Non ti dice molto ,forse che gli 1 sono la maggior parte prima dei 120 della erogazione del prestito e poi che hai una maggiore concentrazione di 1 dopo un tan di 6 e minore di 11.
+
+
+
+Da quale variabile partire per analisi
+Un componente chiave nel flusso di lavoro di modellazione consiste nell'esplorare la relazione tra potenziali predittori e la variabile di target. Per capire da quale variabile iniziare ho diverismi metodi:
+•	Correlazione tra variabili con variabile target 
+•	Feature importance & Shap feature importance
+•	Grafici con variabile target
+Correlazione tra variabili con variabile target 
+La prima cosa che ho fatto è inputare i missing  ed eliminare le variabili che presentano più del 60% di missing
+def per_analisi(complete_2019_distinct_df):
+    df = complete_2019_distinct_df
+    
+    threshold = 0.60
+    result = df.select([F.count(F.when(F.col(c).isNull(), c)).alias(c) for c in df.columns if c not in('label','customer_key')]).toPandas().T.reset_index()
+    result.columns = ['Variabili', 'count']
+    countNull =spark.createDataFrame(result)
+
+    
+    count_ = df.count() 
+    percent  = countNull\
+                  .withColumn('count_righe',F.lit(count_))\
+                  .withColumn('perc',(F.col('count')/count_))
+    listdrop = percent.filter(F.col('perc')>threshold).rdd.map(lambda row : row[0]).collect()
+    print(listdrop)
+    df = df.drop(* listdrop)
+    
+    def get_imputer(df):
+        from pyspark.ml.feature import Imputer
+        float_cols = [col for col,col_type in df.dtypes if col_type  in ['int','double','float']]
+        imputer = Imputer(inputCols=float_cols, \
+            outputCols=[f'{f}_imputer' for f in float_cols]).setStrategy("median")
+        out_df = imputer.fit(df).transform(df)
+        return out_df 
+
+    df = get_imputer(df)   
+    string_cols = [col for col,col_type in df.dtypes if col_type == 'string']
+    var_inputate = [col for col,col_type in df.dtypes if '_imputer' in col]
+    df = df.select(['label'] + string_cols + var_inputate)
+    return df.drop('customer_key','dt_riferimento','modello_di_riferimento','ndg_sige_ptf_tp','hh_key','privacy_profilazione')
+
+    
+Importante: Inputer di pyspark va in errore se hai delle variabili che sono completamente a missing.Quindi devi prima escludere eventuali variabili con soli missing.
+
+
+
+
+Adesso ho fatto un one-ho-encoding delle variabili categoriche
+
+def per_analisi_due(per_analisi):
+    # variabili categoriche
+
+    from pyspark.ml.feature import OneHotEncoder, StringIndexer
+    from pyspark.ml import Pipeline
+    from pyspark.sql.types import FloatType, IntegerType
+    from pyspark.sql.functions import lit, udf
+    fd = per_analisi.drop('stato_di_nascita')
+    categories = [col for col,col_type in fd.dtypes if col_type == 'string']
+    for cat in categories:
+        fd = fd.withColumn(cat, F.regexp_replace(F.col(cat), "\\s+", "_"))
+        ss = StringIndexer(inputCol=cat,outputCol=f'{cat}_idx')
+        # need to save the indexer model object for indexing label info to be used later
+        ss_fit = ss.fit(fd)
+        ff = ss_fit.transform(fd)
+        oe = OneHotEncoder(inputCols=[f'{cat}_idx'],outputCols=[f'{cat}_idx_vec'])
+        oe_fit = oe.fit(ff)
+        fe = oe_fit.transform(ff)
+
+        ith = udf(lambda v, i: float(v[i]), FloatType())
+        fd = fe
+        for sidx, oe_col in zip([ss_fit], oe.getOutputCols()):
+        # iterate over string values and ignore the last one
+            for ii, val in list(enumerate(sidx.labels))[:-1]:
+                fd = fd.withColumn(sidx.getInputCol() + '_' + val,ith(oe_col, lit(ii)).astype(IntegerType()))\
+                       
+        fd = fd.drop(f'{cat}_idx',f'{cat}_idx_vec')               
+
+    return fd.drop(* categories)
+
+Ed in fine calcolato la correlazione di spearmn su tutte le colonne, Importante devi mettere la colonna label per ultima nel dataframes ,come ultima colonna altrimenti non ti resituisce giusto il dataframes con le correlazioni.
+import pandas as pd
+import scipy 
+import numpy as np
+import scipy.stats as t
+def corr_feature(per_analisi_due):
+    df = per_analisi_due.limit(300000).toPandas()
+    # devo mettere la variabile target per ultima altrimenti non ti restituisce giusto il dataframes della correlazione
+    mid = df['label']
+    df.drop(labels=['label'], axis=1, inplace = True)
+    df.insert(len(df.columns), 'label', mid) 
+    spearman,spearman_p_value = scipy.stats.spearmanr(df.drop('label', axis =1), df.label)
+    spearman = pd.DataFrame(spearman.reshape(-1,len(df.columns)), columns=df.columns, index=df.columns)
+    aa = spearman['label'].reset_index()
+    aa.columns = ['variabili','correlazione']
+    return spark.createDataFrame(aa
+                      # np.absolute
+    )
+
+Come vedi ho dovuto farlo su un campio di 300.000 altrimenti mi andava in errore
