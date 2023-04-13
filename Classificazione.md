@@ -1795,3 +1795,485 @@ def corr_feature(per_analisi_due):
     )
 ```
 Come vedi ho dovuto farlo su un campio di 300.000 altrimenti mi andava in errore
+
+
+# Creazione Nuovi Variabili da variabili esistenti
+
+Importante :Vedi la parte del LDA
+4  Additional Feature Engineering: Feature transformation
+  4.1  [Polynomial Features](http://scikit-learn.org/stable/modules/preprocessing.html#generating-polynomial-features) – Create Degree 3 of some Features
+  4.2  Defining Categorical Data as Category
+  4.3  Box cox transformation of highly skewed features
+  4.4  Compressing Data via Dimensionality Reduction
+  4.4.1  PCA
+  4.4.2  Linear Discriminant Analysis (LDA)
+  4.4.3  Nonlinear dimensionality reduction via kernel principal component analysis
+  4.5  Feature Selection into the Pipeline
+
+La trasformazione delle funzionalità (FT) si riferisce alla famiglia di algoritmi che creano nuove funzionalità utilizzando le funzionalità esistenti. Queste nuove caratteristiche potrebbero non avere la stessa interpretazione delle caratteristiche originali, ma potrebbero avere un potere discriminatorio maggiore in uno spazio diverso rispetto allo spazio originale. Questo può essere utilizzato anche per la riduzione delle caratteristiche. FT può avvenire in molti modi, da combinazioni semplici/lineari di caratteristiche originali o utilizzando funzioni non lineari. Alcune tecniche comuni per FT sono:
+
+Scaling o normalizzazione delle features (ad es.: StandardScaler, RobustScaler e MinMaxScaler)
+* Analisi delle componenti di principali
+* Random Project
+* Reti neurali
+* SVM trasforma anche le funzionalità internamente.
+* Trasformare le caratteristiche categoriali in numeriche.
+
+**[Polynomial Features](http://scikit-learn.org/stable/modules/preprocessing.html#generating-polynomial-features) – Create Degree 3 of some Features**
+
+Spesso è utile aggiungere complessità al modello considerando le caratteristiche non lineari dei dati di input. Un metodo semplice e comune da utilizzare sono le caratteristiche polinomiali, che possono ottenere i termini di interazione e di ordine superiore delle caratteristiche.
+
+```
+pf = PolynomialFeatures(degree=2, interaction_only=False, include_bias=False)
+res = pf.fit_transform(data[['Pclass', 'passenger_fare']])
+
+display(pd.DataFrame(pf.powers_, columns=['Pclass', 'passenger_fare']))
+del res 
+
+# We can contact the new res with data, but we need treat the items without interactions and power, 
+# or if is few features it can generate and incorporate to data manually.
+data['Pclass^2'] = data.Pclass**2
+data['Plcass_X_p_fare'] = data.Pclass * data.passenger_fare
+data['p_fare^2'] = data.passenger_fare**2
+
+cols = cols.insert(33, 'Pclass^2')
+cols = cols.insert(34, 'Plcass_X_p_fare')
+cols = cols.insert(35, 'p_fare^2')
+
+bcols.add('Pclass^2')
+bcols.add('Plcass_X_p_fare')
+bcols.add('p_fare^2')
+
+scale = StandardScaler(with_std=False)
+df = pd.DataFrame(scale.fit_transform(data.loc[data.Survived>=0, cols]), columns= cols)
+```
+![image](https://user-images.githubusercontent.com/18244055/231749821-7fc00698-c182-4a99-8e28-febe66105743.png)
+
+ 
+**Defining Categorical Data as Category**
+
+Affinché i modelli non facciano un uso improprio di caratteristiche trasformate in numeri e applichino solo calcoli relativi al categoriale, dobbiamo trasformare la loro tipologia in tipo categoria 
+```
+
+    data.Pclass = data.Pclass.astype('category')
+    data.genre = data.genre.astype('category')
+    data.distinction_in_tikect_Low = data.distinction_in_tikect_Low.astype('category')
+    data.distinction_in_tikect_PC = data.distinction_in_tikect_PC.astype('category')
+    data.distinction_in_tikect_Others = data.distinction_in_tikect_Others.astype('category')
+    data.Cabin_Letter_B = data.Cabin_Letter_B.astype('category')
+    data.Cabin_Letter_C = data.Cabin_Letter_C.astype('category')
+    data.Cabin_Letter_D = data.Cabin_Letter_D.astype('category')
+    data.Cabin_Letter_E = data.Cabin_Letter_E.astype('category')
+    data.Cabin_Letter_F = data.Cabin_Letter_F.astype('category')
+    data.Cabin_Letter_G = data.Cabin_Letter_G.astype('category')
+    data.Embarked_C = data.Embarked_C.astype('category')
+    data.Embarked_S = data.Embarked_S.astype('category')
+    data.Embarked_Q = data.Embarked_Q.astype('category')
+    data.Personal_Titles_Royalty = data.Personal_Titles_Royalty.astype('category')
+    data.Personal_Titles_Technical = data.Personal_Titles_Technical.astype('category')
+    data.Personal_Titles_Kid = data.Personal_Titles_Kid.astype('category')
+    data.Personal_Titles_Mrs = data.Personal_Titles_Mrs.astype('category')
+    data.Personal_Titles_Mr = data.Personal_Titles_Mr.astype('category')
+    data.Personal_Titles_Miss = data.Personal_Titles_Miss.astype('category')
+    data.Without_Age = data.Without_Age.astype('category')
+    data.distinction_in_name = data.distinction_in_name.astype('category')
+    data.parents = data.parents.astype('category')
+    data.relatives = data.relatives.astype('category')
+    data.sons = data.sons.astype('category')
+    data.companions = data.companions.astype('category')
+    data.surname_Alone = data.surname_Alone.astype('category')
+    data.surname_Baclini = data.surname_Baclini.astype('category')
+    data.surname_Carter = data.surname_Carter.astype('category')
+    data.surname_Richards = data.surname_Richards.astype('category')
+    data.surname_Harper = data.surname_Harper.astype('category')
+    data.surname_Beckwith = data.surname_Beckwith.astype('category')
+    data.surname_Goldenberg = data.surname_Goldenberg.astype('category')
+    data.surname_Moor = data.surname_Moor.astype('category')
+    data.surname_Chambers = data.surname_Chambers.astype('category')
+    data.surname_Hamalainen = data.surname_Hamalainen.astype('category')
+    data.surname_Dick = data.surname_Dick.astype('category')
+    data.surname_Taylor = data.surname_Taylor.astype('category')
+    data.surname_Doling = data.surname_Doling.astype('category')
+    data.surname_Gordon = data.surname_Gordon.astype('category')
+    data.surname_Beane = data.surname_Beane.astype('category')
+    data.surname_Hippach = data.surname_Hippach.astype('category')
+    data.surname_Bishop = data.surname_Bishop.astype('category')
+    data.surname_Mellinger = data.surname_Mellinger.astype('category')
+    data.surname_Yarred = data.surname_Yarred.astype('category')
+```
+
+
+**Box cox transformation of highly skewed features**
+
+Una trasformazione di Box Cox è un modo per trasformare variabili dipendenti non normali in una forma normale.
+
+Perché è importante?
+
+Distorsioni del modello e interazioni spurie: se si esegue una regressione o qualsiasi modellazione statistica, questo comportamento asimmetrico può portare a una distorsione nel modello. Se un fattore ha un effetto significativo sulla media, poiché la variabilità è molto maggiore, molti fattori sembreranno avere un effetto più forte quando la media è maggiore. Ciò non è dovuto, tuttavia, a un vero effetto fattoriale, ma piuttosto a una maggiore quantità di variabilità che influisce su tutte le stime dell'effetto fattoriale quando la media aumenta. Ciò genererà probabilmente interazioni spurie dovute a una variazione non costante, risultando in un modello molto complesso con molte interazioni spurie e irrealistiche.
+La normalità è un presupposto importante per molte tecniche statistiche: come le carte di controllo degli individui, l'analisi Cp/Cpk, i test t e l'analisi della varianza (ANOVA). Un sostanziale allontanamento dalla normalità influenzerà le tue stime di capacità.
+Una soluzione a questo è trasformare i tuoi dati in normalità utilizzando una trasformazione Box-Cox significa che sei in grado di eseguire un numero più ampio di test.
+
+Al centro della trasformazione di Box Cox c'è un esponente, lambda (λ), che varia da -5 a 5. Vengono considerati tutti i valori di λ e viene selezionato il valore ottimale per i dati; Il "valore ottimale" è quello che risulta nella migliore approssimazione di una curva di distribuzione normale. La trasformazione di Y ha la forma:
+
+![image](https://user-images.githubusercontent.com/18244055/231749921-ac222801-b1a0-4738-9e6f-ee49888f8193.png)
+ 
+
+L'implementazione di scipy è proseguita con questa formula, quindi è necessario prima prendersi cura dei valori negativi se lo si ha. Una tecnica comune per la gestione dei valori negativi consiste nell'aggiungere un valore costante ai dati prima di applicare la trasformazione del log. La trasformazione è quindi log(Y+a) dove a è la costante. Ad alcune persone piace scegliere a in modo che min(Y+a) sia un numero positivo molto piccolo (come 0,001). Altri scelgono a in modo che min(Y+a) = 1. Per l'ultima scelta, puoi mostrare che a = b – min(Y), dove b è un numero piccolo o è 1.
+
+Questo test funziona solo con dati positivi. Tuttavia, Box e Cox hanno proposto una seconda formula che può essere utilizzata per valori y negativi, non implementata in scipy:
+
+ 
+![image](https://user-images.githubusercontent.com/18244055/231749945-11ae3810-f1da-48a8-bb2d-03b32171fe3f.png)
+
+
+La formula è ingannevolmente semplice. Testare manualmente tutti i valori possibili è inutilmente laborioso.
+
+Trasformazioni comuni di Box-Cox:
+
+ 
+![image](https://user-images.githubusercontent.com/18244055/231749974-a28c2e6c-d5c4-44e2-989c-c2937d4a7149.png)
+
+
+(*)Nota: la trasformazione per zero è log(0), altrimenti tutti i dati si trasformerebbero in Y**0 = 1.
+La trasformazione non funziona sempre bene, quindi assicurati di controllare i tuoi dati dopo la trasformazione con un normale diagramma di probabilità o se lo skew è ridotto, tendendo a zero.
+```
+numeric_features = list(data.loc[:, cols].dtypes[data.dtypes != "category"].index)
+
+# non_relative is skwed and have negatives values, so we need adding 6 as a shift parameter.
+data['non_relatives_shift'] = data.non_relatives + 6
+numeric_features.remove('non_relatives')
+numeric_features.append('non_relatives_shift')
+
+skewed_features = data[numeric_features].apply(lambda x : skew (x.dropna())).sort_values(ascending=False)
+
+#compute skewness
+skewness = pd.DataFrame({'Skew' :skewed_features})   
+
+# Get only higest skewed features
+skewness = skewness[abs(skewness) > 0.7]
+skewness = skewness.dropna()
+print ("There are {} higest skewed numerical features to box cox transform".format(skewness.shape[0]))
+
+l_opt = {}
+
+#df = pd.DataFrame()    
+for feat in skewness.index:
+    #df[feat] = boxcox1p(data[feat], l_opt[feat])
+    #data[feat] = boxcox1p(data[feat], l_opt[feat])
+    data[feat], l_opt[feat] = boxcox((data[feat]+1))
+
+#skewed_features2 = df.apply(lambda x : skew (x.dropna())).sort_values(ascending=False)
+skewed_features2 = data[skewness.index].apply(lambda x : skew (x.dropna())).sort_values(ascending=False)
+
+#compute skewness
+skewness2 = pd.DataFrame({'New Skew' :skewed_features2})   
+display(pd.concat([skewness, skewness2], axis=1).sort_values(by=['Skew'], ascending=False))
+```
+ 
+![image](https://user-images.githubusercontent.com/18244055/231751743-726da328-58c5-4ffb-a821-3b5604e70d0a.png)
+
+
+Come puoi vedere, all'inizio siamo stati in grado di portare i valori numerici più vicini alla normalità. Diamo un'occhiata al test QQ di queste features.
+```
+def QQ_plot(data, measure):
+        fig = plt.figure(figsize=(12,4))
+
+        #Get the fitted parameters used by the function
+        (mu, sigma) = norm.fit(data)
+
+        #Kernel Density plot
+        fig1 = fig.add_subplot(121)
+        sns.distplot(data, fit=norm)
+        fig1.set_title(measure + ' Distribution ( mu = {:.2f} and sigma = {:.2f} )'.format(mu, sigma), loc='center')
+        fig1.set_xlabel(measure)
+        fig1.set_ylabel('Frequency')
+
+        #QQ plot
+        fig2 = fig.add_subplot(122)
+        res = probplot(data, plot=fig2)
+        fig2.set_title(measure + ' Probability Plot (skewness: {:.6f} and kurtosis: {:.6f} )'.\
+                       format(data.skew(), data.kurt()), loc='center')
+
+        plt.tight_layout()
+        plt.show()
+        
+for feat in skewness.index:
+    QQ_plot(data[feat], ('Boxcox1p of {}'.format(feat)))
+```
+![image](https://user-images.githubusercontent.com/18244055/231751828-a1a78ba1-2da4-4845-b8d0-1c9737517e4f.png)
+ 
+![image](https://user-images.githubusercontent.com/18244055/231751917-43ff82b3-2b07-43a5-8193-7eaf860c3c3d.png)
+ 
+![image](https://user-images.githubusercontent.com/18244055/231751898-1a2f1086-9b5e-45a8-ac61-8fde4564c410.png)
+
+![image](https://user-images.githubusercontent.com/18244055/231751880-398e630f-4469-4ca5-85b7-6849d327e659.png)
+
+
+**Compressing Data via Dimensionality Reduction**
+
+PCA
+
+L'analisi delle componenti principali (PCA) è una procedura statistica che utilizza una trasformazione ortogonale per convertire un insieme di osservazioni di variabili possibilmente correlate in un insieme di valori di variabili linearmente non correlate chiamate componenti principali. Se ci sono n osservazioni con p variabili, allora il numero di componenti principali distinte è min(n-1,p). Questa trasformazione è definita in modo tale che la prima componente principale abbia la più grande varianza possibile, e ciascuna componente successiva a sua volta abbia la più alta varianza possibile sotto il vincolo di essere ortogonale alle componenti precedenti. I vettori risultanti sono un insieme di basi ortogonali non correlato. PCA è sensibile al ridimensionamento relativo delle variabili originali.
+![image](https://user-images.githubusercontent.com/18244055/231751997-749da1c5-e9aa-440c-b95d-ce9f6de1eade.png)
+
+ 
+Vediamo come PCA può ridurre la dimensionalità del nostro set di dati con un minimo di perdita di informazioni:
+```
+    pca_all = PCA(random_state=101, whiten=True).fit(df)
+    my_color=y_train.astype('category').cat.codes
+    # Store results of PCA in a data frame
+    result=pd.DataFrame(pca_all.transform(df), columns=['PCA%i' % i for i in range(df.shape[1])], index=df.index)
+    # Plot initialisation
+    fig = plt.figure(figsize=(10,10))
+    ax = fig.add_subplot(111, projection='3d')
+    ax.scatter(result['PCA0'], result['PCA1'], result['PCA2'], c=my_color, cmap="Set2_r", s=60)
+    # make simple, bare axis lines through space:
+    xAxisLine = ((min(result['PCA0']), max(result['PCA0'])), (0, 0), (0,0))
+    ax.plot(xAxisLine[0], xAxisLine[1], xAxisLine[2], 'r')
+    yAxisLine = ((0, 0), (min(result['PCA1']), max(result['PCA1'])), (0,0))
+    ax.plot(yAxisLine[0], yAxisLine[1], yAxisLine[2], 'r')
+    zAxisLine = ((0, 0), (0,0), (min(result['PCA2']), max(result['PCA2'])))
+    ax.plot(zAxisLine[0], zAxisLine[1], zAxisLine[2], 'r')
+    # label the axes
+    ax.set_xlabel("PC1")
+    ax.set_ylabel("PC2")
+    ax.set_zlabel("PC3")
+    ax.set_title("PCA on the Titanic data set")
+    plt.show()
+    X_train , X_test, y, y_test = train_test_split(df , y_train, test_size=0.3, random_state=0)
+    lr = LogisticRegression(class_weight='balanced', random_state=101)
+    lr = lr.fit(X_train, y)
+    print('LR Training Accuracy: {:2.2%}'.format(accuracy_score(y, lr.predict(X_train))))
+    y_pred = lr.predict(X_test)
+    print('LR Accuracy: {:2.2%}'.format(accuracy_score(y_test, y_pred)))
+    print('_' * 40)
+    print('\nApply PCA:\n')
+    AccPca = pd.DataFrame(columns=['Components', 'Var_ratio', 'Train_Acc', 'Test_Acc'])
+    for componets in np.arange(1, df.shape[1]):
+        variance_ratio = sum(pca_all.explained_variance_ratio_[:componets])*100
+        pca = PCA(n_components=componets, random_state=101, whiten=True)
+        X_train_pca = pca.fit_transform(X_train)
+        Components = X_train_pca.shape[1]
+        lr = LogisticRegression(class_weight='balanced', random_state=101)
+        lr = lr.fit(X_train_pca, y)
+        Training_Accuracy = accuracy_score(y, lr.predict(X_train_pca))
+        X_test_pca = pca.transform(X_test)
+        y_pred = lr.predict(X_test_pca)
+        Test_Accuracy = accuracy_score(y_test, y_pred)
+        AccPca = AccPca.append(pd.DataFrame([(Components, variance_ratio, Training_Accuracy, Test_Accuracy)],
+                                            columns=['Components', 'Var_ratio', 'Train_Acc', 'Test_Acc']))#], axis=0)
+
+    AccPca.set_index('Components', inplace=True)
+    display(AccPca.sort_values(by='Test_Acc', ascending=False))
+```
+![image](https://user-images.githubusercontent.com/18244055/231752050-13b04ade-9b19-47a8-bcd0-9e2552eeb2a3.png)
+![image](https://user-images.githubusercontent.com/18244055/231752064-aaf2bb6b-379b-4869-acb6-0434bb29e10c.png)
+
+ 
+
+
+ 
+
+In tal caso, sebbene possiamo vedere una certa separazione nei piani, puoi vedere che perdiamo troppe informazioni se consideriamo solo i primi 3 PCA e possiamo ottenere la migliore precisione del test da 22 componenti.
+
+
+
+**Linear Discriminant Analysis (LDA)**
+
+Come tecnica di riduzione della dimensionalità supervisionata per massimizzare la separabilità delle classi. LDA può essere utilizzata come tecnica per l'estrazione di caratteristiche per aumentare l'efficienza computazionale e ridurre il grado di overfitting dovuto alla maledizione della dimensionalità nei modelli non regolarizzati.
+
+Quindi, l'obiettivo è trovare il sottospazio delle caratteristiche che ottimizzi la separabilità delle classi.
+![image](https://user-images.githubusercontent.com/18244055/231752109-033c9bf4-15dd-4d70-9faf-15f0e76b1293.png)
+
+
+Tuttavia, anche se una o più di queste ipotesi sono leggermente violate, LDA per la riduzione della dimensionalità può comunque funzionare ragionevolmente bene.
+```
+    X_train , X_test, y, y_test = train_test_split(df , y_train, test_size=0.3, random_state=0)
+    lr = LogisticRegression(class_weight='balanced', random_state=101)
+    lr = lr.fit(X_train, y)
+    print('LR Training Accuracy: {:2.2%}'.format(accuracy_score(y, lr.predict(X_train))))
+    y_pred = lr.predict(X_test)
+    print('LR Accuracy: {:2.2%}'.format(accuracy_score(y_test, y_pred)))
+    print('_' * 40)
+    print('\nApply LDA:\n')
+    lda = LDA(store_covariance=True)
+    X_train_lda = lda.fit_transform(X_train, y)
+    #X_train_lda = pd.DataFrame(X_train_lda)
+    print('Number of features after LDA:',X_train_lda.shape[1])
+    lr = LogisticRegression(class_weight='balanced', random_state=101)
+    lr = lr.fit(X_train_lda, y)
+    print('LR Training Accuracy With LDA: {:2.2%}'.format(accuracy_score(y, lr.predict(X_train_lda))))
+    X_test_lda = lda.transform(X_test)
+    y_pred = lr.predict(X_test_lda)
+    print('LR Test Accuracy With LDA: {:2.2%}'.format(accuracy_score(y_test, y_pred)))
+    fig = plt.figure(figsize=(20,5))
+    fig.add_subplot(121)
+    plt.scatter(X_train_lda[y==0, 0], np.zeros((len(X_train_lda[y==0, 0]),1)), color='red', alpha=0.1)
+    plt.scatter(X_train_lda[y==1, 0], np.zeros((len(X_train_lda[y==1, 0]),1)), color='blue', alpha=0.1)
+    plt.title('LDA on Training Data Set')
+    plt.xlabel('LDA')
+    fig.add_subplot(122)
+    plt.scatter(X_test_lda[y_test==0, 0], np.zeros((len(X_test_lda[y_test==0, 0]),1)), color='red', alpha=0.1)
+    plt.scatter(X_test_lda[y_test==1, 0], np.zeros((len(X_test_lda[y_test==1, 0]),1)), color='blue', alpha=0.1)
+    plt.title('LDA on Test Data Set')
+    plt.xlabel('LDA')
+    plt.show()
+
+ ```
+![image](https://user-images.githubusercontent.com/18244055/231752160-b12dc782-57bf-4ddb-826d-2125a06c0edd.png)
+
+Come puoi vedere, abbiamo una migliore precisione sull'allenamento dopo LDA, ma con overfitting, sicuramente senza convalida incrociata.
+
+Se non considero i cognomi inferiori a 0,06 di correlazione con i sopravvissuti, possiamo ottenere praticamente gli stessi risultati dopo LDA, con una perdita solo dello 0,48% in allenamento e dello 0,38% al test, ma riduciamo la differenza dello 0,10%.
+
+LDA restituisce un totale di componenti uguale al numero di classe meno 1, o meno se si definisce n_components minore del numero di classi. Poiché il nostro caso è la classificazione binaria, abbiamo solo una colonna dopo aver applicato l'LDA.
+
+Poiché possiamo avere un'altra visualizzazione, un piccolo trucco per avere due componenti come ritorno è quello di adattare alcune righe a X con un non comune nelle loro osservazioni di addestramento, in quel caso con -0.1 per esempio, e lo stesso numero di righe con - da 1 a y. Vediamolo:
+```
+    X_train , X_test, y, y_test = train_test_split(df , y_train, test_size=0.3, random_state=0)
+
+    X_train = X_train.append(pd.DataFrame(-np.ones((20,len(cols)))/10, columns = X_train.columns), ignore_index=True)
+    y = y.append(pd.Series(-np.ones((20))), ignore_index=True)
+
+    lr = LogisticRegression(class_weight='balanced', random_state=101)
+    lr = lr.fit(X_train, y)
+
+    print('Artficial training %d observations' % X_train.Age[y==-1].count())
+    print('LR Training Accuracy: {:2.2%}'.format(accuracy_score(y, lr.predict(X_train))))
+    y_pred = lr.predict(X_test)
+    print('LR Accuracy: {:2.2%}'.format(accuracy_score(y_test, y_pred)))
+
+    print('_' * 40)
+    print('\nApply LDA:\n')
+    lda = LDA(store_covariance=True)
+    X_train_lda = lda.fit_transform(X_train, y)
+
+    print('Number of features after LDA:',X_train_lda.shape[1])
+    print('Number test observations predit as -1:', len(X_test_lda[y_test==-1, :]))
+    lr = LogisticRegression(class_weight='balanced', random_state=101)
+    lr = lr.fit(X_train_lda, y)
+    print('LR Training Accuracy With LDA: {:2.2%}'.format(accuracy_score(y, lr.predict(X_train_lda))))
+    X_test_lda = lda.transform(X_test)
+    y_pred = lr.predict(X_test_lda)
+    print('LR Test Accuracy With LDA: {:2.2%}'.format(accuracy_score(y_test, y_pred)))
+
+    fig = plt.figure(figsize=(20,5))
+    fig.add_subplot(121)
+    plt.scatter(x=X_train_lda[y==0, 0], y=X_train_lda[y==0, 1], color='red', alpha=0.1)
+    plt.scatter(x=X_train_lda[y==1, 0], y=X_train_lda[y==1, 1], color='blue', alpha=0.1)
+    plt.title('LDA on Training Data Set')
+    plt.xlabel('LDA 1')
+    plt.ylabel('LDA 2')
+
+    fig.add_subplot(122)
+    plt.scatter(x=X_test_lda[y_test==0, 0], y=X_test_lda[y_test==0, 1], color='red', alpha=0.1)
+    plt.scatter(x=X_test_lda[y_test==1, 0], y=X_test_lda[y_test==1, 1], color='blue', alpha=0.1)
+    plt.title('LDA on Test Data Set')
+    plt.xlabel('LDA 1')
+    plt.ylabel('LDA 2')
+
+    plt.show()
+```
+ 
+![image](https://user-images.githubusercontent.com/18244055/231752225-cc04fdec-ab9c-4d97-96c2-c0faaf9eeecf.png)
+
+
+**Nonlinear dimensionality reduction via kernel principal component analysis**
+
+Molti algoritmi di apprendimento automatico fanno ipotesi sulla separabilità lineare dei dati di input. Se abbiamo a che fare con problemi non lineari, che è più comune nei casi reali, le tecniche di trasformazione lineare per la riduzione della dimensionalità come PCA e LDA, potrebbero non essere la scelta migliore. Utilizzo del kernel PCA per trasformare i dati non lineari in un nuovo sottospazio di dimensioni inferiori adatto per classificatori lineari.
+
+In che modo, con il kernel PCA eseguiamo una mappatura non lineare che trasforma i dati in uno spazio a dimensione superiore e utilizziamo PCA standard in questo spazio a dimensione superiore per proiettare i dati in uno spazio a dimensione inferiore dove i campioni possono essere separati da un classificatore lineare. Tuttavia, uno svantaggio di questo approccio è che è molto costoso dal punto di vista computazionale.
+
+Usando il trucco del kernel, possiamo calcolare la somiglianza tra due vettori di caratteristiche ad alta dimensione nello spazio delle caratteristiche originale. In altre parole, ciò che otteniamo dopo il kernel PCA sono i campioni già proiettati sui rispettivi componenti.
+
+I kernel più comunemente usati
+* The polynomial kernel.
+* The hyperbolic tangent (sigmoid) kernel.
+* The Radial Basis Function (RBF) or Gaussian kernel.
+
+Scikit-learn implementa una classe PCA del kernel e implementa anche manifold, una classe con tecniche avanzate per la riduzione della dimensionalità non lineare.
+
+Some important parameters:
+
+* n_components : int, default=None. Number of components. If None, all non-zero components are kept.
+* eigen_solver : string [‘auto’|’dense’|’arpack’], default=’auto'</p> .Select eigensolver to use. If n_components is much less than the number of training samples, arpack may be more efficient than the dense eigensolver.
+* kernel : “linear” | “poly” | “rbf” | “sigmoid” | “cosine” | “precomputed”. Kernel. Default=”linear”.
+* gamma : float, default=1/n_features. Kernel coefficient for rbf, poly and sigmoid kernels. Ignored by other kernels.
+* degree : int, default=3. Degree for poly kernels. Ignored by other kernels.
+* coef0 : float, default=1. Independent term in poly and sigmoid kernels. Ignored by other kernels.
+Iniziamo e vediamo se il kernel PCA può aiutare con i nostri dati:
+```
+    n_components = 3
+    kernel = 'linear' 
+    degree = 3
+    gamma = 1/df.shape[0]
+
+    kpca = KernelPCA(n_components = n_components, degree = degree, random_state = 101, #gamma = gamma,
+                    kernel = kernel, eigen_solver='arpack')
+    X_kpca = kpca.fit_transform(df)
+
+    # Plot first two KPCA components
+    fig = plt.figure(figsize=(20,6))
+    ax  = fig.add_subplot(121)
+    plt.scatter(x = X_kpca[y_train==0, 0], y = X_kpca[y_train==0, 1], color='red', marker='^', alpha=0.5)
+    plt.scatter(x = X_kpca[y_train==1, 0], y = X_kpca[y_train==1, 1], color='blue', marker='o', alpha=0.5)
+    ax.set_xlabel("KPCA_0")
+    ax.set_ylabel("KPCA_1")
+    ax.set_title("Plot of first 2 KPCA Components on the Titanic data set")
+
+    my_color=y_train.astype('category').cat.codes
+
+    # Store results of PCA in a data frame
+    result=pd.DataFrame(X_kpca, columns=['KPCA%i' % i for i in range(n_components)], index=df.index)
+
+    # Plot initialisation
+    ax = fig.add_subplot(122, projection='3d')
+    ax.scatter(result['KPCA0'], result['KPCA1'], result['KPCA2'], c=my_color, cmap="Set2_r", s=60)
+     
+    # make simple, bare axis lines through space:
+    xAxisLine = ((min(result['KPCA0']), max(result['KPCA0'])), (0, 0), (0,0))
+    ax.plot(xAxisLine[0], xAxisLine[1], xAxisLine[2], 'r')
+    yAxisLine = ((0, 0), (min(result['KPCA1']), max(result['KPCA1'])), (0,0))
+    ax.plot(yAxisLine[0], yAxisLine[1], yAxisLine[2], 'r')
+    zAxisLine = ((0, 0), (0,0), (min(result['KPCA2']), max(result['KPCA2'])))
+    ax.plot(zAxisLine[0], zAxisLine[1], zAxisLine[2], 'r')
+     
+    # label the axes
+    ax.set_xlabel("KPCA_0")
+    ax.set_ylabel("KPCA_1")
+    ax.set_zlabel("KPCA_2")
+    ax.set_title("KPCA of 3 Components on the Titanic data set")
+    plt.tight_layout(); plt.show()
+    X_train , X_test, y, y_test = train_test_split(df , y_train, test_size=0.3, random_state=0)
+    lr = LogisticRegression(class_weight='balanced', random_state=101)
+    lr = lr.fit(X_train, y)
+    print('\nLogistic Regression over data without transformation:\n' + '_' * 53 + '\n')
+    print('LR Training Accuracy: {:2.2%}'.format(accuracy_score(y, lr.predict(X_train))))
+    y_pred = lr.predict(X_test)
+    print('LR Test Accuracy: {:2.2%}'.format(accuracy_score(y_test, y_pred)))
+    print('\nApply KPCA:\n' + '_' * 53)
+    kpca = KernelPCA(kernel = kernel, random_state = 101, degree = degree, eigen_solver='arpack', n_components = 23)
+    X_train_kpca = kpca.fit_transform(X_train)
+    print('Number of features after KPCA:', X_train_kpca.shape[1])
+    lr = LogisticRegression(class_weight='balanced', random_state=101)
+    lr = lr.fit(X_train_kpca, y)
+    print('LR Training Accuracy: {:2.2%}'.format(accuracy_score(y, lr.predict(X_train_kpca))))
+    X_test_kpca = kpca.transform(X_test)
+    y_pred = lr.predict(X_test_kpca)
+    print('LR Test Accuracy: {:2.2%}'.format(accuracy_score(y_test, y_pred)))
+    
+```
+
+![image](https://user-images.githubusercontent.com/18244055/231752496-5f0c0176-b213-4e25-8a48-7aca5f30de89.png)
+
+Sebbene l'algoritmo sia certamente esaustivo, poiché disponiamo di pochi dati, funziona molto bene, anche utilizzando un singolo core.
+
+Quindi, invece di procedere con un'iperparametrizzazione tramite la ricerca della griglia, ho scelto di eseguire manualmente con alcune variazioni per vedere i grafici e i risultati sull'accuratezza. Lascio il miglior risultato che ho ottenuto, ma se vuoi puoi procedere con giocarlo e verificare tu stesso.
+
+**Le mie conclusioni sono:**
+
+Il liner solver non supera il PCA e non vediamo una grande differenza di precisione, se definiamo il numero di funzionalità a 23 e otteniamo lo stesso con 45.
+Il poli risolutore degenera la nostra precisione.
+Con il risolutore rbf abbiamo l'overfitting.
+Con sigmoide o coseno l'accuratezza è la peggiore.
+Pertanto, l'applicazione di trasformazioni non lineari a tutti questi dati potrebbe non essere la migliore ed è importante confrontarla con le prestazioni del modello. Inoltre, poiché potresti notare che queste trasformazioni sono soggette a iperparametrizzazione, non dovresti ignorarlo se il tuo caso ha costi computazionali
