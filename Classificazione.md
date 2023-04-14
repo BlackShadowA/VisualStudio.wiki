@@ -2937,7 +2937,7 @@ Adesso non hai missing
 * BorutaShap (questo metodo è importantissimo, è il primo che devi usare)
 * Permutation Variable selection
 * Shap Feature Selection
-* BORUTA
+BORUTA
 * BORUTA SHAP
 * RECURSIVE FEATURE ELIMINATION (RFE)
 * RECURSIVE FEATURE ELIMINATION (RFE) SHAP
@@ -2957,7 +2957,6 @@ Adesso non hai missing
 * LDA
 * Mean Decrease in Impurity
 * Drop column importance a.k.a Leave One Co-variate Out (LOOC)
-
 **Metodi Basati sui filtri**
 Con questi metodi elimini le prime variabili in modo certo.
 
