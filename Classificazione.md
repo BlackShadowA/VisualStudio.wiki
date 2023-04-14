@@ -7779,7 +7779,7 @@ df.head()
 Prima di iniziare, convertiamo le variabili categoriche in tipo category e aggiungiamo al set di dati alcune colonne casuali composte da semplice rumore. Facciamo questo per capire come il nostro modello calcola l'importanza della caratteristica. Iniziamo ad adattare e mettere a punto il nostro gradient boosting (LGBM). Ripetiamo il processo diverse volte con vari semi di divisione per ignorare la casualità nella selezione dei dati. L'importanza media delle caratteristiche è fornita di seguito:
 
 ```
-### CONVERT CATEGORICAL COLUMNS ###
+#CONVERT CATEGORICAL COLUMNS ###
 
 cat_cols = list(df.head().select_dtypes(object).columns)
 df[cat_cols] = df[cat_cols].astype("category")
@@ -7846,7 +7846,7 @@ plt.show()
 Sorprendentemente le caratteristiche casuali sono molto importanti per il nostro modello. Un altro presupposto sbagliato consiste nel considerare CustomerId un utile predittore. Questo è un identificatore univoco dei clienti che è erroneamente considerato importante dall'aumento del gradiente.
 Fatte queste premesse, proviamo alcune tecniche di selezione delle caratteristiche sui nostri dati. Iniziamo con RFE. Combiniamo la messa a punto dei parametri con il processo di selezione delle caratteristiche. Come prima, ripetiamo l'intera procedura per diversi semi di divisione per mitigare la casualità nella selezione dei dati. Per ogni prova, memorizziamo le caratteristiche selezionate considerando le importanza delle caratteristiche standard basate su albero e le importanza SHAP. In questo modo possiamo tracciare quante volte una caratteristica viene selezionata al termine delle prove.
 ```
-### TUNE PARAMETERS PLUS RFE AND EXTRACT SUPPORTS ###
+#TUNE PARAMETERS PLUS RFE AND EXTRACT SUPPORTS
 
 supports = np.zeros((df.shape[1]-1,))
 
@@ -7876,7 +7876,7 @@ plt.show()
  
 Adesso BoostBoruta
 ```
-### TUNE PARAMETERS PLUS BORUTA AND EXTRACT SUPPORTS ###
+#TUNE PARAMETERS PLUS BORUTA AND EXTRACT SUPPORT
 
 supports = np.zeros((df.shape[1]-1,))
 for i in range(n_trials):
@@ -7903,7 +7903,7 @@ plt.show()
 
 
 ```
-### TUNE PARAMETERS PLUS RFE WITH SHAP AND EXTRACT SUPPORTS ###
+#TUNE PARAMETERS PLUS RFE WITH SHAP AND EXTRACT SUPPORTS
 
 supports = np.zeros((df.shape[1]-1,))
 
@@ -7920,7 +7920,7 @@ for i in range(n_trials):
 
     supports += model.support_.astype(int)
 
-### PLOT VARIABLE SUPPORTS OVER TRIALS ###
+#PLOT VARIABLE SUPPORTS OVER TRIALS
 
 plt.figure(figsize=(8,6))
 plt.barh(range(len(supports)), supports, 
