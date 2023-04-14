@@ -2937,12 +2937,12 @@ Adesso non hai missing
 * BorutaShap (questo metodo è importantissimo, è il primo che devi usare)
 * Permutation Variable selection
 * Shap Feature Selection
-BORUTA
-* BORUTA SHAP
-* RECURSIVE FEATURE ELIMINATION (RFE)
-* RECURSIVE FEATURE ELIMINATION (RFE) SHAP
-* RECURSIVE FEATURE ADDITION (RFA) 
-* RECURSIVE FEATURE ADDITION (RFA) SHAP
+    * BORUTA
+    * BORUTA SHAP
+    * RECURSIVE FEATURE ELIMINATION (RFE)
+    * RECURSIVE FEATURE ELIMINATION (RFE) SHAP
+    * RECURSIVE FEATURE ADDITION (RFA) 
+    * RECURSIVE FEATURE ADDITION (RFA) SHAP
 * Cross Validation in Sklearn K-Fold Stratified K-Fold (Stratified K-Fold è ottima per variabili target sbilanciate)
 * Diversi metodi messi insieme (Correlazione di Pearson,Chi-squared,Recursive Feature elimination,Lasso,SelectFromModel)
 * Tecniche selezione Features(tra cui VIF,P-value questa parte la devi vedere bene)
@@ -2957,6 +2957,7 @@ BORUTA
 * LDA
 * Mean Decrease in Impurity
 * Drop column importance a.k.a Leave One Co-variate Out (LOOC)
+
 **Metodi Basati sui filtri**
 Con questi metodi elimini le prime variabili in modo certo.
 
@@ -2972,7 +2973,7 @@ print(f'variabili categoriche univoche = {categoriche_costanti}')
 mi restituisce una lista di eventuali variabili con una sola modalità
 Variabile continue
 Dai modelli si eliminano le variabili che hanno varianza bassisima.L’ho applico al dataset con i valori missing inputati, prova a farlo anche per un dataset che non ha missing inputati:
-
+```
 import numpy as np
 from sklearn.feature_selection import VarianceThreshold
 #eliminazione variabili con  varianza zero
@@ -2983,10 +2984,15 @@ num_const=VarianceThreshold(threshold=0)
 num_const.fit(df[colonne_numeriche])
 variabili_numeriche_con_zero_variance = list(set(df[colonne_numeriche].columns) - set(colonne_numeriche[num_const.get_support()]))
 print(f'variabili con varianza zero = {variabili_numeriche_con_zero_variance}')
+```
 
 mi ha restituito una lista contenente un elenco di variabili
+```
 variabili con varianza zero = ['TRANSACTIONAL_DATA_USCITE_occasional_incomes_model_amount_sum_feature_over_12month', 'TRANSACTIONAL_DATA_USCITE_occasional_incomes_model_amount_count_feature_over_12month', 'TRANSACTIONAL_DATA_USCITE_occasional_incomes_model_amount_max_feature_over_12month', 'TRANSACTIONAL_DATA_USCITE_occasional_incomes_model_amount_90_perc_feature_over_12month', 'TRANSACTIONAL_DATA_USCITE_occasional_incomes_model_amount_sd_feature_over_12month', 'TRANSACTIONAL_DATA_USCITE_occasional_incomes_model_amount_median_feature_over_12month']
+```
+
 Posso eliminare anche le variabili che hanno un solo valore :
+```
 #eliminazione di colonne che contengono quasi un solo valore
 # sono quelle variabili che hanno un valore pari al 99% del totale
 
@@ -2997,14 +3003,14 @@ for col in df.columns:
     top_val = (df[col].value_counts()/num_row).sort_values(ascending=False).values[0]
     if top_val >= soglia:
         variabili_quasi_costanti.append(col)
-
+```
 mi restituisce una lista
-
+```
 variabili costanti = ['TRANSACTIONAL_DATA_ENTRATE_insurance_model_amount_median_feature_over_12month', 'TRANSACTIONAL_DATA_ENTRATE_taxes_model_amount_median_feature_over_12month', 'TRANSACTIONAL_DATA_USCITE_legals_model_amount_max_feature_over_12month', 'TRANSACTIONAL_DATA_USCITE_legals_model_amount_median_feature_over_12month', 'TRANSACTIONAL_DATA_USCITE_legals_model_amount_90_perc_feature_over_12month', 'TRANSACTIONAL_DATA_USCITE_occasional_incomes_model_amount_max_feature_over_12month', 'TRANSACTIONAL_DATA_USCITE_occasional_incomes_model_amount_sum_feature_over_12month', 'TRANSACTIONAL_DATA_USCITE_occasional_incomes_model_amount_sd_feature_over_12month', 'TRANSACTIONAL_DATA_USCITE_occasional_incomes_model_amount_count_feature_over_12month', 'TRANSACTIONAL_DATA_USCITE_occasional_incomes_model_amount_median_feature_over_12month', 'TRANSACTIONAL_DATA_USCITE_occasional_incomes_model_amount_90_perc_feature_over_12month', 'TRANSACTIONAL_DATA_USCITE_school_and_education_model_amount_max_feature_over_12month']
-
+```
 anche queste variabili posso essere eliminate.
 Ci potrebbero essere variabili duplicate,contenete le stesse info.
-
+```
 # dupicazione di colonne (colonne uguali) questa temo che possa esplodere con dataset molto grandi
 #non ho capito se ti restituisce le due  colonne duplicate o le colonne che sono duplicate ad altre verifica
 X_train_transposed = df.T
@@ -3012,31 +3018,25 @@ dup_cols=X_train_transposed[X_train_transposed.duplicated()].index.tolist()
 print(f'variabili duplicate ={dup_cols}')
     
 return spark.createDataFrame(df[dup_cols])
-
+```
 ti restituisce un elenco di variabili che hanno gli stessi valori in questo caso eliminane una delle due.
-Fai un modello XGBOOST con grafico nel capitolo 11 di intepretation machine learnig with Python e fai anche un grafico con le feture più importanti ,inoltre fatti dare output con variabili più importanti da usare nel metodo successivo.
-
-
-
-
-
-
-
-
+Fai un modello XGBOOST con grafico nel capitolo 11 di intepretation machine learnig with Python e fai anche un grafico con le feture più importanti, inoltre fatti dare output con variabili più importanti da usare nel metodo successivo.
 
 Scegliere numero di variabili da lasciare nel modello (Metodo Lorenzo)
 Quello che ha fatto Lorenzo nei prestiti è stato questo:
+```
 N_BAGS = 100
 TARGET_COL = 'label'
-
+```
 Con N_BAGS farà 100 modelli e per ogni modello si calcolerà la feature importance .
 Le uniche cose che cambia tra un modello è l’atro è la seed
+```
 'seed': run_ID dove run_id è uguale al numero di N_BAGS ,se N_Bags = 0 vale zero eccetera.
-
+```
 Ad ogni run si salva la feature importance per ogni run.
 
 Primo passaggio
-
+```
 from transforms.api import transform_df, Input, Output, configure
 from myproject.utils.const import DROP_COLS, TARGET_COL, N_BAGS
 from pyspark.sql import functions as F
@@ -3092,23 +3092,24 @@ def transform_generator(run_IDS):
     return importances
 
 TRANSFORMS = transform_generator(list(range(N_BAGS)))
-
+```
 
 Nel run 0 le features con il livello di importanza:
 
- 
+![image](https://user-images.githubusercontent.com/18244055/232011173-1ec4cb99-1af1-444a-aadc-9e7a61a06ce1.png)
+
 
 Nel run esempio 50 sono
 
  
+![image](https://user-images.githubusercontent.com/18244055/232011198-4f4fd9ff-8288-4bc0-b7c2-951b2c59c8ad.png)
+
 
 Vengono fatti 100 modelli diversi cambiando la seed.
 
 
-
-
-
 Adesso tutti e 100 dataset creati nel passo precedente vengono messi insieme e create delle statistiche per ogni variabile
+```
 
 from transforms.api import transform_df, Input, Output
 from myproject.utils.const import N_BAGS
@@ -3145,16 +3146,13 @@ def my_compute_function(**importances):
         F.col('percentiles')[1].alias('50perc'), F.col('percentiles')[2].alias('75perc')
     )
 
-
+```
  
+![image](https://user-images.githubusercontent.com/18244055/232012024-cc0f2a90-71bd-4e6c-abda-9c23c9cd5c16.png)
 
 Hai una serie di statistiche riassuntive di quante volte è importante quella variabile la somma dell’importanza la media ecc.
 
-
-
-
-
-
+```
 from transforms.api import transform_df, Input, Output
 import pandas as pd
 import pyspark.sql.functions as F
@@ -3177,23 +3175,16 @@ def my_compute_function(importance_metrics, ctx):
     return ctx.spark_session.createDataFrame(
         pd.DataFrame(pd.qcut(stat_importance['rank'], N_QUANTILES, list(range(N_QUANTILES)))).join(stat_importance['feature'])
     )
-
+```
 
 Adesso in funzione della media viene calcolato il rank dove N_QUANTILES = 100
 
- 
-
-
-
-
-
-
-
+![image](https://user-images.githubusercontent.com/18244055/232012140-95169ce3-2203-4643-bf54-4a88b9fe81f1.png)
 
 
 Adesso viene preso un dataset di esempio che è il mio vecchio dataset di training e i run con le metriche delle combinazioni delle variabili
 
-
+```
 from transforms.api import transform_df, Input, Output, configure
 import pandas as pd
 from myproject.utils.const import TARGET_COL, N_QUANTILES
@@ -3255,28 +3246,29 @@ def transform_generator(quantiles):
     return performances
 
 TRANSFORMS = transform_generator(list(range(N_QUANTILES)))
-
+```
 E si fanno altri 100 modelli .
 
 Come hai visto ptima ha diviso in 100 quantili le variabili in funzione dell’importanza.
 
 Adesso itera da 0 a 99 prendendo prima tutte le variabili da 0 a 99 ,poi quando è 1 tutte le variabili con rank da 1 a 99 e cosi via:
 
-
+```
 quantile_ranking = quantile_ranking.toPandas()
             features = list(quantile_ranking[quantile_ranking['rank'] >= (99-quantile)].feature)
-
+```
 e sic rea 100 modelli e le principali metriche di performance. Si crea 100 dataframes anche in questo caso.
 
 Vediamo il primo modello
 
+![image](https://user-images.githubusercontent.com/18244055/232012340-8c81a8ea-eec9-40be-bfae-6833e2b05215.png)
  
 
 Vengono calcolate diverse metriche sia sul train che sul test
 
 Adesso rimette tutto insieme
 
-
+```
 from transforms.api import transform_df, Input, Output
 from functools import reduce
 from pyspark.sql import DataFrame
@@ -3295,19 +3287,23 @@ def my_compute_function(**q_inputs):
     q_dfs = [v for k, v in q_inputs.items()]
 
     return reduce(DataFrame.unionAll, q_dfs)
+```
 
-
+![image](https://user-images.githubusercontent.com/18244055/232012520-f6b6d587-ac21-4d9d-bad1-7258acd632b9.png)
  
-
 Puoi vedere  output anche in contur
 
+![image](https://user-images.githubusercontent.com/18244055/232012607-1dfe8b74-afdd-474f-b9ab-a56fe27cbec5.png)
  
 La migliore è la logloss
- 
+![image](https://user-images.githubusercontent.com/18244055/232012894-1729bd6b-73e4-4b68-acce-f5b4b44728bb.png) 
 Il miglio run è il 10 come vedi la log loss ha il valore più piccolo
 Per fare il grafico:
+![image](https://user-images.githubusercontent.com/18244055/232013056-de02df38-276b-47a3-9611-060f86588d54.png)
+
  
 Nel train finale del modello e nell’application vengono selezionate le variabili del 10 run
+```
     feat_df=Input("/uci/Consumer Finance/progetti/Smile/Propensity Models/Dynamic/Feature Selection/lightgbm/incremental_metrics"),
 
     features = feat_df.loc[(feat_df['run'] == 10) & (feat_df['performance'] == 'auc'), 'features'].values.tolist()[0]
@@ -3322,13 +3318,14 @@ Nel train finale del modello e nell’application vengono selezionate le variabi
         # .filter(F.col('rid_fl') == 0)
     )
 
+```
 
-
-Metodo basato su Pyspark (Lorenzo)
+**Metodo basato su Pyspark (Lorenzo)**
 Questo metodo non è stato utilizzato l’algoritmo GTB di Spark ,segue il processo visto prima
+```
 N_BAGS = 100
 TARGET_COL = 'label'
-
+```
 Con N_BAGS farà 100 modelli e per ogni modello si calcolerà la feature importance .
 Le uniche cose che cambia tra un modello è l’atro è la seed
 'seed': run_ID dove run_id è uguale al numero di N_BAGS ,se N_Bags = 0 vale zero eccetera.
@@ -3336,7 +3333,7 @@ Le uniche cose che cambia tra un modello è l’atro è la seed
 Ad ogni run si salva la feature importance per ogni run.
 
 Primo passaggio
-
+```
 from transforms.api import transform_df, Input, Output, configure
 from myproject.utils.const import DROP_COLS, N_BAGS, TARGET_COL
 import pandas as pd
@@ -3390,16 +3387,21 @@ def transform_generator(run_IDS):
         importances.append(compute_importance)
 
      return importances
-
+```
 
 Nel run 0 le features con il livello di importanza:
  
+![image](https://user-images.githubusercontent.com/18244055/232017358-5ddb70bb-d8eb-4c09-b637-ed46b5802423.png)
+
 Prendiamo il run 20
  
+![image](https://user-images.githubusercontent.com/18244055/232017324-3d0d0169-55fa-43ee-9fad-f9498114b11d.png)
+
 Vengono fatti 100 modelli diversi cambiando la seed.
 
 
 Adesso tutti e 100 dataset creati nel passo precedente vengono messi insieme e create delle statistiche per ogni variabile
+```
 from transforms.api import transform_df, Input, Output
 from myproject.utils.const import N_BAGS
 import pyspark.sql.functions as F
@@ -3435,12 +3437,14 @@ def my_compute_function(**importances):
         F.col('percentiles')[1].alias('50perc'), F.col('percentiles')[2].alias('75perc')
     )
 
-
+```
  
+![image](https://user-images.githubusercontent.com/18244055/232017475-dce0e30b-4a7e-47f4-8c38-00b4ebc0a238.png)
+
 
 Hai una serie di statistiche riassuntive di quante volte è importante quella variabile la somma dell’importanza la media ecc.
 
-
+```
 from transforms.api import transform_df, Input, Output
 import pandas as pd
 import pyspark.sql.functions as F
@@ -3463,16 +3467,17 @@ def my_compute_function(importance_metrics, ctx):
     return ctx.spark_session.createDataFrame(
         pd.DataFrame(pd.qcut(stat_importance['rank'], N_QUANTILES, list(range(N_QUANTILES)))).join(stat_importance['feature'])
     )
-
+```
 
 Adesso in funzione della media viene calcolato il rank dove N_QUANTILES = 100
 
  
+![image](https://user-images.githubusercontent.com/18244055/232017535-0944a1f4-6897-489a-9380-e743bc7725c0.png)
+
 
 Adesso viene preso un dataset di esempio che è il mio vecchio dataset di training e i run con le metriche delle combinazioni delle variabili
 
-
-
+```
 from transforms.api import transform_df, Input, Output, configure
 from myproject.utils.const import TARGET_COL, N_QUANTILES
 from pyspark.sql.types import FloatType
@@ -3609,7 +3614,7 @@ def transform_generator(quantiles):
     return importances
 
 TRANSFORMS = transform_generator(list(range(N_QUANTILES)))
-
+```
 
 E si fanno altri 100 modelli .
 
@@ -3617,13 +3622,15 @@ Come hai visto ptima ha diviso in 100 quantili le variabili in funzione dell’i
 
 Adesso itera da 0 a 99 prendendo prima tutte le variabili da 0 a 99 ,poi quando è 1 tutte le variabili con rank da 1 a 99 e cosi via:
 
-
+```
 quantile_ranking = quantile_ranking.toPandas()
             features = list(quantile_ranking[quantile_ranking['rank'] >= (99-quantile)].feature)
+```
 
 e sic rea 100 modelli e le principali metriche di performance. Si crea 100 dataframes anche in questo caso.
 
 Vediamo il primo modello
+![image](https://user-images.githubusercontent.com/18244055/232017668-969335f3-8e67-4e50-9350-ea9b6bcad01a.png)
 
  
 
@@ -3631,7 +3638,7 @@ Vengono calcolate diverse metriche sia sul train che sul test
 
 Adesso rimette tutto insieme
 
-
+```
 from transforms.api import transform_df, Input, Output
 from functools import reduce
 from pyspark.sql import DataFrame
@@ -3650,20 +3657,25 @@ def my_compute_function(**q_inputs):
     q_dfs = [v for k, v in q_inputs.items()]
 
     return reduce(DataFrame.unionAll, q_dfs)
-
-
- 
+```
+![image](https://user-images.githubusercontent.com/18244055/232017767-333c2bdf-aac7-4265-af32-2839edd847e6.png)
 
 Puoi vedere  output anche in contur
 
+![image](https://user-images.githubusercontent.com/18244055/232017821-b07a36bb-eddc-4e76-8095-33687204efa8.png)
  
 La migliore è la logloss
+
+![image](https://user-images.githubusercontent.com/18244055/232017881-bd6b1543-433a-47a7-afbf-45b7d8a28c23.png)
  
 Il miglio run è il 10 come vedi la log loss ha il valore più piccolo
 Per fare il grafico:
  
+![image](https://user-images.githubusercontent.com/18244055/232017959-2eb1c3e0-9cf1-4dc9-a33c-d7281c229187.png)
+
 Nel train finale del modello e nell’application vengono selezionate le variabili del 10 run
-    feat_df=Input("/uci/Consumer Finance/progetti/Smile/Propensity Models/Dynamic/Feature Selection/lightgbm/incremental_metrics"),
+```   
+ feat_df=Input("/uci/Consumer Finance/progetti/Smile/Propensity Models/Dynamic/Feature Selection/lightgbm/incremental_metrics"),
 
     features = feat_df.loc[(feat_df['run'] == 10) & (feat_df['performance'] == 'auc'), 'features'].values.tolist()[0]
 
@@ -3677,22 +3689,16 @@ Nel train finale del modello e nell’application vengono selezionate le variabi
         # .filter(F.col('rid_fl') == 0)
     )
 
+```
 
 
+**BorutaShap ***
 
-
-
-
-
-
-
-
-BorutaShap 
 Vedremo :
-•	Parte terorica Boruta Shap
-•	BorutaShap prima applicazione
-•	BorutaShap cross-validation(il metodo migliore di tutti)
-•	Selezione Migliori variabili post BorutaShap non correlate
+* Parte terorica Boruta Shap
+* BorutaShap prima applicazione
+* BorutaShap cross-validation(il metodo migliore di tutti)
+* Selezione Migliori variabili post BorutaShap non correlate
 
 Parte terorica Boruta Shap
  
