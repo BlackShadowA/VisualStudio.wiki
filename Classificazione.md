@@ -7786,11 +7786,10 @@ np.random.seed(123)
 
 for c in range(1,6):
     df[f"RANDOM_{c}"] = np.random.normal(0,5, (df.shape[0],1))
-
-Adesso applichiamo shap e facciamo anche un gread_search
 ```
-### DEFINE TUNING VARIABLES ###
+Adesso applichiamo shap e facciamo anche un gread_search
 
+```
 param_grid = {
     'n_estimators': 200,
     'learning_rate': [0.3, 0.2, 0.1],
@@ -7842,7 +7841,6 @@ Sorprendentemente le caratteristiche casuali sono molto importanti per il nostro
 Fatte queste premesse, proviamo alcune tecniche di selezione delle caratteristiche sui nostri dati. Iniziamo con RFE. Combiniamo la messa a punto dei parametri con il processo di selezione delle caratteristiche. Come prima, ripetiamo l'intera procedura per diversi semi di divisione per mitigare la casualità nella selezione dei dati. Per ogni prova, memorizziamo le caratteristiche selezionate considerando le importanza delle caratteristiche standard basate su albero e le importanza SHAP. In questo modo possiamo tracciare quante volte una caratteristica viene selezionata al termine delle prove.
 ```
 supports = np.zeros((df.shape[1]-1,))
-
 for i in range(n_trials):
     
     print("----- TRIAL {} -----".format(i+1))
