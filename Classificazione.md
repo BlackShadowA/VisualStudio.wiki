@@ -7779,11 +7779,8 @@ df.head()
 Prima di iniziare, convertiamo le variabili categoriche in tipo category e aggiungiamo al set di dati alcune colonne casuali composte da semplice rumore. Facciamo questo per capire come il nostro modello calcola l'importanza della caratteristica. Iniziamo ad adattare e mettere a punto il nostro gradient boosting (LGBM). Ripetiamo il processo diverse volte con vari semi di divisione per ignorare la casualità nella selezione dei dati. L'importanza media delle caratteristiche è fornita di seguito:
 
 ```
-#CONVERT CATEGORICAL COLUMNS ###
-
 cat_cols = list(df.head().select_dtypes(object).columns)
 df[cat_cols] = df[cat_cols].astype("category")
-### ADD RANDOM ARTIFICIAL FEATURES ###
 
 np.random.seed(123)
 
@@ -7805,8 +7802,6 @@ def AUC(y_true, y_hat):
 lgbm = LGBMClassifier(random_state=0, n_jobs=-1)
 
 n_trials = 10
-### TUNE PARAMETERS AND EXTRACT IMPORTANCES ###
-
 importances = np.zeros((df.shape[1]-1,))
 
 for i in range(n_trials):
@@ -7828,9 +7823,8 @@ importances /= n_trials
 ```
 
 Plottiamo la feature importance:
-```
-### PLOT IMPORTANCES ###
 
+```
 imp_id = np.argsort(importances)
 
 plt.figure(figsize=(8,6))
@@ -7840,14 +7834,13 @@ plt.yticks(range(len(importances)), X_train.columns[imp_id])
 plt.xlabel('importance')
 plt.show()
 ```
+
 ![image](https://user-images.githubusercontent.com/18244055/231774386-3c7f6147-29af-4a79-b87f-28aacf48b50b.png)
 
  
 Sorprendentemente le caratteristiche casuali sono molto importanti per il nostro modello. Un altro presupposto sbagliato consiste nel considerare CustomerId un utile predittore. Questo è un identificatore univoco dei clienti che è erroneamente considerato importante dall'aumento del gradiente.
 Fatte queste premesse, proviamo alcune tecniche di selezione delle caratteristiche sui nostri dati. Iniziamo con RFE. Combiniamo la messa a punto dei parametri con il processo di selezione delle caratteristiche. Come prima, ripetiamo l'intera procedura per diversi semi di divisione per mitigare la casualità nella selezione dei dati. Per ogni prova, memorizziamo le caratteristiche selezionate considerando le importanza delle caratteristiche standard basate su albero e le importanza SHAP. In questo modo possiamo tracciare quante volte una caratteristica viene selezionata al termine delle prove.
 ```
-#TUNE PARAMETERS PLUS RFE AND EXTRACT SUPPORTS
-
 supports = np.zeros((df.shape[1]-1,))
 
 for i in range(n_trials):
@@ -7862,8 +7855,6 @@ for i in range(n_trials):
 
     supports += model.support_.astype(int)
 
-### PLOT VARIABLE SUPPORTS OVER TRIALS ###
-
 plt.figure(figsize=(8,6))
 plt.barh(range(len(supports)), supports, 
          color=['red' if 'RANDOM' in c else 'blue' for c in X_train])
@@ -7871,13 +7862,13 @@ plt.yticks(range(len(supports)), X_train.columns); plt.xlabel('trials')
 plt.title('how many times a feature is selected')
 plt.show()
 ```
+
 ![image](https://user-images.githubusercontent.com/18244055/231774174-43889e6d-3444-4cad-94e1-aad50ca56a41.png)
 
  
 Adesso BoostBoruta
-```
-#TUNE PARAMETERS PLUS BORUTA AND EXTRACT SUPPORT
 
+```
 supports = np.zeros((df.shape[1]-1,))
 for i in range(n_trials):
 
@@ -7889,7 +7880,6 @@ for i in range(n_trials):
     model = BoostBoruta(lgbm, perc=100, alpha=0.05, max_iter=100, param_grid=param_grid, greater_is_better=True, verbose=0)
     model.fit(X_train, y_train, eval_set=[(X_valid, y_valid)], eval_metric=AUC, early_stopping_rounds=5, verbose=0)
     supports += model.support_.astype(int)
-### PLOT VARIABLE SUPPORTS OVER TRIALS ###
 
 plt.figure(figsize=(8,6))
 plt.barh(range(len(supports)), supports, 
@@ -7903,8 +7893,6 @@ plt.show()
 
 
 ```
-#TUNE PARAMETERS PLUS RFE WITH SHAP AND EXTRACT SUPPORTS
-
 supports = np.zeros((df.shape[1]-1,))
 
 for i in range(n_trials):
@@ -7920,7 +7908,6 @@ for i in range(n_trials):
 
     supports += model.support_.astype(int)
 
-#PLOT VARIABLE SUPPORTS OVER TRIALS
 
 plt.figure(figsize=(8,6))
 plt.barh(range(len(supports)), supports, 
@@ -7929,6 +7916,7 @@ plt.yticks(range(len(supports)), X_train.columns); plt.xlabel('trials')
 plt.title('how many times a feature is selected')
 plt.show()
 ```
+
 ![image](https://user-images.githubusercontent.com/18244055/231773886-7026eb45-ec90-4ffc-a217-3b8822582f49.png)
 
  
