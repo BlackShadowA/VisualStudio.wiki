@@ -6819,18 +6819,22 @@ Un modo è quello di codificare tutta la variabile di categoria usando il metodo
  
 ![image](https://user-images.githubusercontent.com/18244055/232056080-7fcb0c1e-0cd1-41e5-9d80-f1a74a48728a.png)
 
-Questo metodo è preferibile da molti in quanto le informazioni sono ancora presenti ed è facile capire il concetto. La caduta è quando si possiedono molte caratteristiche categoriche ad alta cardinalità, il numero delle caratteristiche dopo il processo OneHotEncoding sarebbe enorme. Perché non vogliamo molte caratteristiche nel nostro dataset formativo? È per la maledizione della dimensionalità.
+Questo metodo è preferibile da molti in quanto le informazioni sono ancora presenti ed è facile capire il concetto. La caduta è quando si possiedono molte caratteristiche categoriche ad alta cardinalità, il numero delle caratteristiche dopo il processo **OneHotEncoding sarebbe enorme. Perché non vogliamo molte caratteristiche nel nostro dataset formativo? È per la maledizione della dimensionalità.**
  
+![image](https://user-images.githubusercontent.com/18244055/232056472-855cc75a-873e-4d29-b4b4-38a48b55553b.png)
+
 Mentre l'aggiunta di caratteristiche potrebbe diminuire l'errore nel nostro modello di previsione, esso diminuirebbe solo fino a un certo numero di caratteristiche, dopo di che l'errore aumenterebbe di nuovo. Questo è il concetto della maledizione della dimensionalità.
 Molti modi per alleviare questo problema, ma una delle mie tecniche per andare avanti è la selezione delle caratteristiche attraverso il test di indipendenza del Chi-Square.
-Chi-Square Test of Independence
+
+**Chi-Square Test of Independence**
 
 Il test del Chi-quadrato di indipendenza viene utilizzato per determinare se esiste una relazione significativa tra due variabili categoriche (nominali). Significa che il Test Chi-quadrato dell'Indipendenza è un test di verifica delle ipotesi con 2 ipotesi presenti; l'Ipotesi Nulla e l'Ipotesi Alternativa. L'ipotesi è scritta qui sotto.
-•	Ipotesi nulla (H0): Non c'è relazione tra le variabili
-•	Ipotesi alternativa (H1): C'è una relazione tra le variabili
+* Ipotesi nulla (H0): Non c'è relazione tra le variabili
+* Ipotesi alternativa (H1): C'è una relazione tra le variabili
 Proprio come ogni test statistico, lo testiamo con il valore p scelto (spesso è 0,05). Se il valore p è significativo, possiamo respingere l'ipotesi nulla e sostenere che i risultati confermano l'ipotesi alternativa. Non mi soffermerei molto sulla teoria statistica, in quanto lo scopo di questo articolo è quello di mostrare come la selezione delle caratteristiche tramite il test del Chi-Square funziona per l'uso pratico.
 Per esempio, lavorerei con un dataset di Kaggle per problemi di classificazione. Qui, il dataset che include varie variabili numeriche, ordinali e nominali come indicato di seguito (ai fini dell'articolo, lascerei tutti i valori Null che in realtà necessitano di un'altra analisi).
 
+```
 import pandas as pd
 loan = pd.read_csv('loan_data_set.csv')
 
@@ -6848,26 +6852,34 @@ loan.dropna(inplace = True)
 categorical_columns = loan.select_dtypes(exclude = 'number').drop('Loan_Status', axis = 1).columns
 
 loan.info()
-
+```
  
+![image](https://user-images.githubusercontent.com/18244055/232056621-05133e44-b543-4519-bfd3-68b914ebe228.png)
+
 Nel test del Chi-Square, visualizziamo i dati in formato cross-tabulation (contingency) con ogni riga che rappresenta un livello (gruppo) per una variabile e ogni colonna che rappresenta un livello (gruppo) per un'altra variabile. Cerchiamo di creare una tabella di crosstabulation tra le colonne Genere e Loan_Status.
 
+```
 pd.crosstab(loan['Gender'], loan['Loan_Status'])
+```
+
+![image](https://user-images.githubusercontent.com/18244055/232056694-7bd2d74c-80f9-466d-b4cd-3287d29c46e4.png)
 
  
 Ora, proviamo ad usare il test del Chi-Square per testare la relazione tra queste 2 caratteristiche. Per fortuna la libreria di python scipy contiene già la funzione di test da utilizzare.
-
+```
 # Import the function
 from scipy.stats import chi2_contingency
 
 #Testing the relationship
 chi_res = chi2_contingency(pd.crosstab(loan['Loan_Status'], loan['Gender']))
 print('Chi2 Statistic: {}, p-value: {}'.format(chi_res[0], chi_res[1]))
+```
+![image](https://user-images.githubusercontent.com/18244055/232056797-bd437f2e-1ce3-40b5-8cc3-de04329d9b57.png)
 
- 
+
 Se scegliamo il nostro livello di p-value a 0,05, poiché il risultato del test di p-valore è superiore a 0,05 non riusciamo a rifiutare l'Ipotesi Nulla. Ciò significa che non c'è alcuna relazione tra la funzione Genere e Loan_Status basata sul test Chi-Square dell'indipendenza.
 Potremmo provare ad utilizzare questo test con tutte le caratteristiche categoriche presenti.
-
+```
 chi2_check = []
 for i in categorical_columns:
     if chi2_contingency(pd.crosstab(loan['Loan_Status'], loan[i]))[1] < 0.05:
@@ -6878,30 +6890,36 @@ res = pd.DataFrame(data = [categorical_columns, chi2_check]
              ).T 
 res.columns = ['Column', 'Hypothesis']
 print(res)
+```
+![image](https://user-images.githubusercontent.com/18244055/232056859-bb080a9c-c9b9-4644-ae2a-83aebe0f09cc.png)
 
- 
 
-Post Hoc Testing
+**Post Hoc Testing**
 
 Il test del Chi-quadrato di indipendenza è un test omnibus, il che significa che verifica i dati nel loro insieme. Se abbiamo più classi all'interno di una categoria, non saremmo in grado di dire facilmente quale classe delle caratteristiche è responsabile della relazione se la tabella Chi-quadrato è più grande di 2×2. Per individuare quale classe è responsabile, abbiamo bisogno di un test post hoc.
 Per condurre test multipli 2×2 Chi-quadrato di indipendenza, dobbiamo raggruppare le caratteristiche di ogni test in una classe di categoria rispetto alle altre. Per fare questo, potremmo applicare OneHotEncoding ad ogni classe e creare una nuova tabella a schede incrociate con l'altra caratteristica.
 Per esempio, proviamo a fare un test post hoc per la funzione Property_Area. Per prima cosa, dobbiamo fare OneHotEncoding alla funzione Property_Area.
-
+```
 property_dummies = pd.get_dummies(data = loan[['Property_Area', 'Loan_Status']], columns = ['Property_Area'])
+```
+![image](https://user-images.githubusercontent.com/18244055/232056986-ad71d774-610f-491a-b23c-dd9649667ac0.png)
 
- 
 Successivamente, creiamo la tabella cross-tab per ciascuna delle classi Property_Area rispetto al target Loan_Status.
-
+```
 #Example
 pd.crosstab(property_dummies['Loan_Status'], property_dummies['Property_Area_Rural'])
+```
+![image](https://user-images.githubusercontent.com/18244055/232057239-e62709ae-8a2a-4e94-82f3-f54bf5ecb7e5.png)
 
- 
 Potremmo quindi fare un test di indipendenza Chi-Square a questa coppia.
- 
+
+![image](https://user-images.githubusercontent.com/18244055/232058147-a6128ad9-8811-449d-a194-7e94ff05a4b0.png)
+
 Tuttavia, c'è qualcosa da ricordare. Confrontando più classi l'una contro l'altra, il tasso di errore di un composto falso positivo con ogni test sarebbe il tasso di errore di un composto falso positivo. Per esempio, se scegliamo il nostro primo test al livello p-valore 0,05 significa che c'è una probabilità del 5% di un falso positivo; se abbiamo più classi, il test dopo di ciò aggraverebbe l'errore con la possibilità di diventare il 10% di un falso positivo, e così via. Ad ogni test successivo, il tasso di errore aumenterebbe del 5%. Nel nostro caso di cui sopra, abbiamo avuto 3 confronti a coppie. Ciò significa che il nostro test del Chi-quadro avrebbe un tasso di errore del 15%. Significa che il nostro p-valore di prova sarebbe pari a 0,15, che è abbastanza alto.
 In questo caso, potremmo utilizzare il metodo Bonferroni-adjusted per correggere il valore p che utilizziamo. Regoliamo il nostro valore P in base al numero di confronti a coppie che vogliamo fare. La formula è p/N, dove p= il valore p del test originale e N= il numero di confronti pianificati a coppie. Per esempio, nel nostro caso, sopra abbiamo 3 classi all'interno della caratteristica Property_Area; il che significa che avremmo 3 confronti a coppie se testiamo tutte le classi contro la caratteristica Loan_Status. Il nostro valore P sarebbe 0,05/3 = 0,0167
 Utilizzando il valore P regolato, abbiamo potuto testare tutti i risultati precedentemente significativi per vedere quale classe è responsabile della creazione di una relazione significativa.
 
+```
 check = {}
 for i in res[res['Hypothesis'] == 'Reject Null Hypothesis']['Column']:
     dummies = pd.get_dummies(loan[i])
@@ -6914,17 +6932,16 @@ for i in res[res['Hypothesis'] == 'Reject Null Hypothesis']['Column']:
 res_chi_ph = pd.DataFrame(data = [check.keys(), check.values()]).T
 res_chi_ph.columns = ['Pair', 'Hypothesis']
 res_chi_ph
-
+```
+![image](https://user-images.githubusercontent.com/18244055/232058266-4f61fd61-d364-45b1-9f25-941b3eb10fcd.png)
  
 Qui includo anche la funzione binaria per il confronto a coppie. Come possiamo vedere, molte delle classi non sono in realtà significative. Anche il Loan_Amount_Term che in precedenza era significativo prima del test post hoc ha dato come risultato tutte le classi non sono significative.
 Utilizzando il P-value regolato, abbiamo potuto testare tutti i risultati precedentemente significativi per vedere quale classe è responsabile della creazione di una relazione significativa.
-Prediction Model
+
+**Prediction Model**
 Lo scopo di questa tecnica di selezione delle caratteristiche è di vedere come influisce sul nostro modello di previsione. Utilizziamo il modello più semplice; la Regressione Logistica come modello di riferimento. Per prima cosa, userei tutti i dati e vedrei le prestazioni del modello nella fase iniziale. Qui considero tutti i dati categorici come nominali (anche i dati ordinali).
 
-
-
-
-
+```
 #OneHotEncoding all the categorical variable except the target; Also drop_first = True to avoid multicollinearity for Logistic Regression
 
 data_log = pd.get_dummies(data = loan, columns = loan.select_dtypes(exclude = 'number').drop('Loan_Status', axis =1).columns, drop_first =True)
@@ -6950,14 +6967,10 @@ predictions = log_model.predict(X_test)
 print(accuracy_score(y_test, predictions))
 Out: 0.7708333333333334
 print(classification_report(y_test,predictions))
+```
+![image](https://user-images.githubusercontent.com/18244055/232058874-a61093d9-9db6-4d40-98ce-bab970b08f95.png)
 
- 
-
-
-
-
-
-
+```
 #Creating the ROC-AUC plot
 preds = log_model.predict_proba(X_test)[:,1]
 fpr, tpr, threshold = roc_curve(y_test, preds)
@@ -6972,17 +6985,13 @@ plt.ylim([0,1])
 plt.ylabel('True Positive Rate')
 plt.xlabel('False Positive Rate')
 plt.show()
-
+```
  
+![image](https://user-images.githubusercontent.com/18244055/232058995-430bcb7c-f16e-49a8-8257-9374261ae456.png)
+
 Sopra c'è la performance del modello se utilizziamo tutti i dati, confrontiamola con i dati che abbiamo selezionato tramite il Chi-Square Test of Independence.
 
-
-
-
-
-
-
-
+```
 #Get the list of all the significant pairwise
 significant_chi = []
 for i in res_chi[res_chi['Hypothesis'] == 'Reject Null Hypothesis']['Pair']:
@@ -6996,9 +7005,11 @@ for i in loan.select_dtypes('number').columns:
 print(significant_chi)
 Out: ['Married_Yes', 'Credit_History_1.0','Property_Area_Semiurban',
  'ApplicantIncome','CoapplicantIncome', 'LoanAmount']
+```
 
 In precedenza, se utilizziamo tutti i dati così come sono, ci ritroviamo con 21 variabili indipendenti. Con la selezione delle caratteristiche, abbiamo solo 6 caratteristiche con cui lavorare. Non rifarei la suddivisione del test del treno perché voglio testare i dati con gli stessi dati di allenamento e i dati di prova. Vediamo come sono le prestazioni del nostro modello con queste caratteristiche selezionate.
 
+```
 #Training the model only with the significant features and the numerical features
 log_model = LogisticRegression(max_iter = 1000)
 log_model.fit(X_train[significant_chi], y_train)
@@ -7007,28 +7018,27 @@ predictions = log_model.predict(X_test[significant_chi])
 print(accuracy_score(y_test, predictions))
 Out: 0.7847222222222222
 print(classification_report(y_test,predictions))
+```
 
- 
+![image](https://user-images.githubusercontent.com/18244055/232059178-01beef41-fae9-4286-9e13-c4169f7a6f1c.png)
+![image](https://user-images.githubusercontent.com/18244055/232059203-e22f171d-925b-485f-9301-5491e9557e2a.png)
 
- 
-Conclusion
+
+**Conclusion**
 
 Dal punto di vista metrico, il modello con le caratteristiche selezionate sta andando leggermente meglio di quello addestrato con tutte le caratteristiche. Teoricamente parlando, potrebbe accadere perché eliminiamo tutto il rumore nei dati e finiamo solo con lo schema più importante. Anche se non abbiamo ancora analizzato i dati numerici che potrebbero essere importanti. Nel complesso, ho dimostrato che con la prova di indipendenza del Chi-Square potremmo finire solo con le caratteristiche categoriche più importanti.
 
 
 
-
-
-
-8.Selezione delle Variabili prima del modello
+**8.Selezione delle Variabili prima del modello**
 Usiamo la selezione delle features per selezionare le features utili al modello. Le features irrilevanti possono avere un effetto negativo su un modello. Le features correlate possono rendere instabili o difficili da interpretare i coefficienti di regressione (o l'importanza delle caratteristiche nei modelli ad albero).
 La maledizione della dimensionalità è un'altra questione da considerare. Man mano che aumenti il numero di dimensioni dei tuoi dati, diventa più scarso. Ciò può rendere difficile estrarre un segnale a meno che non si disponga di più dati. I calcoli dei vicini tendono a perdere la loro utilità man mano che vengono aggiunte più dimensioni.  
 Inoltre, il tempo di allenamento è di solito una funzione del numero di colonne (e talvolta è peggiore di quello lineare). Se puoi essere conciso e preciso con le tue colonne, puoi avere un modello migliore in meno tempo. Esamineremo alcuni esempi utilizzando il set di dati agg_df dell'ultimo capitolo. Ricorda che questo è il set di dati Titanic con alcune colonne extra per informazioni sulla cabina. Poiché questo set di dati sta aggregando valori numerici per ogni cabina, mostrerà molte correlazioni. Altre opzioni includono PCA e guarderemo la .feature_importances_di un classificatore ad albero.  
   
-1.	Colonne Collineari
+**1.Colonne Collineari**
 È possibile utilizzare la funzione correlated_columns precedentemente definita o eseguire il codice seguente per trovare colonne con un coefficiente di correlazione pari a .95 o superiore:  
 
-
+```
 >>> limit = 0.95
 >>> corr = agg_df.corr()
 >>> mask = np.triu(
@@ -7044,15 +7054,14 @@ Inoltre, il tempo di allenamento è di solito una funzione del numero di colonne
 ['pclass_min', 'pclass_max', 'pclass_mean',
  'sibsp_mean', 'parch_mean', 'fare_mean',
  'body_max', 'body_mean', 'sex_male', 'embarked_S']
-
-
+```
 
 Il visualizzatore Yellowbrick Rank2 , mostrato in precedenza, traccia una mappa termica delle correlazioni.  
 
 Il pacchetto rfpimp ha una visualizzazione di multicollinearità . La funzione plot_dependence_heatmap crea una Random Forest per ogni colonna numerica dalle altre colonne in un set di dati di train. Il valore di dipendenza è il punteggio R2 dalle stime out-of-bag (OOB) per prevedere quella colonna (vedere la Figura 8-1 ).       
 Il modo suggerito per utilizzare questo diagramma è trovare valori vicini a 1. L'etichetta sull'asse X è la funzione che prevede l'etichetta dell'asse Y. Se una funzione ne prevede un'altra, è possibile rimuovere la funzione prevista (la funzione sull'asse Y). Nel nostro esempio, fare prevede  pclass , sibsp , parch , e embarked_Q . Dovremmo essere in grado di mantenere la fare, rimuovere gli altri e ottenere prestazioni simili :     
 
-
+```
 >>> rfpimp.plot_dependence_heatmap(
 ...     rfpimp.feature_dependence_matrix(X_train),
 ...     value_fontsize=12,
@@ -7065,20 +7074,14 @@ Il modo suggerito per utilizzare questo diagramma è trovare valori vicini a 1. 
 ...     dpi=300,
 ...     bbox_inches="tight",
 ... )
-
-    
+```
+![image](https://user-images.githubusercontent.com/18244055/232059512-0b6e17f8-550f-4796-a90c-cc93b200352f.png)
+   
  
 Figura 8-1 Mappa del calore di dipendenza. Pclass , sibsp , parch, e embarked_Q può essere previsto da Fare, in modo che possiamo eliminarli. 
 Ecco il codice che mostra che otteniamo un punteggio simile se rimuoviamo queste colonne:
 
-
-
-
-
-
-
-
-
+```
 >>> cols_to_remove = [
 ...     "pclass",
 ...     "sibsp",
@@ -7112,24 +7115,12 @@ Ecco il codice che mostra che otteniamo un punteggio simile se rimuoviamo queste
 >>> rf4.fit(X_train, y_train)
 >>> rf4.score(X_test, y_test)
 0.7659033078880407
+```
 
-
-2.	Lasso Regression
+**2.Lasso Regression**
 Se si utilizza la regressione lasso, è possibile impostare un parametro alpha che funge da parametro di regolarizzazione. Man mano che aumenti il valore, riduci il peso delle funzioni meno importanti. Qui usiamo il modello LassoLarsCV per iterare su vari valori di alfa e tenere traccia dei coefficienti delle caratteristiche (vedi Figura 8-2 ):    
 
-
-
-
-
-
-
-
-
-
-
-
- 
-
+```
 >>> from sklearn import linear_model
 >>> model = linear_model.LassoLarsCV(
 ...     cv=10, max_n_alphas=10
@@ -7166,13 +7157,15 @@ Se si utilizza la regressione lasso, è possibile impostare un parametro alpha c
 ...     dpi=300,
 ...     bbox_inches="tight",
 ... )
-
+```
+![image](https://user-images.githubusercontent.com/18244055/232059782-96903e00-b310-42a2-85f3-9b6872f3ec9a.png)
  
 Figura 8-2 Coefficienti di funzionalità poiché l'alfa varia durante la regressione del lazo .  
-3.	Recursive Feature Elimination
+
+**3.Recursive Feature Elimination**
 L'eliminazione ricorsiva delle funzionalità rimuoverà le funzionalità più deboli, quindi si adatta a un modello (vedere la Figura 8-3 ). Lo fa passando un modello -learn di scikit con a .coef _ o  l’attributo feature_importances _ : 
 
-
+```
 >>> from yellowbrick.features import RFECV
 >>> fig, ax = plt.subplots(figsize=(6, 4))
 >>> rfe = RFECV(
@@ -7195,15 +7188,15 @@ array([ True,  True, False, False,  True,
 
 >>> rfe.poof()
 >>> fig.savefig("images/mlpr_0803.png", dpi=300)
+```
 
-
-
+![image](https://user-images.githubusercontent.com/18244055/232059964-e137b5c5-8585-41b6-9228-8167beab62fd.png)
  
 Figura 8-3. Eliminazione di funzionalità ricorsive. 
 
 Useremo l'eliminazione delle features ricorsive per trovare le 10 features più importanti. (In questo set di dati aggregati troviamo che abbiamo trapelato la colonna di sopravvivenza!)
 
-
+```
 >>> from sklearn.feature_selection import RFE
 >>> model = ensemble.RandomForestClassifier(
 ...     n_estimators=100
@@ -7212,12 +7205,12 @@ Useremo l'eliminazione delle features ricorsive per trovare le 10 features più 
 >>> rfe.fit(X, y)
 >>> agg_X.columns[rfe.support_]
 Index(['pclass', 'age', 'fare', 'sex_male'], dtype='object')
+```
 
-
-4.	Mutual Information
+**4.Mutual Information**
 Sklearn fornisce test non parametrici che useranno il vicino k-più vicino per determinare le informazioni reciproche tra funzionalità e target. Le informazioni reciproche quantificano la quantità di informazioni acquisite osservando un'altra variabile. Il valore è zero o più. Se il valore è zero, non vi è alcuna relazione tra loro (vedere la Figura 8-4 ). Questo numero non è limitato e rappresenta il numero di bit condivisi tra la funzione e la target:  
 
-
+```
 >>> from sklearn import feature_selection
 
 >>> mic = feature_selection.mutual_info_classif(
@@ -7232,16 +7225,20 @@ Sklearn fornisce test non parametrici che useranno il vicino k-più vicino per d
 ...     .plot.barh(ax=ax)
 ... )
 >>> fig.savefig("images/mlpr_0804.png")
-
+```
  
+![image](https://user-images.githubusercontent.com/18244055/232060450-6beab1c9-8939-4400-a8bb-9dabeea3d7ee.png)
  
-
 Figura 8-4. Trama di informazioni reciproche. 
 
-5.	Analisi del componente principale
+**5.Analisi del componente principale**
 Un'altra opzione per la selezione delle features è eseguire l'analisi dei componenti principali. Una volta che hai i principali componenti principali, esamina le features che contribuiscono maggiormente a loro. Queste sono features che hanno una maggiore varianza. Si noti che questo è un algoritmo senza supervisione e non tiene conto di y .Vedi “PCA” per maggiori dettagli.  
-RIDUZIONE DELLA DIMENSIONALITÀ
+
+**RIDUZIONE DELLA DIMENSIONALITÀ**
+
 Abbiamo coperto la PCA nel Capitolo 3, Sfide di interpretazione, ma non abbiamo estratto la varianza spiegata da essa, e l'abbiamo effettivamente usata per ridurre le dimensioni. Come si vede nel codice seguente, questa volta manterremo il numero di componenti (n_components) come numero di caratteristiche, e sfrutteremo la sua capacità di decomporre la varianza attraverso la decomposizione del valore singolare (SVD):
+
+```
 import math
 import pandas as pd 
 import numpy as np 
@@ -7284,20 +7281,23 @@ def pca(miss_imputation, las):
     }
     df = spark.createDataFrame(pd.DataFrame(my_dict))
     return df
+```
 Anche in questo caso avrai una lista di variabili da utilizzare
 
 
-6.	Importanza delle features
+**6.Importanza delle features**
 La maggior parte dei modelli di alberi fornisce l'accesso a attributo feature_importances _ dopo la formazione. Un'importanza maggiore indica in genere che si verifica un errore maggiore quando la funzione viene rimossa dal modello. Vedi i capitoli per i vari modelli di alberi per maggiori dettagli.  
 
-7.	Permutazion Importance
+**7.Permutazion Importance**
 Hai due documneti vedili entrambi
 
-1.Permutation Importance with Multicollinear or Correlated Features
+**1.Permutation Importance with Multicollinear or Correlated Features**
+
 https://scikit-learn.org/stable/auto_examples/inspection/plot_permutation_importance_multicollinear.html#sphx-glr-auto-examples-inspection-plot-permutation-importance-multicollinear-py
 In questo esempio, calcoliamo l'importanza della permutazione sul set di dati sul cancro al seno del Wisconsin usando la permutation_importance. Il RandomForestClassifier può facilmente ottenere circa il 97% di accuratezza su un set di dati di test. Poiché questo set di dati contiene caratteristiche multicollineari, l'importanza della permutazione mostrerà che nessuna delle caratteristiche è importante. Un approccio alla gestione della multicollinearità consiste nell'eseguire clustering gerarchico sulle correlazioni dell'ordine di rank-order delle caratteristiche di Spearman, scegliendo una soglia e mantenendo una singola caratteristica per ogni cluster.
 See also Permutation Importance vs Random Forest Feature Importance (MDI)
 
+```
 print(__doc__)
 from collections import defaultdict
 
@@ -7310,11 +7310,13 @@ from sklearn.datasets import load_breast_cancer
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.inspection import permutation_importance
 from sklearn.model_selection import train_test_split
+```
 
-Random Forest Feature Importance on Breast Cancer Data
+**Random Forest Feature Importance on Breast Cancer Data**
 
 In primo luogo, addestriamo una foresta casuale sul set di dati sul cancro al seno e ne valutiamo l'accuratezza su un set di test:
 
+```
 data = load_breast_cancer()
 X, y = data.data, data.target
 X_train, X_test, y_train, y_test = train_test_split(X, y, random_state=42)
@@ -7322,16 +7324,13 @@ X_train, X_test, y_train, y_test = train_test_split(X, y, random_state=42)
 clf = RandomForestClassifier(n_estimators=100, random_state=42)
 clf.fit(X_train, y_train)
 print("Accuracy on test data: {:.2f}".format(clf.score(X_test, y_test)))
+```
 
-
-Accuracy on test data: 0.97
+**Accuracy on test data: 0.97**
 
 Successivamente, tracciamo l'importanza delle caratteristiche basate sugli alberi e l'importanza della permutazione. Il grafico dell'importanza della permutazione mostra che il permuting di una caratteristica diminuisce l'accuratezza al massimo di 0,012, il che suggerisce che nessuna delle caratteristiche è importante. Questo è in contraddizione con l'alta precisione del test calcolato sopra: alcune caratteristiche devono essere importanti. L'importanza della permutazione è calcolata sul set di allenamento per mostrare quanto il modello si basa su ogni caratteristica durante l'allenamento.
 
-
-
-
-
+```
 result = permutation_importance(clf, X_train, y_train, n_repeats=10,
                                 random_state=42)
 perm_sorted_idx = result.importances_mean.argsort()
@@ -7349,13 +7348,14 @@ ax2.boxplot(result.importances[perm_sorted_idx].T, vert=False,
             labels=data.feature_names)
 fig.tight_layout()
 plt.show()
-
+```
+![image](https://user-images.githubusercontent.com/18244055/232061041-dd086799-dc24-46b6-912f-5ee4431fd577.png)
  
 
-Handling Multicollinear Features
-
+**Handling Multicollinear Features**
 Quando le caratteristiche sono collineari, la permutating una caratteristica avrà uno scarso effetto sulle prestazioni dei modelli perché può ottenere le stesse informazioni da una caratteristica correlata. Un modo per gestire le caratteristiche multicollineari è quello di eseguire clustering gerarchico sulle correlazioni dell'ordine di rank-order di Spearman, selezionando una soglia e mantenendo una singola caratteristica da ogni cluster. In primo luogo, tracciamo una mappa termica delle caratteristiche correlate:
 
+```
 fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12, 8))
 corr = spearmanr(X).correlation
 corr_linkage = hierarchy.ward(corr)
@@ -7370,11 +7370,13 @@ ax2.set_xticklabels(dendro['ivl'], rotation='vertical')
 ax2.set_yticklabels(dendro['ivl'])
 fig.tight_layout()
 plt.show()
-
+```
+![image](https://user-images.githubusercontent.com/18244055/232061143-07ec8428-aab8-44b9-acd9-bd07f44dc731.png)
  
 
 Successivamente, selezioniamo manualmente una soglia tramite ispezione visiva del dendrogram per raggruppare le nostre caratteristiche in cluster e scegliere una caratteristica da mantenere da ogni cluster, selezionare quelle caratteristiche dal nostro dataset, e addestrare una nuova foresta casuale. L'accuratezza della prova della nuova foresta casuale non è cambiata molto rispetto alla foresta casuale addestrata sul set di dati completo.
 
+```
 cluster_ids = hierarchy.fcluster(corr_linkage, 1, criterion='distance')
 cluster_id_to_feature_ids = defaultdict(list)
 for idx, cluster_id in enumerate(cluster_ids):
@@ -7388,19 +7390,23 @@ clf_sel = RandomForestClassifier(n_estimators=100, random_state=42)
 clf_sel.fit(X_train_sel, y_train)
 print("Accuracy on test data with features removed: {:.2f}".format(
       clf_sel.score(X_test_sel, y_test)))
+```
 
-Accuracy on test data with features removed: 0.97
+**Accuracy on test data with features removed: 0.97
 
 Tree’s Feature Importance from Mean Decrease in Impurity (MDI)
 
 L'importanza delle features basate sull'impurità classifica le caratteristiche numeriche come le caratteristiche più importanti. Come risultato, la variabile non predittiva random_num è classificata come la più importante!
 Questo problema deriva da due limitazioni delle importazioni di caratteristiche basate sulle impurità:
-•	l’importanza  basate sull'impurità sono orientate verso caratteristiche di cardinalità elevata;
-•	l’inmportanza basate sulle impurità sono calcolate in base alle statistiche dei set di formazione e quindi non riflettono la capacità delle caratteristiche di essere utili per fare previsioni che generalizzano al set di prova (quando il modello ha sufficiente capacità).
+* l’importanza  basate sull'impurità sono orientate verso caratteristiche di cardinalità elevata;
+* l’inmportanza basate sulle impurità sono calcolate in base alle statistiche dei set di formazione e quindi non riflettono la capacità delle caratteristiche di essere utili per fare previsioni che generalizzano al set di prova (quando il modello ha sufficiente capacità).
+
+![image](https://user-images.githubusercontent.com/18244055/232061462-30b6bb4c-91e6-481c-9ec3-3cbe9c8fb638.png)
  
 In alternativa, le importazioni di permutazione di rf sono calcolate su un set di test. Questo mostra che la caratteristica di bassa cardinalità categorica, il sesso, è la caratteristica più importante.
 Si noti anche che entrambe le caratteristiche casuali hanno importanze molto basse (vicine a 0) come previsto.
 
+```
 result = permutation_importance(rf, X_test, y_test, n_repeats=10,
                                 random_state=42, n_jobs=2)
 sorted_idx = result.importances_mean.argsort()
@@ -7411,10 +7417,13 @@ ax.boxplot(result.importances[sorted_idx].T,
 ax.set_title("Permutation Importances (test set)")
 fig.tight_layout()
 plt.show()
+```
+![image](https://user-images.githubusercontent.com/18244055/232061575-feb64d88-c714-4ae5-acaf-0ba3944d364a.png)
 
  
 E' anche possibile calcolare le importazioni di permutazione sul set di formazione. Questo rivela che random_num ottiene una classifica di importanza significativamente più alta rispetto a quella calcolata sul set di test. La differenza tra questi due grafici è una conferma che il modello RF ha una capacità sufficiente per utilizzare quella features numerica casuale da overfittare. È possibile confermare ulteriormente questo fatto eseguendo nuovamente questo esempio con RF vincolata con min_samples_leaf=10.
 
+```
 result = permutation_importance(rf, X_train, y_train, n_repeats=10,
                                 random_state=42, n_jobs=2)
 sorted_idx = result.importances_mean.argsort()
@@ -7425,26 +7434,29 @@ ax.boxplot(result.importances[sorted_idx].T,
 ax.set_title("Permutation Importances (train set)")
 fig.tight_layout()
 plt.show()
-
+```
+![image](https://user-images.githubusercontent.com/18244055/232061649-43747f0a-069e-46a3-9b3f-e72998725d8e.png)
  
 
-2.Permutation Importance
+**2.Permutation Importance**
+
 L'importanza della caratteristica di permutazione è definita come la diminuzione di un punteggio del modello quando un singolo valore di caratteristica viene mischiato casualmente [2]. Questa tecnica misura la differenza nelle prestazioni se permuti o mescoli un vettore di caratteristiche. L'idea chiave è che una funzione è importante, se le prestazioni del modello diminuiscono se tale funzione viene mescolata.
 I vantaggi di questa tecnica sono:
-•	È molto intuitivo. Qual è il calo delle prestazioni se le informazioni in una funzione vengono distrutte mescolandole?
-•	Modello agnostico. Anche se inizialmente il metodo è stato sviluppato per Random Forest da Brieman, è stato presto adattato a un modello agnostico
-•	Nel modo in cui viene calcolato, tiene automaticamente conto di tutte le interazioni nel modello. Se le informazioni in una funzione vengono distrutte, vengono distrutte anche tutte le sue interazioni
-•	Non è necessario riqualificare il modello e quindi risparmiamo sul calcolo
+* È molto intuitivo. Qual è il calo delle prestazioni se le informazioni in una funzione vengono distrutte mescolandole?
+* Modello agnostico. Anche se inizialmente il metodo è stato sviluppato per Random Forest da Brieman, è stato presto adattato a un modello agnostico
+* Nel modo in cui viene calcolato, tiene automaticamente conto di tutte le interazioni nel modello. Se le informazioni in una funzione vengono distrutte, vengono distrutte anche tutte le sue interazioni
+* Non è necessario riqualificare il modello e quindi risparmiamo sul calcolo
 
 ALGORITMO
-•	Calcola un punteggio di base utilizzando la metrica, il modello addestrato, la matrice delle caratteristiche e il vettore target
-•	Per ogni funzione nella matrice delle caratteristiche, crea una copia della matrice delle caratteristiche.
-•	Mescola la colonna della funzione, passala attraverso il modello addestrato per ottenere una previsione e utilizza la metrica per calcolare le prestazioni.
-•	Importanza = baseline - Punteggio
-•	Ripetere l'operazione per N volte per la stabilità statistica e assumere un'importanza media durante le prove.
+* Calcola un punteggio di base utilizzando la metrica, il modello addestrato, la matrice delle caratteristiche e il vettore target
+* Per ogni funzione nella matrice delle caratteristiche, crea una copia della matrice delle caratteristiche.
+* Mescola la colonna della funzione, passala attraverso il modello addestrato per ottenere una previsione e utilizza la metrica per calcolare le prestazioni.
+* Importanza = baseline - Punteggio
+* Ripetere l'operazione per N volte per la stabilità statistica e assumere un'importanza media durante le prove.
 IMPLEMENTATION
 L'importanza della permutazione è implementata in almeno tre librerie in python: ELI5, mlxtend e in un ramo di sviluppo di Sci-kit Learn. Ho scelto la versione di mlxtend per nessun altro motivo se non la convenienza. Secondo Strobl et al. [3], "l'importanza grezza della [permutazione] ... ha proprietà statistiche migliori". al contrario di normalizzare i valori di importanza dividendo per la deviazione standard. Ho controllato il codice sorgente per mlxtend e Sci-kit Learn e non li normalizzano.
 
+```
 from mlxtend.evaluate import feature_importance_permutation
 #This takes sometime. You can reduce this number to make the process faster
 num_rounds = 50
@@ -7464,32 +7476,32 @@ permutation_importance.iplot(kind='bar',
                xTitle='Features',
                title='Permutation Importances',
               )
-
-
+```
+![image](https://user-images.githubusercontent.com/18244055/232062898-6a523307-00b3-47f1-b303-a96589b18ecd.png)
  
-
 Tracciamo anche un diagramma a scatole di tutte le prove per avere un'idea della deviazione.
-
+```
 all_feat_imp_df = pd.DataFrame(data=np.transpose(all_trials),
                                columns=X_train.columns, index = range(0,num_rounds))
 order_column = all_feat_imp_df.mean(axis=0).sort_values(ascending=False).index.tolist()
  
 all_feat_imp_df[order_column[:25]].iplot(kind='box', xTitle = 'Features', yTitle='Permutation Importance')
 
-
+```
  
-
 INTERPRETATION
-•	I primi 4 rimangono gli stessi, ma i primi tre (stato civile, istruzione, età) sono molto più pronunciati nell'importanza della permutazione
-•	fnlwgt e random non arrivano nemmeno tra i primi 25
-•	Essere un Manager Exec o una Prof-specialità ha molto a che fare con se stai guadagnando> 50.000 o meno
-•	Tutto sommato, risuona con il nostro modello mentale del processo
-•	Tutto è hunky-dory nella terra di importanza caratteristica? Abbiamo il modo migliore di spiegare quali funzionalità utilizza il modello per le previsioni?
+* I primi 4 rimangono gli stessi, ma i primi tre (stato civile, istruzione, età) sono molto più pronunciati nell'importanza della permutazione
+* fnlwgt e random non arrivano nemmeno tra i primi 25
+* Essere un Manager Exec o una Prof-specialità ha molto a che fare con se stai guadagnando> 50.000 o meno
+* Tutto sommato, risuona con il nostro modello mentale del processo
+* Tutto è hunky-dory nella terra di importanza caratteristica? Abbiamo il modo migliore di spiegare quali funzionalità utilizza il modello per le previsioni?
 
 Sappiamo dalla vita che nulla è perfetto e nemmeno questa tecnica. Il tallone d'Achille è una correlazione tra le caratteristiche. Proprio come l'importanza della colonna drop, questa tecnica è influenzata anche dall'effetto della correlazione tra le funzionalità. Strobl et al. in Importanza variabile condizionale per foreste casuali [3] ha mostrato che "l'importanza della permutazione sopravvaluta l'importanza delle variabili predittive correlate". Soprattutto nell'insieme di alberi, se si hanno due variabili correlate, alcuni degli alberi potrebbero avere la funzione di selezione A e altri potrebbero aver scelto la funzione B. E mentre si fa questa analisi, in assenza della funzione A, gli alberi che hanno scelto la funzione B funzionerebbe bene e manterrebbe alte le prestazioni e viceversa. Ciò comporterà che entrambe le caratteristiche correlate A e B avranno importanza gonfiata.
 Un altro svantaggio della tecnica è che l'idea di base nella tecnica riguarda la permutazione di una caratteristica. Ma questa è essenzialmente una casualità che non è sotto il nostro controllo. E per questo motivo i risultati possono variare notevolmente. Non lo vediamo qui, ma se la trama della scatola mostra una grande variazione di importanza per una caratteristica durante le prove, sarò diffidente nella mia interpretazione.
 
  
+![image](https://user-images.githubusercontent.com/18244055/232063199-f1fa52bc-fb1e-41f4-a5a7-566a8889f3df.png)
+
 
 C'è ancora un altro svantaggio di questa tecnica, che secondo me è la più preoccupante. Giles Hooker et al. [6] afferma: "Quando le caratteristiche del set di addestramento mostrano una dipendenza statistica, i metodi di permutazione possono essere molto fuorvianti se applicati al modello originale".
 Consideriamo l'occupazione e l'istruzione. Possiamo comprenderlo da due punti di vista:
@@ -7498,28 +7510,20 @@ Matematica: occupazione e istruzione hanno una forte dipendenza statistica (poss
 Giles Hooker et al. [6] suggerisce metodologie alternative che combinano i metodi LOOC e Permutazione, ma tutte le alternative sono computazionalmente più intense e non hanno una forte garanzia teorica di avere migliori proprietà statistiche.
 CON CARATTERISTICHE CORRELATE
 Dopo aver identificato le funzionalità altamente correlate, esistono due modi per gestire le funzionalità correlate.
-•	Raggruppare le variabili altamente correlate e valutare solo una caratteristica del gruppo come rappresentante del gruppo
-•	Quando permuti le colonne, permuta l'intero gruppo di funzioni in una prova.
+* Raggruppare le variabili altamente correlate e valutare solo una caratteristica del gruppo come rappresentante del gruppo
+* Quando permuti le colonne, permuta l'intero gruppo di funzioni in una prova.
 
 SIDENOTE (TRAIN OR VALIDATION)
 Durante la discussione dell'importanza della colonna drop e dell'importanza della permutazione, una domanda dovrebbe esserti venuta in mente. Abbiamo passato il test / validation set ai metodi per calcolare l'importanza. Perché non allenarli insieme?
 Questa è un'area grigia nell'applicazione di alcuni di questi metodi. Non c'è giusto o sbagliato qui perché ci sono argomenti a favore e contro entrambi. In Interpretable Machine Learning, Christoph Molnar sostiene un caso sia per i train che per i set di validazione.Il caso dei dati di test / validazione è un gioco da ragazzi. Per lo stesso motivo per cui non giudichiamo un modello in base all'errore nel set di training, non possiamo giudicare l'importanza della funzionalità in termini di prestazioni sul set di training (soprattutto perché l'importanza è intrinsecamente legata all'errore).Il caso dei dati del treno è controintuitivo. Ma se ci pensate, vedrete che ciò che vogliamo misurare è come il modello sta usando le funzionalità. E quali dati migliori giudicarli se non la formazione su cui è stato formato il modello? Un altro aspetto banale è anche il fatto che il modello verrebbe addestrato su tutti i dati disponibili e, in uno scenario così ideale, non ci saranno dati di test o di validazione su cui verificare le prestazioni. In Interpretable Machine Learning [5], la sezione 5.5.2 discute a lungo questo problema e anche con un esempio sintetico di SVM sovradimensionato.Tutto dipende dal fatto che tu voglia sapere su quali funzionalità si basa il modello per fare previsioni o il potere predittivo di ciascuna caratteristica su dati invisibili. Per es. se si sta valutando l'importanza della funzione nel contesto della selezione della funzione, non utilizzare i dati di test in nessuna circostanza (lì si sta adattando in modo eccessivo la selezione della funzione per adattarla ai dati di test).
 
 
-
-
-
-
-
-
-
-
-
-8.	Variance Inflation Factor (VIF)
+**8.Variance Inflation Factor (VIF)**
 Variance inflation factor (VIF)è una tecnica per stimare la gravità della multicollinearità tra variabili indipendenti nel contesto di una regressione. Viene calcolato come il rapporto di tutte le varianze di un modello con più termini, diviso per la varianza di un modello con un solo termine.
 L'implementazione è abbastanza semplice (per il codice completo scaricare il Quaderno Jupyter):
 Per prima cosa, impostiamo una regressione, utilizzando la libreria Patsy per generare matrici di progetto per target e predittori:
 
+```
 import pandas as pd
 import numpy as np
 from patsy import dmatrices, dmatrix
@@ -7530,33 +7534,36 @@ from statsmodels.stats.outliers_influence import variance_inflation_factor
 data.rename(columns={'Gross pay': 'Gross_pay', 'Phi-h': 'Phi_h', 'Random 1': 'Random1', 'Random 2': 'Random2', 
                      'Gross pay transform': 'Gross_pay_transform'}, inplace = True)
 data.head()
-
+```
+![image](https://user-images.githubusercontent.com/18244055/232063562-2007a5ce-d42b-4f9e-8cf9-81359f952ac5.png)
  
 Regression
-
-
+```
 outcome, predictors = dmatrices("Production ~ Gross_pay +Phi_h +Position +Pressure +Random1 +Random2 +Gross_pay_transform", 
                                 data, return_type='dataframe')
+```
 
 Variance Inflation Factor
 
-
+```
 vif = pd.DataFrame()
 vif["VIF Factor"] = [variance_inflation_factor(predictors.values, i) for i in range(predictors.shape[1])]
 vif["features"] = predictors.columns
 vif.round(1)
+```
+![image](https://user-images.githubusercontent.com/18244055/232063750-999d1489-07da-46ca-a33a-54ac423dd52e.png)
 
  
 Gross_pay e Gross_pay_transform hanno un elevato fattore di inflazione di varianza perché "spiegano" la stessa varianza all'interno di questo set di dati.
 Per questo modello, il risultato suggerisce di rinunciare a gross Pay o Gross Pay Transform, altrimenti il rischio è quello di costruire un modello ad alta multicollinearità (cioè le previsioni sarebbero molto suscettibili a piccole fluttuazioni di rumore).
 Ma quale dovremmo abbandonare? Mi è venuto in mente che una possibilità sarebbe quella di lasciarne cadere una a turno e ricalcolare i fattori VIF.
 Eliminiamo Gross_pay e ripetiamo il tutto:
-
+```
 data_d1=data.drop(columns=['Gross_pay'])
 data_d1.head()
+```
 
-
-
+```
 outcome, predictors = dmatrices("Production ~ Gross_pay_transform +Phi_h +Position +Pressure +Random1 +Random2", 
                                 data_d1, return_type='dataframe')
 vif = pd.DataFrame()
@@ -7564,21 +7571,20 @@ vif["VIF Factor"] = [variance_inflation_factor(predictors.values, i) for i in ra
 vif["features"] = predictors.columns
 
 vif.round(1)
-
+```
+![image](https://user-images.githubusercontent.com/18244055/232063885-dbb3d7a0-2076-401e-88fd-33944ca40f84.png)
  
+
 Come si è visto nella tabella II, dopo aver eliminato i trasferimenti lordi delle retribuzioni, tutti i fattori VIF sono al di sotto del valore limite di 5 (regola empirica suggerita in questo articolo e riferimento in esso). Vorrei fare l'osservazione aggiuntiva che, poiché i fattori per il Phi-h e la retribuzione lorda sono ora vicini, anche se al di sotto del valore di cut-off, ci può essere una certa (minore quantità di) collinearità tra le due variabili, il che è coerente da aspettarsi in quanto entrambe le variabili contengono alcune informazioni sull'altezza (una di retribuzione, una di porosità).
 Vediamo qualcosa di simile quando si toglie la retribuzione lorda; infatti, anche i fattori per la trasformazione della retribuzione lorda e Phi-h nella Tabella III sono vicini, sì, ma più piccoli. Concluderei che il VIF è molto utile per evidenziare la multicollinearità, ma non risponde necessariamente alla domanda di quale caratteristica collinare dovrebbe essere eliminata.
 
-9.	LDA
+**9.LDA**
 Supervised data compression via linear discriminant analysis
 LDA può essere utilizzato come tecnica per l'estrazione di feature per aumentare l'efficienza computazionale e ridurre il grado di overfitting dovuto alla maledizione della dimensionalità nei modelli non regolarizzati. Il concetto generale alla base di LDA è molto simile a PCA, ma mentre PCA tenta di trovare gli assi dei componenti ortogonali della massima varianza in un set di dati, l'obiettivo in LDA è trovare il sottospazio delle features che ottimizza la separabilità delle classi. Nelle sezioni seguenti, discuteremo in dettaglio le somiglianze tra LDA e PCA e vedremo passo dopo passo l'approccio LDA. 
 
-Si trova Capitolo 5 del libro Python Machine Learning da studiare
+**Si trova Capitolo 5 del libro Python Machine Learning da studiare**
 
-
-
-
-10.	 Mean Decrease in Impurity
+**10.Mean Decrease in Impurity**
 La riduzione media dell'importanza dell'impurità di una features viene calcolata misurando l'efficacia della feature nel ridurre l'incertezza "uncertainty"  (nella classificazione) o la varianza (nella regressore) durante la creazione di alberi decisionali all'interno di qualsiasi metodo di Albero decisionale (Foresta casuale, Gradient Boosting, etc.).
 ALGORITHM
 Durante la costruzione dell'albero, ogni volta che viene effettuata una divisione, teniamo traccia di quale caratteristica ha reso la divisione, quale era l'impurità di Gini prima e dopo e quanti campioni ha influenzatoAlla fine del processo di costruzione dell'albero, si calcola il guadagno totale nell'indice Gini attribuito a ciascuna caratteristicaE nel caso di una foresta casuale o di alberi potenziati a gradiente, calcoliamo la media di questo punteggio su tutti gli alberi dell'insieme.
@@ -7586,6 +7592,7 @@ IMPLEMENTATION
 Sci-kit Learn implementa questo per impostazione predefinita nell'importanza delle funzionalità nei modelli basati su alberi. Quindi recuperarli e tracciare le 25 migliori funzionalità è molto semplice.
 Rf è il nostro modello:
 
+```
 feat_imp = pd.DataFrame({'features': X_train.columns.tolist(), "mean_decrease_impurity": rf.feature_importances_}).sort_values('mean_decrease_impurity', ascending=False)
 feat_imp = feat_imp.head(25)
 feat_imp.iplot(kind='bar',
@@ -7595,11 +7602,12 @@ feat_imp.iplot(kind='bar',
                xTitle='Features',
                title='Mean Decrease Impurity',
               )
-
+```
+![image](https://user-images.githubusercontent.com/18244055/232064160-b00af540-5ec7-4cc3-b7b0-76f297f6b7e6.png)
 
  
 Possiamo anche recuperare e tracciare la diminuzione media dell'impurità di ciascun albero come box plot.
-
+```
 # get the feature importances from each tree and then visualize the
 # distributions as boxplots
 all_feat_imp_df = pd.DataFrame(data=[tree.feature_importances_ for tree in
@@ -7609,27 +7617,22 @@ order_column = all_feat_imp_df.mean(axis=0).sort_values(ascending=False).index.t
  
  
 all_feat_imp_df[order_column[:25]].iplot(kind='box', xTitle = 'Features', yTitle='Mean Decease Impurity')
+```
 
-
+![image](https://user-images.githubusercontent.com/18244055/232064273-a4ee1aea-84e4-427f-8497-f49cd7fb2614.png)
 
  
 INTERPRETATION
 Le 4 principali features sono lmarital status, education_num, age, and hours_worked. Questo ha perfettamente senso, poiché hanno molto a che fare con quanto guadagni ,Notate le due caratteristiche fnlwgt e random in là? Sono più importanti dell'occupazione di una persona?Un altro avvertimento qui è che stiamo osservando le funzionalità one-hot come funzioni separate e potrebbe avere qualche influenza sul perché le funzioni di occupazione sono classificate in modo più basso che casuale. Affrontare le funzionalità One-hot quando si considera l'importanza delle funzionalità è un altro argomento.Diamo un'occhiata a cosa sono fnlwgt e random.La descrizione del set di dati per fnlwgt è una descrizione lunga e contorta di come l'agenzia di censimento utilizza il campionamento per creare "conteggi ponderati" di qualsiasi specifica caratteristica socio-economica della popolazione. In breve, è un peso di campionamento e nulla a che fare con quanto guadagna una personaE random è proprio quello che dice il nome. Prima di adattare il modello, ho creato una colonna con numeri casuali e l'ho chiamata casual.Ora, sicuramente, questa funzionalità non può essere più importanti di altre funzionalità come occupazione, classe di lavoro, sesso, ecc. Se è così, allora qualcosa non va.
 
 
-
-
-
-
-
-
-Drop column importance a.k.a Leave One Co-variate Out (LOOC)
+**Drop column importance a.k.a Leave One Co-variate Out (LOOC)**
 Drop column importance è un altro modo intuitivo di considerare l'importanza della features. Come suggerisce il nome, è un modo per rimuovere in modo iterativo una funzione e calcolare le diverse prestazioni.
 I vantaggi della tecnica sono:
-•	Fornisce un quadro abbastanza accurato del potere predittivo di ciascuna features
-•	Uno dei modi più intuitivi per considerare l'importanza delle features
-•	Modello agnostico. Può essere applicato a qualsiasi modello
-•	Nel modo in cui viene calcolato, tiene automaticamente conto di tutte le interazioni nel modello. Se le informazioni in una funzione vengono distrutte, vengono distrutte anche tutte le sue interazioni.
+* Fornisce un quadro abbastanza accurato del potere predittivo di ciascuna features
+* Uno dei modi più intuitivi per considerare l'importanza delle features
+* Modello agnostico. Può essere applicato a qualsiasi modello
+* Nel modo in cui viene calcolato, tiene automaticamente conto di tutte le interazioni nel modello. Se le informazioni in una funzione vengono distrutte, vengono distrutte anche tutte le sue interazioni.
 
 Utilizzare i parametri del modello addestrato e calcolare la metrica desiderata su un campione OOB. È possibile utilizzare la convalida incrociata per ottenere il punteggio. Questa è la tua linea di base.Ora, rilascia una colonna alla volta dal tuo set di allenamento e riqualifica il modello (con gli stessi parametri e lo stato casuale) e calcola il punteggio OOB.Importanza = punteggio OOB –Baseline.
 Codice:
@@ -7639,6 +7642,7 @@ Aumentondo i cv esempio cv=50 faccio 50 fold.Per adesso ne ho messo solo 3 Fold.
 Qui hai tutto:
 https://www.kdnuggets.com/2019/12/interpretability-black-box-part-2.html
 
+```
 def dropcol_importances(rf, X_train, y_train, cv = 3):
     rf_ = clone(rf)
     rf_.random_state = 42
@@ -7656,12 +7660,15 @@ def dropcol_importances(rf, X_train, y_train, cv = 3):
             imp, index=X_train.columns)
     importance.columns = ["cv_{}".format(i) for i in range(cv)]
     return importance
+```
 
 Ho messo come metrica di vautazione accuracy ma potevo utilizzare queste metriche:
- 
+
+![image](https://user-images.githubusercontent.com/18244055/232064632-e249e790-9978-4c74-99e1-b4bb5f0ff86f.png)
+
 Facciamo una convalida incrociata di 50 volte per stimare il nostro punteggio OOB. (So che è eccessivo, ma manteniamolo per aumentare i campioni per il nostro diagramma a scatole) Come in precedenza, stiamo pianificando la riduzione media della precisione e il diagramma a scatole per comprendere la distribuzione attraverso le prove di convalida incrociata.
 
-
+```
 drop_col_imp = dropcol_importances(rf, X_train, y_train, cv=50)
 drop_col_importance = pd.DataFrame({'features': X_train.columns.tolist(), "drop_col_importance": drop_col_imp.mean(axis=1).values}).sort_values('drop_col_importance', ascending=False)
 drop_col_importance = drop_col_importance.head(25)
@@ -7677,13 +7684,9 @@ all_feat_imp_df = drop_col_imp.T
 order_column = all_feat_imp_df.mean(axis=0).sort_values(ascending=False).index.tolist()
  
 all_feat_imp_df[order_column[:25]].iplot(kind='box', xTitle = 'Features', yTitle='Drop Column Importance')
-
-
-
-
- 
-
- 
+```
+![image](https://user-images.githubusercontent.com/18244055/232064763-4a04f69b-90f7-430b-b88a-c470f9ec87e5.png)
+![image](https://user-images.githubusercontent.com/18244055/232065082-6d54ef27-28da-47b3-9652-c07a81112ea1.png)
 
 
 INTERPRETATION
@@ -7693,30 +7696,17 @@ Come previsto, il fnlwgt era molto meno importante del fatto che siamo stati por
 
 Quindi, abbiamo la soluzione perfetta? I risultati sono allineati con la riduzione media dell'impurità, hanno un senso coerente e possono essere applicati a qualsiasi modello.
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-Boruta-shap
+**Boruta-shap**
 https://github.com/Ekeany/Boruta-Shap
 Questa libreria al momento non è presente in Foundry,provala su apple:
-pip install BorutaShap
+
+``pip install BorutaShap
 
 BorutaShap è un metodo di selezione delle caratteristiche del wrapper che combina l'algoritmo di selezione delle caratteristiche Boruta con i valori shapley. Questa combinazione ha dimostrato di superare il metodo di importanza della permutazione originale sia in termini di velocità che di qualità del sottoinsieme di funzionalità prodotto. Questo algoritmo non solo fornisce un sottoinsieme migliore di funzionalità, ma può anche fornire contemporaneamente le classifiche globali delle funzionalità più accurate e coerenti che possono essere utilizzate anche per l'inferenza del modello. A differenza del pacchetto R originale, che limita l'utente a un modello Random Forest, BorutaShap consente all'utente di scegliere qualsiasi studente Tree Based come modello base nel processo di selezione delle funzionalità.
 Nonostante i miglioramenti del runtime di BorutaShap, SHAP TreeExplainer scala linearmente con il numero di osservazioni, rendendo il suo utilizzo ingombrante per set di dati di grandi dimensioni. Per combattere questo, BorutaShap include una procedura di campionamento che utilizza il più piccolo sottocampione possibile dei dati disponibili ad ogni iterazione dell'algoritmo. Trova questo campione confrontando le distribuzioni prodotte da una foresta di isolamento del campione e i dati utilizzando ks-test. Dagli esperimenti, questa procedura può ridurre il tempo di esecuzione fino all'80% creando comunque un'approssimazione valida dell'intero set di dati. Anche con questi miglioramenti, l'utente potrebbe comunque desiderare una soluzione più rapida, quindi BorutaShap ha incluso un'opzione per utilizzare la diminuzione media dell'impurità gini. Questa misura di importanza è indipendente dal set di dati delle dimensioni poiché utilizza la struttura dell'albero per calcolare una classifica globale delle funzionalità, rendendolo molto più veloce di SHAP in set di dati più grandi. Sebbene questa metrica restituisca sottoinsiemi di funzionalità in qualche modo comparabili, non è una misura affidabile dell'importanza delle funzionalità globali nonostante il suo ampio utilizzo. Pertanto, consiglierei di utilizzare la metrica SHAP quando possibile.
 
 Utilizzo con LightGBM
-
+```
 import numpy as np
 import pandas as pd
 from numerapi import NumerAPI
@@ -7755,9 +7745,11 @@ for i in range(1,5):
     Feature_Selector.fit(X=df_tmp.filter(like='feature'), y=df_tmp['target'], groups=eras_tmp, n_trials=50, sample=False, train_or_test = 'test', normalize=True, verbose=True)
     good_features+=Feature_Selector.accepted
 good_features = list(set(good_features))
-
+```
 
 Esempio Classificazione
+
+```
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
@@ -7770,8 +7762,9 @@ from shaphypetune import BoostSearch, BoostBoruta, BoostRFE
 
 import warnings
 warnings.simplefilter('ignore')
+```
 
-
+```
 ### READ DATA ###
 
 df = pd.read_csv("Churn Modeling.csv", index_col='RowNumber')
@@ -7779,9 +7772,13 @@ df.drop(['Surname'], axis=1, inplace=True)
 
 print(df.shape)
 df.head()
+```
 
- 
+![image](https://user-images.githubusercontent.com/18244055/232065569-5dea6c0c-f568-46e9-abc6-08937bb77315.png)
+
 Prima di iniziare, convertiamo le variabili categoriche in tipo category e aggiungiamo al set di dati alcune colonne casuali composte da semplice rumore. Facciamo questo per capire come il nostro modello calcola l'importanza della caratteristica. Iniziamo ad adattare e mettere a punto il nostro gradient boosting (LGBM). Ripetiamo il processo diverse volte con vari semi di divisione per ignorare la casualità nella selezione dei dati. L'importanza media delle caratteristiche è fornita di seguito:
+
+```
 ### CONVERT CATEGORICAL COLUMNS ###
 
 cat_cols = list(df.head().select_dtypes(object).columns)
