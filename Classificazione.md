@@ -7696,11 +7696,12 @@ Come previsto, il fnlwgt era molto meno importante del fatto che siamo stati por
 
 Quindi, abbiamo la soluzione perfetta? I risultati sono allineati con la riduzione media dell'impurità, hanno un senso coerente e possono essere applicati a qualsiasi modello.
 
-**Boruta-shap**
+****Boruta-shap****
+
 https://github.com/Ekeany/Boruta-Shap
 Questa libreria al momento non è presente in Foundry,provala su apple:
 
-``pip install BorutaShap
+__pip install BorutaShap
 
 BorutaShap è un metodo di selezione delle caratteristiche del wrapper che combina l'algoritmo di selezione delle caratteristiche Boruta con i valori shapley. Questa combinazione ha dimostrato di superare il metodo di importanza della permutazione originale sia in termini di velocità che di qualità del sottoinsieme di funzionalità prodotto. Questo algoritmo non solo fornisce un sottoinsieme migliore di funzionalità, ma può anche fornire contemporaneamente le classifiche globali delle funzionalità più accurate e coerenti che possono essere utilizzate anche per l'inferenza del modello. A differenza del pacchetto R originale, che limita l'utente a un modello Random Forest, BorutaShap consente all'utente di scegliere qualsiasi studente Tree Based come modello base nel processo di selezione delle funzionalità.
 Nonostante i miglioramenti del runtime di BorutaShap, SHAP TreeExplainer scala linearmente con il numero di osservazioni, rendendo il suo utilizzo ingombrante per set di dati di grandi dimensioni. Per combattere questo, BorutaShap include una procedura di campionamento che utilizza il più piccolo sottocampione possibile dei dati disponibili ad ogni iterazione dell'algoritmo. Trova questo campione confrontando le distribuzioni prodotte da una foresta di isolamento del campione e i dati utilizzando ks-test. Dagli esperimenti, questa procedura può ridurre il tempo di esecuzione fino all'80% creando comunque un'approssimazione valida dell'intero set di dati. Anche con questi miglioramenti, l'utente potrebbe comunque desiderare una soluzione più rapida, quindi BorutaShap ha incluso un'opzione per utilizzare la diminuzione media dell'impurità gini. Questa misura di importanza è indipendente dal set di dati delle dimensioni poiché utilizza la struttura dell'albero per calcolare una classifica globale delle funzionalità, rendendolo molto più veloce di SHAP in set di dati più grandi. Sebbene questa metrica restituisca sottoinsiemi di funzionalità in qualche modo comparabili, non è una misura affidabile dell'importanza delle funzionalità globali nonostante il suo ampio utilizzo. Pertanto, consiglierei di utilizzare la metrica SHAP quando possibile.
