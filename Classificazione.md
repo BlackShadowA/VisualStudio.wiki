@@ -7903,7 +7903,7 @@ plt.show()
 
 
 ```
-# TUNE PARAMETERS PLUS RFE WITH SHAP AND EXTRACT SUPPORTS
+#TUNE PARAMETERS PLUS RFE WITH SHAP AND EXTRACT SUPPORTS
 
 supports = np.zeros((df.shape[1]-1,))
 
@@ -7920,7 +7920,7 @@ for i in range(n_trials):
 
     supports += model.support_.astype(int)
 
-# PLOT VARIABLE SUPPORTS OVER TRIALS
+#PLOT VARIABLE SUPPORTS OVER TRIALS
 
 plt.figure(figsize=(8,6))
 plt.barh(range(len(supports)), supports, 
