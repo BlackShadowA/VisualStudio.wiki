@@ -7763,7 +7763,6 @@ from shaphypetune import BoostSearch, BoostBoruta, BoostRFE
 import warnings
 warnings.simplefilter('ignore')
 ```
-
 ```
 ### READ DATA ###
 
@@ -7787,6 +7786,7 @@ np.random.seed(123)
 for c in range(1,6):
     df[f"RANDOM_{c}"] = np.random.normal(0,5, (df.shape[0],1))
 ```
+
 Adesso applichiamo shap e facciamo anche un gread_search
 
 ```
