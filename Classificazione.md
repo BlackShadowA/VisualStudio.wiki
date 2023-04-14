@@ -4581,7 +4581,9 @@ Sia RFE che Boruta utilizzano un algoritmo di apprendimento supervisionato che f
 
 
 **BORUTA **
+
 Ecco l’esempio che ho fatto in Foundry per la ricerca delle migliori feature 
+```
 def Boruta(pre_1):
     from sklearn.model_selection import train_test_split
     import lightgbm as lgb
@@ -4639,17 +4641,20 @@ def Boruta(pre_1):
     plt.show()
 
     return spark.createDataFrame(ll)
+```
 
-
-Importante :non ho potuto usare tutti i record ho dovuto limitarmi a 100000 zeri ,perche altrimenti va in outofmemoery ed in più ci mette ore a girare
+**Importante** :non ho potuto usare tutti i record ho dovuto limitarmi a 100000 zeri ,perche altrimenti va in outofmemoery ed in più ci mette ore a girare
 Mi restituisce il dataframe spark con l’importanza delle feature ,se vedi ho messo 5 folds
  
 Dove hai 5 per tutte e 5 le folds la variabile è importante, se hai 3 in 3 folds è stata importante in 2 no con 0 in nessuna fold.Ho anche plottato le prime 50 variabili che compaiono di più:
- 
+
+![image](https://user-images.githubusercontent.com/18244055/232045494-0987bea8-7d45-4e2e-83c9-e544950a4727.png)
+
+
 Sull’asse delle x hai le 5 fold e le variabili che maggiormente sono importanti per più fold.
 Ho anche applicato un modello usando le variabili che almeno per una fold sono importanti:
 
-
+```
 def mod_1(pre_1, Boruta):
     from sklearn.model_selection import train_test_split
     import lightgbm as lgb
@@ -4684,12 +4689,15 @@ def mod_1(pre_1, Boruta):
     df['predict'] = y_test_pred
 
     return spark.createDataFrame(df)
+```
+![image](https://user-images.githubusercontent.com/18244055/232045562-ebe9f41a-3c33-4213-bc8d-7b5fcc03f085.png)
 
-
- 
 Ho un AUC del 73%.
-BORUTA  - SHAP
+
+**BORUTA  - SHAP**
 Adesso usimao la variante con Boruta-shap:
+
+```
 def boruta_shap(pre_1):
     from sklearn.model_selection import train_test_split
     import lightgbm as lgb
@@ -4749,13 +4757,20 @@ def boruta_shap(pre_1):
     plt.show()
 
     return spark.createDataFrame(ll)
+```
+
 Anche in questo caso ho usato 5 folds (iterazioni) .
 L’output mi dice l’importanza di ciascuna variabile in quante fold è importante
+
+![image](https://user-images.githubusercontent.com/18244055/232045799-7da9cf55-527c-4ad6-9a9c-411f81b457b5.png)
  
 Ho anche plottato le prime 50 
- 
-Importante :non ho potuto usare tutti i record ho dovuto limitarmi a 100000 zeri, perchè altrimenti va in outofmemoery ed in più ci mette ore a girare
+
+![image](https://user-images.githubusercontent.com/18244055/232045863-e248297b-1cc1-43c4-8532-223b1318ceea.png)
+
+**Importante** :non ho potuto usare tutti i record ho dovuto limitarmi a 100000 zeri, perchè altrimenti va in outofmemoery ed in più ci mette ore a girare
 Anche in questo caso ho creato un modello con le variabili che sono state almeno una volta importante:
+```
 def mod_1_1(pre_1, boruta_shap):
     from sklearn.model_selection import train_test_split
     import lightgbm as lgb
@@ -4791,11 +4806,17 @@ def mod_1_1(pre_1, boruta_shap):
     df['predict'] = y_test_pred
 
     return spark.createDataFrame(df)
-
+```
  
+![image](https://user-images.githubusercontent.com/18244055/232045971-7c6d4dd6-7ab5-42c6-bfad-21a08893be30.png)
+
 Come Auc ho ottenuto 73,1% ,meglio di prima
-BORUTA - RFE
+
+**BORUTA - RFE**
+
 Adesso usiamo il metodo Boruta-RFE
+
+```
 def bost_RFE(pre_1):
     from sklearn.model_selection import train_test_split
     import lightgbm as lgb
@@ -4862,16 +4883,22 @@ def bost_RFE(pre_1):
     plt.show()
     
     return spark.createDataFrame(ll)
+```
 
 Questo metodo non sembra funzionare benissimo mi restituisce solo poche variabili che hanno suoerato un solo folds
  
+![image](https://user-images.githubusercontent.com/18244055/232046083-f2fa5a02-04d7-4669-9efb-c7a48fdeb704.png)
+
 Ecco il grafico:
  
+![image](https://user-images.githubusercontent.com/18244055/232046102-d45ebda5-c82d-4672-bf11-866d33674a93.png)
 
 
 
-BORUTA SHAP - RFE
+**BORUTA SHAP - RFE**
+
 Adesso usiamo Boruta shap -rfe
+```
 def bost_RFE_shap(pre_1):
     from sklearn.model_selection import train_test_split
     import lightgbm as lgb
@@ -4928,19 +4955,22 @@ def bost_RFE_shap(pre_1):
 
     return spark.createDataFrame(ll)
 
-
+```
 
 Anche in questo caso vengono scelte poche varabili:
+
+![image](https://user-images.githubusercontent.com/18244055/232046214-3cce43a8-a8f7-412c-ae19-c067fb3f48ac.png)
+
  
 Ecco il grafico
  
+![image](https://user-images.githubusercontent.com/18244055/232046237-9c9abd57-1ab9-4275-9c08-f28f676b1407.png)
 
 
+**BORUTA -RFA**
 
-
-
-BORUTA -RFA
 Adesso usiamo boruta-rfa
+```
 def bost_RFA( pre_1):
     from sklearn.model_selection import train_test_split
     import lightgbm as lgb
@@ -4997,15 +5027,21 @@ def bost_RFA( pre_1):
     plt.show()
     return spark.createDataFrame(ll)
 
-
+```
 
 ecco l’output,ho usato 10 folds
- 
+
+![image](https://user-images.githubusercontent.com/18244055/232046376-cc37c13e-eb1c-487f-8020-eec137feed6f.png)
+
 
 Questo metodo se vedi tende a selezionare molte variabili.Ecco il grafico:
  
+![image](https://user-images.githubusercontent.com/18244055/232046399-dbc275b3-6155-4a12-8509-8cf08af33ee6.png)
 
-BORUTA SHAP -RFA
+
+**BORUTA SHAP -RFA**
+
+```
 def bost_RFa_shap(pre_1):
     from sklearn.model_selection import train_test_split
     import lightgbm as lgb
@@ -5062,16 +5098,20 @@ def bost_RFa_shap(pre_1):
     plt.show()
 
     return spark.createDataFrame(ll)
-
-
+```
 
 Anche questo modello tende a selezionare più variabili:
  
+![image](https://user-images.githubusercontent.com/18244055/232046544-3e55ea1d-45d7-4940-9229-0cb24d1407ca.png)
 
 Questo metodo se vedi tende a selezionare molte variabili.Ecco il grafico:
  
+![image](https://user-images.githubusercontent.com/18244055/232046578-4f1a4b06-f848-4618-95dd-95990ba86e16.png)
 
-Ricerca migliori parametri 
+
+**Ricerca migliori parametri **
+
+```
 from __future__ import absolute_import, division, print_function, unicode_literals
 from foundry_ml import Model, Stage
 from io import StringIO
@@ -5122,18 +5162,27 @@ def shap_model_1_1(complete_2019_distinct_df):
 
     plot_metric(model_best_paramiter, y_test, y_test_prob, y_test_pred)
     return Model(Stage(model_best_paramiter))
+```
+Come vedi alla fine ho riapplicato il modello lightGBM con i migliori parametri scelti 
 
-Come vedi alla fine ho riapplicato il modello lightGBM con i migliori parametri scelti model_best_paramiter = lgb.LGBMClassifier(** model.best_params_) e poi rifittato il modello ed infine salvato il modello in foundry_ml.
+```
+model_best_paramiter = lgb.LGBMClassifier(** model.best_params_) 
+```
 
+e poi rifittato il modello ed infine salvato il modello in **foundry_ml**.
 
 Ecco il log che ti restituisce:
+
+![image](https://user-images.githubusercontent.com/18244055/232046852-5382a4f6-1fa1-4828-b93e-505ca0af1632.png)
  
 Ed il salvataggio del modello
  
+![image](https://user-images.githubusercontent.com/18244055/232046884-4dd6bd92-42db-47c8-9683-fdffd65f3236.png)
 
 
 E poi in un altro woorkbook ho richiamato il modello e printato le prime 10 variabili più importanti
 
+```
 def feature_importance(complete_2019_distinct_df, shap_model_1_1):
     model = shap_model_1_1[0].model
     df = complete_2019_distinct_df.drop('modello_di_riferimento','label','customer_key','dt_riferimento','privacy_profilazione')\
@@ -5154,17 +5203,20 @@ def feature_importance(complete_2019_distinct_df, shap_model_1_1):
     plt.tight_layout()
     plt.show()
     return spark.createDataFrame(df)
+```
+![image](https://user-images.githubusercontent.com/18244055/232046969-1f052268-8d31-4a62-9496-88005ded737b.png)
 
- 
 Ecco l’articolo che hai tradotto:
 La selezione delle features e l'ottimizzazione degli iperparametri sono due passaggi importanti in ogni attività di machine learning. Il più delle volte aiutano a migliorare le prestazioni ma con lo svantaggio di essere dispendiose in termini di tempo. Più sono le combinazioni di parametri, o più accurato è il processo di selezione, maggiore è la durata. Questo è un limite fisico che in realtà non possiamo sconfiggere. Quello che possiamo fare è sfruttare il meglio dalla nostra pipeline. Ci troviamo di fronte a diverse possibilità, due delle più convenienti sono:
-•	Combina la messa a punto e la selezione delle features;
-•	adottare SHAP (SHapley Additive exPlanations) per rendere l'intera procedura più generalizzabile e precisa.
+* Combina la messa a punto e la selezione delle features;
+* Adottare SHAP (SHapley Additive exPlanations) per rendere l'intera procedura più generalizzabile e precisa.
 Combinare il processo di ottimizzazione con la scelta ottimale delle funzionalità può essere una necessità di ogni algoritmo di selezione basato sul ranking. Una selezione del ranking consiste nell'eliminare in modo iterativo le caratteristiche meno importanti, mentre si riqualifica il modello fino al raggiungimento della convergenza. Il modello utilizzato per la selezione delle caratteristiche può differire (nella configurazione dei parametri o nel tipo) da quello utilizzato per l'adattamento finale e la previsione. Ciò può comportare prestazioni non ottimali. È il caso ad esempio di RFE (Recursive Feature Elimination) o Boruta, dove le caratteristiche, selezionate tramite un algoritmo di importanza variabile, vengono utilizzate da un altro algoritmo per l'adattamento finale.
 SHAP aiuta quando eseguiamo la selezione delle caratteristiche con algoritmi basati sul ranking. Invece di utilizzare l'importanza della variabile predefinita, generata dall'aumento del gradiente, selezioniamo le migliori caratteristiche come quelle con i valori shapley più alti. Il vantaggio nell'uso di SHAP è chiaro a causa della distorsione presente nell'importanza delle funzionalità native basate sull'albero. I metodi standard tendono a sovrastimare l'importanza di variabili categoriali continue o ad alta cardinalità. Ciò rende non affidabile il calcolo dell'importanza in caso di cambiamenti di funzionalità o modifiche al numero di categorie.
 Per superare queste carenze, abbiamo sviluppato shap-hypetune: un pacchetto Python per l'ottimizzazione simultanea degli iperparametri e la selezione delle funzionalità. Consente di combinare l'ottimizzazione degli iperparametri e la selezione delle funzioni in un'unica pipeline con modelli di aumento del gradiente. Supporta la ricerca sulla griglia, la ricerca casuale o la ricerca bayesiana e fornisce algoritmi di selezione delle funzioni di classificazione come Recursive Feature Elimination (RFE), Recursive Feature Addition (RFA) o Boruta. La spinta aggiuntiva consiste nell'offrire la possibilità di utilizzare l'importanza di SHAP per la selezione delle funzionalità.
 In questo post, dimostriamo l'utilità di adottare shap-hypetune quando si esegue un'attività predittiva supervisionata. Cerchiamo di cercare la configurazione ottimale dei parametri mentre selezioniamo il miglior set di funzionalità con (e senza) SHAP. Il nostro esperimento è suddiviso in tre prove. Dato un set di dati in uno scenario di classificazione, per prima cosa adattiamo un LightGBM semplicemente ottimizzando il parametro. Quindi proviamo a utilizzare una RFE standard con l'importanza delle funzionalità basate su albero predefinita, ottimizzando i parametri. Infine, facciamo lo stesso ma selezionando le funzionalità con SHAP. Per rendere le cose più piccanti utilizziamo un target binario sbilanciato e alcune caratteristiche categoriali con cardinalità elevata.
 Importiamoci le librerie necessarie:
+
+```
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
@@ -5178,9 +5230,11 @@ from shaphypetune import BoostSearch, BoostBoruta, BoostRFE
 
 import warnings
 warnings.simplefilter('ignore')
+```
 
 Adesso viene create una funyione utilissima che ti serve per valutare i modelli:
 
+```
 def binary_performances(y_true, y_prob, thresh=0.5, labels=['Positives','Negatives']):
     
     import seaborn as sns
@@ -5255,9 +5309,11 @@ def binary_performances(y_true, y_prob, thresh=0.5, labels=['Positives','Negativ
     print(prints)
     
     return results
+```
 
 Vengono trasformato in tipo categorz le variabili categoriche e il dataset splittato in trani e test
 
+```
 ### CREATE CATEGORICAL COLUMNS ###
 
 cat_col = [f"feat_{c}" for c in range(10)]
@@ -5270,10 +5326,13 @@ X_train, X_test, y_train, y_test = train_test_split(
 X_train, X_valid, y_train, y_valid = train_test_split(
     X_train, y_train, test_size=0.2, shuffle=True, random_state=33)
 
+```
 
+**Parameter Touning**
 
-Parameter Touning
 Adesso viene fatto unaclassificayione con LightGBM ,fatta anche una gread search e poi plottati i risultati
+
+```
 ### DEFINE TUNING VARIABLES ###
 
 param_grid = {
@@ -5292,7 +5351,8 @@ lgbm = LGBMClassifier(random_state=0, n_jobs=-1)
 
 model = BoostSearch(lgbm, param_grid=param_grid, greater_is_better=True)
 model.fit(X_train, y_train, eval_set=[(X_valid, y_valid)], eval_metric=AUC, early_stopping_rounds=3, verbose=0)
-
+```
+```
 12 trials detected for ('n_estimators', 'learning_rate', 'num_leaves')
 
 trial: 0001 ### iterations: 00010 ### eval_score: 0.87987
@@ -5311,20 +5371,30 @@ BoostSearch(estimator=LGBMClassifier(random_state=0), greater_is_better=True,
             param_grid={'learning_rate': [0.3, 0.2, 0.1], 'n_estimators': 200,
                         'num_leaves': [20, 25, 30, 35]})
 
-
+```
+```
 ### PLOT AND STORE RESULTS ###
 results['Param Tuning'] = binary_performances(y_test, model.predict_proba(X_test))
+```
 
+![image](https://user-images.githubusercontent.com/18244055/232047355-ed348cc4-0039-4909-952e-fb1b09971898.png)
 
  
 In questa prima sezione, calcoliamo un adattamento sul nostro set di train cercando solo la migliore combinazione di parametri. Il miglior modello raggiunge una precisione superiore a 0.9 ma con un basso richiamo sui nostri dati di test.
-Parameter Tuning + Feature Selection
+
+
+**Parameter Tuning + Feature Selection**
+
 In genere, viene introdotta la selezione delle funzionalità per rimuovere i predittori rumorosi dal set di dati originale. Utilizziamo l'eliminazione delle funzionalità ricorsive (RFE) durante la ricerca del set ottimale di parametri. In altre parole, per ogni configurazione di parametro, ripetiamo RFE sui dati di addestramento iniziale. L'approvvigionamento può essere accelerato configurando parametri di adattamento adeguati, come l'arresto anticipato o impostando passaggi più grandi eliminando le funzionalità peggiori. La pipeline con il punteggio migliore sul set di convalida viene archiviata e pronta per l'uso al momento dell'inferenza.
+
+```
 ### HYPERPARAM TUNING WITH GRID-SEARCH + RECURSIVE FEATURE ELIMINATION (RFE) ###
 
 model = BoostRFE(lgbm, param_grid=param_grid, min_features_to_select=10, step=3, greater_is_better=True)
 model.fit(X_train, y_train, eval_set=[(X_valid, y_valid)], eval_metric=AUC, early_stopping_rounds=3, verbose=0)
+```
 
+```
 12 trials detected for ('n_estimators', 'learning_rate', 'num_leaves')
 
 trial: 0001 ### iterations: 00010 ### eval_score: 0.87987
@@ -5344,20 +5414,31 @@ BoostRFE(estimator=LGBMClassifier(random_state=0), greater_is_better=True,
          param_grid={'learning_rate': [0.3, 0.2, 0.1], 'n_estimators': 200,
                      'num_leaves': [20, 25, 30, 35]},
          step=3)
+```
 
+```
 ### PLOT AND STORE RESULTS ###
 results['Param Tuning + RFE'] = binary_performances(y_test, model.predict_proba(X_test))
+```
+
+![image](https://user-images.githubusercontent.com/18244055/232047842-5c00b638-4047-45fe-bb57-a94ea6ec4823.png)
 
  
 In questa situazione, registriamo un miglioramento generale ma mantenendo bassi valori di Recall e F1 Score.
-Parameter Tuning + Feature Selection with SHAP
+
+**Parameter Tuning + Feature Selection with SHAP**
+
 Alla fine riproponiamo la stessa procedura di prima ma utilizzando SHAP per RFE. SHAP è estremamente efficiente se utilizzato in combinazione con modelli basati su albero. Utilizza un approccio ad albero per seguire gli alberi ed estrarre il numero di esempi di addestramento che scendono in ogni foglia per fornire i calcoli in background. È anche meno incline ad essere troppo sicuro perché possiamo calcolare l'importanza sul set di validazione e non sui dati di addestramento (come le classiche importanza basate su albero).
+
+```
 ### HYPERPARAM TUNING WITH GRID-SEARCH + RECURSIVE FEATURE ELIMINATION (RFE) WITH SHAP ###
 
 model = BoostRFE(lgbm, param_grid=param_grid, min_features_to_select=10, step=3, greater_is_better=True,
                  importance_type='shap_importances', train_importance=False)
 model.fit(X_train, y_train, eval_set=[(X_valid, y_valid)], eval_metric=AUC, early_stopping_rounds=3, verbose=0)
+```
 
+```
 12 trials detected for ('n_estimators', 'learning_rate', 'num_leaves')
 
 trial: 0001 ### iterations: 00046 ### eval_score: 0.91769
@@ -5377,16 +5458,21 @@ BoostRFE(estimator=LGBMClassifier(random_state=0), greater_is_better=True,
          param_grid={'learning_rate': [0.3, 0.2, 0.1], 'n_estimators': 200,
                      'num_leaves': [20, 25, 30, 35]},
          step=3, train_importance=False)
+```
 
-
+```
 ### PLOT AND STORE RESULTS ###
 results['Param Tuning + RFE w/ SHAP'] = binary_performances(y_test, model.predict_proba(X_test))
+```
 
-
+![image](https://user-images.githubusercontent.com/18244055/232048612-2df7e80f-0b34-4f67-bb16-f76128dec031.png)
 
  
 Registriamo un grande miglioramento nel Recall e nell’F1-score. SHAP è in grado di scaricare le caratteristiche categoriali di bassa qualità preservando solo i migliori predittori.
 Plottiamo i risultati dei metodi visti
+
+
+```
 plt.figure(figsize=(12,5))
 plt.bar(np.arange(4)-0.05, results['Param Tuning'].values(), 
         alpha=0.5, width=0.1, label='Param Tuning')
@@ -5399,66 +5485,59 @@ plt.xticks(range(4), results['Param Tuning'].keys())
 plt.ylabel('scores'); plt.legend()
 plt.show()
 
- 
+``` 
+
+![image](https://user-images.githubusercontent.com/18244055/232048729-e1bfed00-bc92-4e98-aa96-e5f5f4695a55.png)
 
 
 
 
-
-
-
-
-
-
-
-
-
-
-
-Cross Validation in Sklearn K-Fold Stratified K-Fold 
+**Cross Validation in Sklearn K-Fold Stratified K-Fold **
 Nel tutorial di oggi, vedremo varie tecniche di convalida incrociata in Sklearn come la convalida incrociata K-fold, la convalida incrociata Stratified K-fold cross-validation.Esamineremo come queste tecniche di convalida incrociata aiutano a valutare meglio i modelli di apprendimento automatico insieme a esempi.
 
  
+![image](https://user-images.githubusercontent.com/18244055/232048798-3e4b2f3d-1c83-4947-9dca-331071a2a838.png)
+
 
 Approccio Comune
 Nell'approccio hold-out, il set di dati è suddiviso in train e set di test con campionamento casuale. Il set di train viene utilizzato per addestrare il modello e il set di test viene utilizzato per verificarne l'accuratezza con dati invisibili. Se la precisione sono quasi gli stessi tra train e test, si dice che il modello si sia generalizzato bene. È comune utilizzare l'80% dei dati per la formazione e il restante 20% per i test.
 
 Vantaggi
-•	È semplice e facile da implementare
-•	Il tempo di esecuzione è inferiore.
+* È semplice e facile da implementare
+* Il tempo di esecuzione è inferiore.
 Svantaggi
-•	Se il set di dati stesso è piccolo, mettere da parte porzioni per il test ridurrebbe la robustezza del modello. Questo perché il campione di addestramento potrebbe non essere rappresentativo dell'intero set di dati.
-•	Le metriche di valutazione possono variare a causa della casualità della divisione tra il train e il set di prova.
-•	Sebbene la divisione 80-20 per il test e  il train sia ampiamente seguita, non esiste una regola empirica per la divisione e quindi i risultati possono variare in base a come viene eseguita la divisione del test e del train.
+* Se il set di dati stesso è piccolo, mettere da parte porzioni per il test ridurrebbe la robustezza del modello. Questo perché il campione di addestramento potrebbe non essere rappresentativo dell'intero set di dati.
+* Le metriche di valutazione possono variare a causa della casualità della divisione tra il train e il set di prova.
+* Sebbene la divisione 80-20 per il test e  il train sia ampiamente seguita, non esiste una regola empirica per la divisione e quindi i risultati possono variare in base a come viene eseguita la divisione del test e del train.
 K-fold e StratifiedFold lavora allo stesso modo unica differenza che  StratifiedKFold mantiene la proporzione tra 0 e 1 che hai sul dataset originale
 
 
-K-Fold Cross-Validation
+**K-Fold Cross-Validation**
+
 Nell'approccio K-Fold Cross-Validation, il set di dati è suddiviso in K-fold. Ora nella prima iterazione, la prima fold è riservata al test e il modello viene addestrato sui dati delle restanti fold.
 Nell'iterazione successiva, la seconda fold è riservata al test e le restanti fold sono utilizzate per l'addestramento. Questo è continuato fino alla K-esima iterazione. L'accuratezza ottenuta in ogni iterazione viene utilizzata per derivare l'accuratezza media complessiva per il modello.
 
 Vantaggi
-•	La convalida incrociata K-Fold è utile quando il set di dati è piccolo e suddividendolo non è possibile suddividerlo in un set di test del train  (approccio hold out) senza perdere dati utili per l'allenamento.
-•	Aiuta a creare un modello robusto con bassa varianza e bassa distorsione poiché viene addestrato su tutti i dati
+* La convalida incrociata K-Fold è utile quando il set di dati è piccolo e suddividendolo non è possibile suddividerlo in un set di test del train  (approccio hold out) senza perdere dati utili per l'allenamento.
+* Aiuta a creare un modello robusto con bassa varianza e bassa distorsione poiché viene addestrato su tutti i dati
 Svantaggi
-•	Il principale svantaggio della convalida incrociata K-Fold è che la formazione deve essere eseguita K-volte e quindi consuma più tempo e risorse,
-•	Non consigliato per l'uso con dati di serie temporali sequenziali.
-•	Quando il set di dati è sbilanciato, la convalida incrociata K-fold potrebbe non dare buoni risultati. Questo perché alcune fold potrebbero avere solo pochi o nessun record per la classe di minoranza.
+* Il principale svantaggio della convalida incrociata K-Fold è che la formazione deve essere eseguita K-volte e quindi consuma più tempo e risorse,
+* Non consigliato per l'uso con dati di serie temporali sequenziali.
+* Quando il set di dati è sbilanciato, la convalida incrociata K-fold potrebbe non dare buoni risultati. Questo perché alcune fold potrebbero avere solo pochi o nessun record per la classe di minoranza.
 
-Stratified K-Fold Cross-Validation
+**Stratified K-Fold Cross-Validation**
 Stratified K-Fold Cross-Validation è utile quando i dati sono sbilanciati. Durante il campionamento dei dati in K-fold, si assicura che la distribuzione di tutte le classi in ogni fold sia mantenuta. Ad esempio, se nel set di dati il 98% dei dati appartiene alla classe B e il 2% alla classe A, il campionamento stratificato assicurerà che ogni fold contenga le due classi nello stesso rapporto dal 98% al 2%.
 Vantaggio
-•	La convalida incrociata K-fold stratificata è consigliata quando il set di dati è sbilanciato.
+* La convalida incrociata K-fold stratificata è consigliata quando il set di dati è sbilanciato.
 
 StratifiedKFold porta la convalida incrociata un ulteriore passo avanti. La distribuzione delle classi nel set di dati viene conservata nelle suddivisioni di addestramento e test. Pertanto, nelle attività di classificazione con distribuzioni di classi sbilanciate, dovremmo preferire StratifiedKFold su K-Fold.
 
 
+**KFold  in Palantir **
 
-
-
-
-KFold  in Palantir 
 Ho usato KFold per selezionare le migliori variabili
+
+```
 from foundry_ml import Model, Stage
 def kfold(complete_2019_distinct_df):
     import lightgbm as lgb
@@ -5518,42 +5597,53 @@ def kfold(complete_2019_distinct_df):
         return feature_importance
     feature_importance= kfold(df, y,n_splits=5, random_state=23, clf='lgb')
     return spark.createDataFrame(feature_importance)
+```
+
 Ho messo n_splits=5 quindi dividerà i dati in 5 Fold.
 Nel log ti trovi le performance per ciascuna fold
  
+![image](https://user-images.githubusercontent.com/18244055/232049198-d479cf6d-3e5d-404b-8157-d6898500e607.png)
 
 In output mi sono fatto restituire le variabili più importanti e le performance di ogni Fold.
 Nel dataset df ho 864 colonne nel dataset che mi viene restituito avro 864*5Fold = 4.320. Se faccio il contour
 
+![image](https://user-images.githubusercontent.com/18244055/232049244-57074362-7fce-4d9f-befa-ee45722b34c7.png)
  
 Come vedi hai 864 per ogni fold riche ogni riga contiene una variabile con imprtance.
-
-
 Adesso seleziono la migliore fold con validation_metric più alta
+
+```
 def unnamed_6(kfold):
     migliore_performance =kfold.agg(F.max('validation_metric')).collect()[0][0]
     migliore = kfold.filter(F.col("validation_metric") == migliore_performance)
     return migliore
+```
 
 è la 3 fold, e come vedi hai le variabili è l’importanza.Ci sono variabili con importanza zero 
  
+![image](https://user-images.githubusercontent.com/18244055/232049363-d1545347-a39c-48f3-a7f0-941880709bee.png)
+
 Le variabili più importanti sono
  
+![image](https://user-images.githubusercontent.com/18244055/232049388-d3675082-b09b-4d6e-b0a7-ad5e2185b45d.png)
+
 Seleziono una lista delle variabili che non hanno zero importanza
 migliori_features = migliore.filter(F.col("importance")>0).rdd.map(lambda row : row[0]).collect()
 
-Adesso mi creo un dataframes spark contenente le variabili che poi posso usare in un modello
+Adesso mi creo un dataframes spark contenente  ![image](https://user-images.githubusercontent.com/18244055/232049444-d968614f-e958-4f3f-813f-5202f63bda2d.png) le variabili che poi posso usare in un modello
+
+```
     my_dict = {
     'feature': migliori_features
     }
     return spark.createDataFrame(pd.DataFrame(my_dict))
-
+```
 il nuovo dataframes contiene  la metà delle variabili,puoi pensare di tagliare ancora e prendere le top 100 variabili vedi tu .
 
+**Stratified K-Fold**
 
-
-Stratified K-Fold
 Come detto fa le stesse cose di k-fold tranne che mantenere nelle varie fold la proporzione della variabile target.E’ migliore per dati sbilanciati
+```
 def selectKbest2(complete_2019_distinct_df):
     import lightgbm as lgb
     from sklearn.metrics import accuracy_score
@@ -5611,46 +5701,56 @@ def selectKbest2(complete_2019_distinct_df):
 
     feature_importance= Stratifieldk(df, y, n_splits=5, random_state=23, clf='lgb')
     return spark.createDataFrame(feature_importance)
+```
+
 Ho messo n_splits=5 quindi dividerà i dati in 5 Fold.
 Nel log ti trovi le performance per ciascuna fold
 
- 
+![image](https://user-images.githubusercontent.com/18244055/232049751-604b9780-0bc9-43c6-8330-63012caae020.png)
 
 In output mi sono fatto restituire le variabili più importanti e le performance di ogni Fold.
 Nel dataset df ho 864 colonne nel dataset che mi viene restituito avro 864*5Fold = 4.320. Se faccio il contour
 
+![image](https://user-images.githubusercontent.com/18244055/232049801-8b2cab46-3717-4408-b217-ea80bf1c30b2.png)
  
 Come vedi hai 864 per ogni fold riche ogni riga contiene una variabile con imprtance.
 
-
-
-
-
-
 Adesso seleziono la migliore fold con validation_metric più alta
+
+```
 def unnamed_7(selectKbest2):
 
     migliore_performance =selectKbest2.agg(F.max('validation_metric')).collect()[0][0]
     migliore = selectKbest2.filter(F.col("validation_metric") == migliore_performance)
     return migliore
+```
 
 è la 5 fold, e come vedi hai le variabili è l’importanza.Ci sono variabili con importanza zero 
- 
+
+![image](https://user-images.githubusercontent.com/18244055/232049942-2d0646d9-04ca-493c-a603-ed7cdfd97b2f.png)
+
 Le variabili più importanti sono
+
+![image](https://user-images.githubusercontent.com/18244055/232049971-5855c2ae-d003-4619-9c20-ab0898317793.png)
+
  
 Seleziono una lista delle variabili che non hanno zero importanza
+```
 migliori_features = migliore.filter(F.col("importance")>0).rdd.map(lambda row : row[0]).collect()
+```
 
 Adesso mi creo un dataframes spark contenente le variabili che poi posso usare in un modello
-    my_dict = {
+
+```    
+my_dict = {
     'feature': migliori_features
     }
-    return spark.createDataFrame(pd.DataFrame(my_dict))
-
+return spark.createDataFrame(pd.DataFrame(my_dict))
+```
 il nuovo dataframes contiene  la metà delle variabili,puoi pensare di tagliare ancora e prendere le top 100 variabili vedi tu .
 
+**Diversi metodi messi insieme (Correlazione di Pearson,Chi-squared,Recursive Feature elimination,Lasso,SelectFromModel)**
 
-Diversi metodi messi insieme (Correlazione di Pearson,Chi-squared,Recursive Feature elimination,Lasso,SelectFromModel)
 https://towardsdatascience.com/the-5-feature-selection-algorithms-every-data-scientist-need-to-know-3a6b566efd2
 Vedremo una serie di metodi che poi mettiamo insieme per avere una valutazione delle variabili su tutti i metodi:
 La prima cosa che faccio è mettere i missing a 0 (ma seleziona altri metodi se vuoi per l’imputazione dei missing) importante per questi metodi devono essere imputati.
