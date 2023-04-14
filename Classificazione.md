@@ -5754,34 +5754,48 @@ il nuovo dataframes contiene  la metà delle variabili,puoi pensare di tagliare 
 https://towardsdatascience.com/the-5-feature-selection-algorithms-every-data-scientist-need-to-know-3a6b566efd2
 Vedremo una serie di metodi che poi mettiamo insieme per avere una valutazione delle variabili su tutti i metodi:
 La prima cosa che faccio è mettere i missing a 0 (ma seleziona altri metodi se vuoi per l’imputazione dei missing) importante per questi metodi devono essere imputati.
+
+```
 df = get_schema2(complete_2019_distinct_df).drop('modello_di_riferimento','customer_key','dt_riferimento','privacy_profilazione').fillna(0)
 variabili_categoriche =[nome for nome, tipo in complete_2019_distinct_df.dtypes if tipo =='string']
 df = df.drop(*variabili_categoriche)
+```
 
 Inoltre come vedi ho eliminato le variabili categoriche.
 Adesso tolgo la variabile target e la metto in y
+
+```
 df = df.toPandas()
 schema = get_schema(df)
 df = df.astype(schema, copy=False)
 y = df['label']
 X = df.drop('label', axis=1)
 num_feats = len(X.columns)
+```
 
 Importante alcuni metodi richiedono lo scaler delle variabili :
+
+```
 from sklearn.preprocessing import MinMaxScaler
 X_norm = MinMaxScaler().fit_transform(X)
 feature_name = X.columns.tolist()
+```
 
 Adesso inseriamo i vari metodi
-•	Maledizione della dimensionalità — Overfitting
- 
+* Maledizione della dimensionalità — Overfitting
+
+![image](https://user-images.githubusercontent.com/18244055/232050827-487c95a1-27e8-4f97-ae1e-23962b763245.png)
+
 Se abbiamo più colonne nei dati rispetto al numero di righe, saremo in grado di adattare perfettamente i nostri dati di addestramento, ma ciò non si generalizzerà ai nuovi campioni. E così non impariamo assolutamente nulla.
-•	Pearson Correlation
+
+* **Pearson Correlation**
+![image](https://user-images.githubusercontent.com/18244055/232050905-72fec207-1ae1-4cff-bf9d-1bdb6ad7b7e2.png)
+
  
 Questo è un metodo basato su filtri.
 Verifichiamo il valore assoluto della correlazione di Pearson tra il target e le caratteristiche numeriche nel nostro set di dati. Manteniamo le prime n caratteristiche in base a questo criterio.
 
-
+```
 ##########################################
 #       Correlazione                     #
 ##########################################
@@ -5801,24 +5815,15 @@ def cor_selector(X, y,num_feats):
     return cor_support, cor_feature
 cor_support, cor_feature = cor_selector(X, y,num_feats)
 
+```
 
-
-
-
-
-
-
-
-
-
-•	Chi-Squared
+* **Chi-Squared**
 Questo è un altro metodo basato su filtri.
 In questo metodo, calcoliamo la metrica del chi quadrato tra l'obiettivo e la variabile numerica e selezioniamo solo la variabile con i valori massimi di chi quadrato.
 
- 
+![image](https://user-images.githubusercontent.com/18244055/232051092-9110d652-eb38-426c-bcbd-6e2eb4820637.png)
 
-
-
+```
 ##########################################
 #     Chi-quadro                         #
 ##########################################
@@ -5830,14 +5835,15 @@ chi_selector = SelectKBest(chi2, k=num_feats)
 chi_selector.fit(X_norm, y)
 chi_support = chi_selector.get_support()
 chi_feature = X.loc[:,chi_support].columns.tolist()
+```
 
-
-•	Recursive Feature Elimination
+* **Recursive Feature Elimination**
 Questo è un metodo basato su wrapper. Come ho detto prima, i metodi wrapper considerano la selezione di un insieme di funzionalità come un problema di ricerca.
 Dalla documentazione di sklearn:
 L'obiettivo dell'eliminazione delle funzionalità ricorsive (RFE) è selezionare le funzionalità considerando in modo ricorsivo insiemi di funzionalità sempre più piccoli. In primo luogo, lo stimatore viene addestrato sull'insieme iniziale di caratteristiche e l'importanza di ciascuna caratteristica viene ottenuta tramite un attributo coef_ o tramite un attributo feature_importances_. Quindi, le funzionalità meno importanti vengono eliminate dal set di funzionalità corrente. Tale procedura viene ripetuta in modo ricorsivo sul gruppo potato fino al raggiungimento del numero di caratteristiche desiderate da selezionare.
 Come avrai intuito, potremmo utilizzare qualsiasi stimatore con il metodo. In questo caso, utilizziamo LogisticRegression e RFE osserva l'attributo coef_ dell'oggetto LogisticRegression.
 
+```
 ###########################################
 #     Recursive feature selection         #
 ###########################################
@@ -5847,14 +5853,17 @@ rfe_selector = RFE(estimator=LogisticRegression(), n_features_to_select=num_feat
 rfe_selector.fit(X_norm, y)
 rfe_support = rfe_selector.get_support()
 rfe_feature = X.loc[:,rfe_support].columns.tolist()
+```
 
 
-•	Lasso: SelectFromModel
- 
+* **Lasso: SelectFromModel**
+![image](https://user-images.githubusercontent.com/18244055/232051362-6fb05c7e-534c-41f8-b8dd-f26b4cd86969.png)
+
 Questo è un metodo incorporato. Come detto in precedenza, i metodi incorporati utilizzano algoritmi che dispongono di metodi di selezione delle funzionalità incorporati.
 Ad esempio, Lazo e RF hanno i propri metodi di selezione delle funzioni. Regolarizzatore lazo costringe molti pesi delle funzionalità a essere zero.
 Qui usiamo Lasso per selezionare le variabili.
 
+```
 ###########################################
 #     Lasso                               #
 ###########################################
@@ -5866,11 +5875,12 @@ embeded_lr_selector = SelectFromModel(LogisticRegression(penalty="l1", solver='l
 embeded_lr_selector.fit(X_norm, y)
 embeded_lr_support = embeded_lr_selector.get_support()
 embeded_lr_feature = X.loc[:,embeded_lr_support].columns.tolist()
+```
 
-
-•	Tree-based: SelectFromModel
+* **Tree-based: SelectFromModel**
 Potremmo usare un LightGBM. O un oggetto XGBoost purché abbia un attributo feature_importances_.
 
+```
 ###########################################
 #   Tree-based: SelectFromModel           #
 ###########################################
@@ -5884,9 +5894,11 @@ embeded_lgb_selector = SelectFromModel(lgbc, max_features=num_feats)
 embeded_lgb_selector.fit(X, y)
 embeded_lgb_support = embeded_lgb_selector.get_support()
 embeded_lgb_feature = X.loc[:,embeded_lgb_support].columns.tolist()
-
+```
 
 Adesso mettiamo insieme tutti I metodi visti
+
+```
 ###########################################
 #   Metto tutti i metodi insieme          #
 ###########################################
@@ -5904,66 +5916,75 @@ feature_selection_df = feature_selection_df.sort_values(['Total','Feature'] , as
 #feature_selection_df.index = range(1, len(feature_selection_df)+1)
 
 return spark.createDataFrame(feature_selection_df)
-
-
+```
+![image](https://user-images.githubusercontent.com/18244055/232051557-340f4f46-8fd8-4db2-b194-05471544a951.png)
+![image](https://user-images.githubusercontent.com/18244055/232051584-abb51f24-8ff9-4919-93a3-0ba1460c8744.png)
  
  
 Come vedi ci sono variabili che sono bune per tutti e 5 i metodi altre per solo 3 o per 4.
 
 
-Teniche selezione Features
+**Teniche selezione Features**
+
 Vedremo una serie di tecniche per la selezione delle variabili.
 Il github è qui: https://github.com/mgmarques/Kaggle/blob/master/Titanic/Titanic.ipynb
 Importante: 3.5  Combine Features Selection Methods vengono combinati diversi metodi per selezionare le varibili più importanti
  3  Select Features
-	3.1  First check for any correlations between features
-o	3.1.1  Drop the features with highest correlations to other Features:
-o	3.1.2  Identify and treat multicollinearity:
-	3.2  Feature Selection by Filter Methods
-o	3.2.1  Feature Selection by Model based ranking
-o	3.2.2  Feature Selection by SelectKBest:
-	3.3  Wrapper Methods
-o	3.3.1  Backward Elimination
-o	3.3.1.1  Backward Elimination By P-values
-o	3.3.1.2  Backward Elimination By Accuracy – A Sequential Backward Selection
-o	3.3.2  Select Features by Recursive Feature Elimination
-	3.4  Select Features by Embedded Methods
-o	3.4.1  Feature Selection by Mean Decrease Impurity
-o	3.4.2  Feature Selection by Mean Decrease Accuracy
-o	3.4.3  Feature Selection by Permutation with Shadow Features
-o	3.4.4  Feature Selection by Gradient Boosting
-o	3.4.5  Feature Selection by Regularized Models
-	3.5  Combine Features Selection Methods
-	3.6  Chose The Features From The Selection Methods
+	3.1  First check for any correlations between features
+	3.1.1  Drop the features with highest correlations to other Features:
+	3.1.2  Identify and treat multicollinearity:
+	3.2  Feature Selection by Filter Methods
+	3.2.1  Feature Selection by Model based ranking
+	3.2.2  Feature Selection by SelectKBest:
+	3.3  Wrapper Methods
+	3.3.1  Backward Elimination
+	3.3.1.1  Backward Elimination By P-values
+	3.3.1.2  Backward Elimination By Accuracy – A Sequential Backward Selection
+	3.3.2  Select Features by Recursive Feature Elimination
+	3.4  Select Features by Embedded Methods
+	3.4.1  Feature Selection by Mean Decrease Impurity
+	3.4.2  Feature Selection by Mean Decrease Accuracy
+	3.4.3  Feature Selection by Permutation with Shadow Features
+	3.4.4  Feature Selection by Gradient Boosting
+	3.4.5  Feature Selection by Regularized Models
+	3.5  Combine Features Selection Methods
+	3.6  Chose The Features From The Selection Methods
+
 Tutte le funzionalità che troviamo nel set di dati potrebbero non essere utili nella creazione di un modello di apprendimento automatico per effettuare la previsione necessaria. L'utilizzo di alcune delle funzionalità potrebbe persino peggiorare le previsioni.
  
+![image](https://user-images.githubusercontent.com/18244055/232051860-adbc66d2-3cc0-4d49-953b-fcd93d22d156.png)
+
+
 Spesso nella scienza dei dati abbiamo centinaia o addirittura milioni di funzionalità e vogliamo un modo per creare un modello che includa solo le funzionalità più importanti. Questo ha tre vantaggi.
-•	Riduce la varianza del modello, e quindi l'overfitting.
-•	Riduce la complessità di un modello e ne facilita l'interpretazione.
-•	Migliora la precisione di un modello se viene scelto il sottoinsieme corretto.
-•	Infine, riduce il costo (e il tempo) computazionale dell'addestramento di un modello.
+* Riduce la varianza del modello, e quindi l'overfitting.
+* Riduce la complessità di un modello e ne facilita l'interpretazione.
+* Migliora la precisione di un modello se viene scelto il sottoinsieme corretto.
+* Infine, riduce il costo (e il tempo) computazionale dell'addestramento di un modello.
 
 Quindi, un modo alternativo per ridurre la complessità del modello ed evitare l'overfitting è la riduzione della dimensionalità tramite la selezione delle caratteristiche, che è particolarmente utile per i modelli non regolari. Esistono due categorie principali di tecniche di riduzione della dimensionalità: selezione delle caratteristiche ed estrazione delle caratteristiche. Usando la selezione di features, selezioniamo un sottoinsieme delle features originali. Nell'estrazione di features, deriviamo informazioni dal set di funzionalità per costruire un nuovo sottospazio di funzionalità.
 Esistono varie metodologie e tecniche che puoi utilizzare per sotto impostare lo spazio delle funzionalità e aiutare i tuoi modelli a funzionare in modo migliore ed efficiente. Quindi iniziamo.
 Per prima cosa controlla eventuali correlazioni tra le caratteristiche
 La correlazione è un termine statistico che nell'uso comune si riferisce a quanto siano vicine due caratteristiche all'avere una relazione lineare tra loro. La correlazione di Pearson che misura la correlazione lineare tra due caratteristiche, il valore risultante si trova in [-1;1], con -1 che significa perfetta correlazione negativa (quando una caratteristica aumenta, l'altra diminuisce), +1 significa perfetta correlazione positiva e 0 significa nessuna correlazione lineare tra le due caratteristiche.
-Le caratteristiche con alta correlazione sono più linearmente dipendenti e quindi hanno quasi lo stesso effetto sulla variabile dipendente. Quindi, quando due funzionalità hanno una correlazione elevata, possiamo eliminare una delle due funzionalità.
+**Le caratteristiche con alta correlazione sono più linearmente dipendenti e quindi hanno quasi lo stesso effetto sulla variabile dipendente. Quindi, quando due funzionalità hanno una correlazione elevata, possiamo eliminare una delle due funzionalità.**
 Ci sono cinque ipotesi che vengono fatte rispetto alla correlazione di Pearson:
-•	La funzione deve essere misurazioni di intervallo o di rapporto.
-•	Le variabili devono essere distribuite approssimativamente normalmente.
-•	Esiste una relazione lineare tra le due variabili.
-•	I valori anomali vengono ridotti al minimo o rimossi del tutto
-•	C'è omoscedasticità dei dati. L'omoscedasticità significa fondamentalmente che le varianze lungo la linea del miglior adattamento rimangono simili mentre ci si sposta lungo la linea.
+* La funzione deve essere misurazioni di intervallo o di rapporto.
+* Le variabili devono essere distribuite approssimativamente normalmente.
+* Esiste una relazione lineare tra le due variabili.
+* I valori anomali vengono ridotti al minimo o rimossi del tutto
+* C'è omoscedasticità dei dati. L'omoscedasticità significa fondamentalmente che le varianze lungo la linea del miglior adattamento rimangono simili mentre ci si sposta lungo la linea.
 
 Un ovvio svantaggio della correlazione di Pearson come meccanismo di classificazione delle caratteristiche è che è sensibile solo a una relazione lineare. Se la relazione non è lineare, la correlazione di Pearson può essere prossima allo zero anche se c'è una corrispondenza 1-1 tra le due variabili. Ad esempio, la correlazione tra x e x2 è zero, quando x è centrato su 0.
 Inoltre, basarsi solo sul valore di correlazione nell'interpretazione della relazione di due variabili può essere altamente fuorviante, quindi vale sempre la pena tracciare i dati come abbiamo fatto nella fase EDA.
 Le seguenti linee guida che interpretano il coefficiente di correlazione di Pearson (r):
  
+![image](https://user-images.githubusercontent.com/18244055/232052115-7abf5e1c-f3ee-4583-9c65-e8e54286e1be.png)
+
 
 La matrice di correlazione è identica a una matrice di covarianza calcolata da dati standardizzati. La matrice di correlazione è una matrice quadrata che contiene i coefficienti di correlazione momento-prodotto di Pearson (spesso abbreviati come r di Pearson), che misurano la dipendenza lineare tra coppie di caratteristiche. Il coefficiente di correlazione di Pearson può essere semplicemente calcolato come la covarianza tra due caratteristiche xey (numeratore) divisa per il prodotto delle loro deviazioni standard (denominatore):
 La covarianza tra le caratteristiche standardizzate è infatti uguale al loro coefficiente di correlazione lineare.
 Verifichiamo quali sono le correlazioni più alte con i sopravvissuti, ora creerò una matrice di correlazione per quantificare la relazione lineare tra le caratteristiche. Per fare ciò, utilizzo la funzione corrcoef di NumPy e la funzione heatmap di seaborn per tracciare l'array di matrice di correlazione come mappa termica.
 
+```
 corr = data.loc[:, 'Survived':].corr()
     top_corr_cols = corr[abs(corr.Survived)>=0.06].Survived.sort_values(ascending=False).keys()
     top_corr = corr.loc[top_corr_cols, top_corr_cols]
@@ -5973,48 +5994,54 @@ corr = data.loc[:, 'Survived':].corr()
     sns.heatmap(top_corr, cmap=sns.diverging_palette(220, 10, as_cmap=True), annot=True, fmt=".2f", mask=dropSelf)
     sns.set(font_scale=0.8)
     plt.show()
+```
 
+![image](https://user-images.githubusercontent.com/18244055/232052199-38f5ad8a-c707-45e3-bb81-f484a13ca7ea.png)
 
  
 Vediamo che abbiamo più surname tra 0,05 e 0,06 di correlazione con Survived.
 Ecco l’elenco
 
+```
 display(corr[(abs(corr.Survived)>=0.05) & (abs(corr.Survived)<0.06)].Survived.sort_values(ascending=False).keys())
     del corr, dropSelf, top_corr
+```
 
-
+```
 Index(['surname_Harper', 'surname_Beckwith', 'surname_Goldenberg',
            'surname_Moor', 'surname_Chambers', 'surname_Hamalainen',
            'surname_Dick', 'surname_Taylor', 'surname_Doling', 'surname_Gordon',
            'surname_Beane', 'surname_Hippach', 'surname_Bishop',
            'surname_Mellinger', 'surname_Yarred', 'Personal_Titles_Royalty'],
           dtype='object')
+```
 
-Elimina le features con le correlazioni più elevate ad altre funzionalità:
+**Elimina le features con le correlazioni più elevate ad altre funzionalità:**
 La collinearità è lo stato in cui due variabili sono altamente correlate e contengono informazioni simili sulla varianza all'interno di un determinato set di dati. E come vedi sopra, è facile trovare le collinearità più alte (Titoli_personali_Mrs, Titoli_personali_Mr e Fare.
 Dovresti sempre preoccuparti della collinearità, indipendentemente dal fatto che il modello/metodo sia lineare o meno, o che l'attività principale sia la previsione o la classificazione.
 Assumere un numero di covariate/caratteristiche linearmente correlate presenti nel set di dati e Random Forest come metodo. Ovviamente, la selezione casuale per nodo può selezionare solo (o principalmente) caratteristiche collineari che possono/si tradurranno in una scarsa divisione, e ciò può accadere ripetutamente, influenzando così negativamente le prestazioni.
 Ora, le caratteristiche collineari possono essere meno informative del risultato rispetto alle altre caratteristiche (non collineari) e come tali dovrebbero comunque essere considerate per l'eliminazione dal set di caratteristiche. Tuttavia, supponiamo che le funzionalità siano classificate in alto nell'elenco di "importanza delle funzionalità" prodotto da RF. In quanto tali verrebbero mantenuti nel set di dati aumentando inutilmente la dimensionalità. Quindi, in pratica, controllerei sempre, come passaggio esplorativo (tra molti correlati), l'associazione a coppie delle caratteristiche, inclusa la correlazione lineare.
 
-Identificare e trattare la multicollinearità:
+**Identificare e trattare la multicollinearità:**
 La multicollinearità è più problematica da rilevare perché emerge quando tre o più variabili, che sono altamente correlate, sono incluse all'interno di un modello, portando a stime inaffidabili e instabili dei coefficienti di regressione. A peggiorare le cose, la multicollinearità può emergere anche quando coppie isolate di variabili non sono collineari.
 
 Per identificare, dobbiamo iniziare con il coefficiente di determinazione, r2, è il quadrato del coefficiente di correlazione di Pearson r. Il coefficiente di determinazione, rispetto alla correlazione, è la proporzione della varianza condivisa da entrambe le variabili. Fornisce una misura della quantità di variazione che può essere spiegata dal modello (la correlazione è il modello). A volte viene espresso come percentuale (ad es. 36% invece di 0,36) quando discutiamo della proporzione di varianza spiegata dalla correlazione. Tuttavia, non dovresti scrivere r2 = 36% o qualsiasi altra percentuale. Dovresti scriverlo come proporzione (ad esempio, r2 = 0,36).
-Già il Variance Inflation Factor (VIF) è una misura della collinearità tra le variabili predittive all'interno di una regressione multipla. Può essere calcolato per ciascun predittore eseguendo una regressione lineare di quel predittore su tutti gli altri predittori e quindi ottenendo l'R2 da tale regressione. Viene calcolato prendendo il rapporto tra la varianza di tutti i beta di un dato modello diviso per la varianza di una singola beta se fosse adatta da sola [1/(1-R2)]. Pertanto, un VIF di 1,8 ci dice che la varianza (il quadrato dell'errore standard) di un particolare coefficiente è dell'80% maggiore di quanto sarebbe se quel predittore fosse completamente non correlato con tutti gli altri predittori. Il VIF ha un limite inferiore di 1 ma nessun limite superiore. Le autorità differiscono su quanto deve essere alto il VIF per costituire un problema (es: 2,50 (R2 uguale a 0,6), a volte 5 (R2 uguale a .8), o maggiore di 10 (R2 uguale a 0,9) e così via).
+Già il **Variance Inflation Factor (VIF)** è una misura della collinearità tra le variabili predittive all'interno di una regressione multipla. Può essere calcolato per ciascun predittore eseguendo una regressione lineare di quel predittore su tutti gli altri predittori e quindi ottenendo l'R2 da tale regressione. Viene calcolato prendendo il rapporto tra la varianza di tutti i beta di un dato modello diviso per la varianza di una singola beta se fosse adatta da sola [1/(1-R2)]. Pertanto, un VIF di 1,8 ci dice che la varianza (il quadrato dell'errore standard) di un particolare coefficiente è dell'80% maggiore di quanto sarebbe se quel predittore fosse completamente non correlato con tutti gli altri predittori. Il VIF ha un limite inferiore di 1 ma nessun limite superiore. Le autorità differiscono su quanto deve essere alto il VIF per costituire un problema (es: 2,50 (R2 uguale a 0,6), a volte 5 (R2 uguale a .8), o maggiore di 10 (R2 uguale a 0,9) e così via).
 Ma ci sono diverse situazioni in cui la multicollinearità può essere tranquillamente ignorata:
-•	I termini di interazione e i termini di ordine superiore (ad esempio, predittori quadrati e cubi) sono correlati ai termini degli effetti principali perché includono i termini degli effetti principali. Ops! A volte usiamo i polinomi per risolvere i problemi, anzi! Ma mantieni la calma, in questi casi, standardizzare i predittori può rimuovere la multicollinearità.
-•	Indicatore, come dummy o one-hot-encode, che rappresenta una variabile categoriale con tre o più categorie. Se la proporzione di casi nella categoria di riferimento è piccola, l'indicatore avrà necessariamente VIF elevati, anche se la categoria non è associata ad altre variabili nel modello di regressione. Tuttavia, è necessario verificare se alcuni manichini sono collineari o hanno multicollinearità con altre funzionalità al di fuori dei loro manichini.
-•	*Funzione di controllo se la funzione di interesse non ha VIF elevati. Ecco il problema della multicollinearità: è solo un problema per le caratteristiche collineari. Aumenta gli errori standard dei loro coefficienti e può rendere tali coefficienti instabili in diversi modi. Ma fintanto che la funzione collineare viene utilizzata solo come funzione di controllo e non sono collineari con la funzione di interesse, non ci sono problemi. I coefficienti degli elementi di interesse non sono influenzati e l'andamento dell'elemento di controllo come controllo non è pregiudicato.
+* I termini di interazione e i termini di ordine superiore (ad esempio, predittori quadrati e cubi) sono correlati ai termini degli effetti principali perché includono i termini degli effetti principali. Ops! A volte usiamo i polinomi per risolvere i problemi, anzi! Ma mantieni la calma, in questi casi, standardizzare i predittori può rimuovere la multicollinearità.
+* Indicatore, come dummy o one-hot-encode, che rappresenta una variabile categoriale con tre o più categorie. Se la proporzione di casi nella categoria di riferimento è piccola, l'indicatore avrà necessariamente VIF elevati, anche se la categoria non è associata ad altre variabili nel modello di regressione. Tuttavia, è necessario verificare se alcuni manichini sono collineari o hanno multicollinearità con altre funzionalità al di fuori dei loro manichini.
+* Funzione di controllo se la funzione di interesse non ha VIF elevati. Ecco il problema della multicollinearità: è solo un problema per le caratteristiche collineari. Aumenta gli errori standard dei loro coefficienti e può rendere tali coefficienti instabili in diversi modi. Ma fintanto che la funzione collineare viene utilizzata solo come funzione di controllo e non sono collineari con la funzione di interesse, non ci sono problemi. I coefficienti degli elementi di interesse non sono influenzati e l'andamento dell'elemento di controllo come controllo non è pregiudicato.
 Quindi, in generale, potremmo eseguire lo stesso modello due volte, una volta con multicollinearità grave e una volta con multicollinearità moderata. Ciò fornisce un ottimo confronto testa a testa e rivela i classici effetti della multicollinearità. Tuttavia, quando la standardizzazione dei predittori non funziona, puoi provare altre soluzioni come:
-•	rimuovendo predittori altamente correlati
-•	combinando linearmente i predittori, ad esempio sommandoli insieme
-•	eseguire analisi completamente diverse, come la regressione parziale dei minimi quadrati o l'analisi delle componenti principali
+
+* rimuovendo predittori altamente correlati
+* combinando linearmente i predittori, ad esempio sommandoli insieme
+* eseguire analisi completamente diverse, come la regressione parziale dei minimi quadrati o l'analisi delle componenti principali
+
 Quando consideri una soluzione, tieni presente che tutti i rimedi hanno potenziali svantaggi. Se riesci a convivere con stime dei coefficienti meno precise o un modello che ha un R quadrato elevato ma pochi predittori significativi, non fare nulla può essere la decisione corretta perché non influirà sull'adattamento.
 Dato il potenziale di correlazione tra i predittori, avremo la visualizzazione dei fattori di inflazione della varianza (VIF), che indicano la misura in cui la multicollinearità è presente in un'analisi di regressione. Quindi tali variabili devono essere rimosse dal modello. Eliminare una variabile alla volta e quindi controllare di nuovo la VIF per il modello è il modo migliore per farlo.
 Quindi, inizio l'analisi rimosse le 3 caratteristiche con le collinearità più alte e i cognomi diversi dal mio cognome di controllo_Solo e correlazione con sopravvissuto inferiore a 0,05, ed eseguo VIF.
 
-
-
+```
 #Step 1: Remove the higest correlations and run a multiple regression
     cols = [ 'family',
              'non_relatives',
@@ -6082,10 +6109,14 @@ Quindi, inizio l'analisi rimosse le 3 caratteristiche con le collinearità più 
 
     #Step 3: Inspect VIF Factors
     display(vif.sort_values('VIF Factor'))
- 
-……………………………………
+ ```
+![image](https://user-images.githubusercontent.com/18244055/232052636-54fabcd7-4c04-4ef0-9d8e-df7e54b5faa9.png)
+![image](https://user-images.githubusercontent.com/18244055/232052652-c865135e-0162-4586-938b-0a787ee11424.png)
+
  
 Dai risultati, concludo che è possibile mantenere in sicurezza i manichini di Embarked, ma è necessario lavorare nelle restanti funzionalità in cui è indicato il VIF come inf. Puoi vedere che il surname_Alone ha un VIF di 2.2. Lo tratteremo come la nostra linea di base e lo escluderemo dalla nostra vestibilità. Questo viene fatto per prevenire la multicollinearità, o la trappola della variabile fittizia causata dall'inclusione di una variabile fittizia per ogni singola categoria. proviamo a rimuovere solo alone, che è abbastanza simile, e controlliamo se risolve gli altri manichini della sua categoria:
+
+```
 #Step 1: Remove one feature with VIF on Inf from the same category and run a multiple regression
 cols.remove('alone')
 
@@ -6106,10 +6137,14 @@ vif["features"] = X.columns
 
 #Step 3: Inspect VIF Factors
 display(vif.sort_values('VIF Factor'))
- 
-…………………………………………………..
+```
+![image](https://user-images.githubusercontent.com/18244055/232052764-64ff13bd-c42f-40b6-a846-bc090171c31c.png)
+![image](https://user-images.githubusercontent.com/18244055/232052794-be889870-2365-48a2-a1d8-4c2e9a85f99f.png)
+
  
 Per risolvere la Cabin_Letter_, possiamo provare a rimuovere solo la frequenza più bassa "A"(questa parte è fatta nella parte analisi dellla variabile) e vedere se possiamo accettare le VIF di altre cabine:
+
+```
 #Step 1: Remove one feature with VIF on Inf from the same category and run a multiple regression
     cols.remove('Cabin_Letter_A')
 
@@ -6130,11 +6165,13 @@ Per risolvere la Cabin_Letter_, possiamo provare a rimuovere solo la frequenza p
 
     #Step 3: Inspect VIF Factors
     display(vif.sort_values('VIF Factor'))
- 
-………………………………………………..
- 
+ ```
+![image](https://user-images.githubusercontent.com/18244055/232052899-c68cc0f4-2e85-45b3-8c33-c82b1df3b3cb.png)
+![image](https://user-images.githubusercontent.com/18244055/232052922-fb8bc4d5-58b0-483b-9dc7-28aa9a8eb24f.png)
+
 Ora il nostro focus è su un nome distinction, poiché "High" ha meno osservazioni(questa parte è stata fatta nella parte analisi delle varibili), proviamo a lasciarlo cadere e a rilasciare i contenitori di Parch e SibSp.
 
+```
 cols.remove('distinction_in_tikect_High')
 
     y_train = data.Survived[data.Survived>=0]
@@ -6154,13 +6191,13 @@ cols.remove('distinction_in_tikect_High')
 
     #Step 3: Inspect VIF Factors
     display(vif.sort_values('VIF Factor'))
+```
+![image](https://user-images.githubusercontent.com/18244055/232053009-ad6d7470-879a-455f-8403-9588cf1dee0e.png)
+![image](https://user-images.githubusercontent.com/18244055/232053030-3aeef50a-a2f4-445a-b44f-28c2b68896b3.png)
 
-
-
- 
-………………………………………………
- 
 Come possiamo vedere, ora dobbiamo rimuoverne uno tra family, parch e SibSp. Nota che i non_relatives qtd_same_ticket_bin hanno già VIF relativamente accettabili. Il primo è calcolato direttamente dalla famiglia e il secondo è molto vicino come abbiamo visto. Quindi scartiamo la family.
+
+```
 cols.remove('family')
 
     y_train = data.Survived[data.Survived>=0]
@@ -6180,25 +6217,33 @@ cols.remove('family')
 
     #Step 3: Inspect VIF Factors
     display(vif.sort_values('VIF Factor'))
+```
+![image](https://user-images.githubusercontent.com/18244055/232053120-f14237b5-8fa3-41b2-9d05-ca214661df94.png)
+![image](https://user-images.githubusercontent.com/18244055/232053139-710e7a3f-99de-4556-8b13-84604416fe1f.png)
 
-
- 
-………………………………………………….
- 
 Sì, possiamo accettare e possiamo procedere al passaggio successivo.
-Feature Selection by Filter Methods
+
+
+**Feature Selection by Filter Methods**
+
 I metodi di filtraggio utilizzano metodi statistici per la valutazione di un sottoinsieme di funzionalità e sono generalmente utilizzati come fase di preelaborazione. Questi metodi sono noti anche come selezione di funzionalità univariate, esaminano ciascuna funzionalità individualmente per determinare la forza della relazione della funzionalità con la variabile dipendente. Questi metodi sono semplici da eseguire e comprendere e in generale sono particolarmente utili per ottenere una migliore comprensione dei dati, ma non necessariamente per ottimizzare il set di funzionalità per una migliore generalizzazione.
 Pertanto, le caratteristiche vengono selezionate sulla base dei loro punteggi in vari test statistici per la loro correlazione con la variabile di risultato. La correlazione è un termine soggettivo qui. Per indicazioni di base, è possibile fare riferimento alla tabella seguente per definire i coefficienti di correlazione.
  
+![image](https://user-images.githubusercontent.com/18244055/232053216-cf5c70c3-f53f-44a9-803e-0f9805c8d91e.png)
+
 Una cosa da tenere a mente è che i metodi di filtro non rimuovono la multicollinearità. Pertanto, è necessario gestire anche la multicollinearità delle funzionalità prima di eseguire il training dei modelli per i dati.
 Ci sono molte diverse opzioni per la selezione univariata. Alcuni esempi sono:
-•	Classifica basata sul modello
-•	Informazione reciproca e coefficiente di informazione massima (MIC).
+* Classifica basata sul modello
+* Informazione reciproca e coefficiente di informazione massima (MIC).
 
 Non mi sono avvicinato a quest'ultimo, perché c'è stata qualche critica sul potere statistico di MIC, cioè la capacità di rifiutare l'ipotesi nulla quando l'ipotesi nulla è falsa. Questo può essere o meno un problema, a seconda del particolare set di dati e della sua rumorosità. Se sei interessato a questo, in Python, MIC è disponibile nella libreria di minepy.
-Feature Selection by Model based ranking
+
+**Feature Selection by Model based ranking**
+
 Possiamo utilizzare un metodo di apprendimento automatico arbitrario per costruire un modello predittivo per la variabile di risposta utilizzando ogni singola caratteristica e misurare le prestazioni di ciascun modello.
-In effetti, questo è già utilizzato con il coefficiente di correlazione di Pearson, poiché è equivalente al coefficiente di regressione standardizzato utilizzato per la previsione nella regressione lineare. Ma questo metodo non è utile per selezionare feature con relazione non lineare con variabile dipendente. Per questo, ci sono una serie di alternative, ad esempio metodi basati su alberi (alberi decisionali, foresta casuale), modelli lineari con espansione di base ecc. I metodi basati su alberi sono probabilmente tra i più facili da applicare, poiché possono modellare bene relazioni non lineari e non richiedono molta messa a punto. La cosa principale da evitare è l'overfitting, quindi la profondità degli alberi dovrebbe essere relativamente piccola e dovrebbe essere applicata la convalida incrociata.
+In effetti, questo è già utilizzato con il coefficiente di correlazione di Pearson, poiché è equivalente al coefficiente di regressione standardizzato utilizzato per la previsione nella regressione lineare. Ma questo metodo non è utile per selezionare feature con relazione non lineare con variabile dipendente. Per questo, ci sono una serie di alternative, ad esempio metodi basati su alberi (alberi decisionali, foresta casuale), modelli lineari con espansione di base ecc. I metodi basati su alberi sono probabilmente tra i più facili da applicare, poiché possono modellare bene relazioni non lineari e non richiedono molta messa a punto. La cosa principale da evitare è **l'overfitting, quindi la profondità degli alberi dovrebbe essere relativamente piccola e dovrebbe essere applicata la convalida incrociata.**
+
+```
 rf = RandomForestClassifier(n_estimators=20, max_depth=4, random_state=101)
     scores = []
     for i in range(df.shape[1]):
@@ -6208,18 +6253,22 @@ rf = RandomForestClassifier(n_estimators=20, max_depth=4, random_state=101)
     g = MBR.iloc[:15, :].plot(x='Feature', kind='barh', figsize=(20,10), fontsize=12, grid=True)
     plt.show()
     MBR = MBR.iloc[:15, 1]
-
+```
+![image](https://user-images.githubusercontent.com/18244055/232053462-cd339378-adfd-4d65-b3d6-f053dbfd728f.png)
  
-Feature Selection by SelectKBest:
+**Feature Selection by SelectKBest:**
+
 Su scikit-learn troviamo una varietà di implementazioni orientate alle attività di classificazione per selezionare le funzionalità in base ai k punteggi più alti, vedi sotto alcuni di questi:
 
-•	f_classif calcola il valore F ANOVA per il campione fornito.
-•	chi2 calcola le statistiche del chi quadrato tra ogni caratteristica e classe non negativa.
-•	mutual_info_classif stima le informazioni reciproche per una variabile target discreta.
+* f_classif calcola il valore F ANOVA per il campione fornito.
+* chi2 calcola le statistiche del chi quadrato tra ogni caratteristica e classe non negativa.
+* mutual_info_classif stima le informazioni reciproche per una variabile target discreta.
 
 I metodi basati su F-test stimano il grado di dipendenza lineare tra due variabili casuali. D'altra parte, i metodi di informazione reciproca possono acquisire qualsiasi tipo di dipendenza statistica, ma essendo non parametrici richiedono più campioni per una stima accurata.
 Un altro punto importante è se si utilizzano dati sparsi, ad esempio se continuiamo a considerare la codifica a caldo dei cognomi, chi2 e mutual_info_classif tratteranno i dati senza renderli densi.
 Vediamo il SelectKBest di f_classif e chi2 per i nostri dati:
+
+```
 cols = pd.Index(cols)
 
 skb = SelectKBest(score_func=f_classif, k=10)
@@ -6254,34 +6303,39 @@ print('Total number of features selected:', len(SMcols))
 print(SMcols)
 
 plt.tight_layout(); plt.show()
-
+```
+![image](https://user-images.githubusercontent.com/18244055/232053617-ac2ac8c1-6306-451a-936d-6766df970f3a.png)
 
  
-
-Wrapper Methods
+**Wrapper Methods**
 Nei metodi wrapper, proviamo a utilizzare un sottoinsieme di funzionalità e ad addestrare un modello che le utilizza. Sulla base delle inferenze che traiamo dal modello precedente, decidiamo di aggiungere o rimuovere funzionalità dal tuo sottoinsieme. Il problema si riduce essenzialmente a un problema di ricerca.
 I due principali svantaggi di questi metodi sono:
 
-•	Il crescente rischio di overfitting quando il numero di osservazioni è insufficiente.
-•	Questi metodi sono generalmente molto costosi dal punto di vista computazionale.
+* Il crescente rischio di overfitting quando il numero di osservazioni è insufficiente.
+* Questi metodi sono generalmente molto costosi dal punto di vista computazionale.
 
-Backward Elimination
+**Backward Elimination**
 
 Nell'eliminazione all'indietro, iniziamo con tutte le funzionalità e rimuoviamo la funzionalità meno significativa ad ogni iterazione, migliorando le prestazioni del modello. Lo ripetiamo fino a quando non si osserva alcun miglioramento sulla rimozione delle funzionalità.
 Vedremo di seguito l'implementazione della riga dell'eliminazione all'indietro, una da selezionare in base ai P-value e l'altra in base all'accuratezza di un modello che gli abbiamo presentato.
-Backward Elimination By P-values
+
+**Backward Elimination By P-values**
 
 Ad esempio, se la correlazione è molto piccola e inoltre, il p-value è alto, il che significa che è molto probabile che si osservi tale correlazione su un set di dati di queste dimensioni per puro caso.
 Ma devi stare attento a come interpreti la significatività statistica di una correlazione. Se il tuo coefficiente di correlazione è stato determinato come statisticamente significativo, ciò non significa che hai un'associazione forte. Verifica semplicemente l'ipotesi nulla che non vi sia alcuna relazione. Rifiutando l'ipotesi nulla, accetti l'ipotesi alternativa che afferma che esiste una relazione, ma senza informazioni sulla forza della relazione o sulla sua importanza.
 Poiché la rimozione di diverse funzionalità dal set di dati avrà effetti diversi sul valore p per il set di dati, possiamo rimuovere diverse funzionalità e misurare il valore p in ciascun caso. Questi valori p misurati possono essere utilizzati per decidere se mantenere o meno una caratteristica.
 Successivamente eseguiamo il test di una regressione logit per verificare il risultato e selezionare le caratteristiche in base al suo P-value:
 
+```
 logit_model=sm.Logit(y_train,df)
     result=logit_model.fit(method='bfgs', maxiter=2000)
     print(result.summary())
+```
+![image](https://user-images.githubusercontent.com/18244055/232053827-e5c62d19-47ae-49ce-a97a-62ce7705d31d.png)
 
- 
 Come previsto, i P-value  delle variabili dummies sono alti. Come prima, ho escluso una per una le funzionalità con il P-value più alto ed ho eseguito di nuovo fino a ottenere solo valori P inferiori a 0,1, ma qui utilizzo un processo di eliminazione all'indietro.
+
+```
 pv_cols = cols.values
 
 def backwardElimination(x, Y, sl, columns):
@@ -6312,23 +6366,25 @@ df2 = scale.fit_transform(data.loc[data.Survived>=0, pv_cols])
 df2 = pd.DataFrame(df2, columns = pv_cols)
 
 pv_cols, Logit = backwardElimination(df2, y_train, SL, pv_cols)
+```
+![image](https://user-images.githubusercontent.com/18244055/232054023-59cdd77d-a762-4615-9e9f-11ff340c3f91.png)
+![image](https://user-images.githubusercontent.com/18244055/232054111-9aa4f938-d293-4188-bdad-a8ec73933683.png)
 
- 
-
- 
 Dai risultati possiamo evidenziare:
 siamo molto fiduciosi su qualche relazione tra la probabilità di essere sopravvissuti:
-•	esiste una relazione inversa con classe, età e genre del passeggero.
-•	c'è un rapporto positivo, dal maggiore al basso, con non relatives, Kids, passenger_fare e distinzione a nome del passeggero.
+* esiste una relazione inversa con classe, età e genre del passeggero.
+* c'è un rapporto positivo, dal maggiore al basso, con non relatives, Kids, passenger_fare e distinzione a nome del passeggero.
 
 Dal coefficiente:
-•	Non parenti, confermiamo che compagni o compagni di famiglia avevano maggiori possibilità di sopravvivere.
-•	Come abbiamo visto nell'EDA, i passeggeri che si sono imbarcati su S hanno avuto un tasso di mortalità più alto.
-•	Il modello è in grado di tradurre solo una singola retta per variabile, ovviamente ponderata dalle altre. Poi sottolinea che maggiore è il numero di passeggeri con lo stesso biglietto, maggiore è la probabilità di morte. Come si vede attraverso il biglietto EDA, questo è in parte vero, tuttavia, questo coefficiente non coglie adeguatamente il fatto che le possibilità di sopravvivenza aumentano da 1 a 3 passeggeri con lo stesso biglietto. Come puoi vedere sopra, il modello bilancia questo attraverso le variabili delle relazioni familiari. Tuttavia, questo è un buon esempio del perché non si dovrebbe ignorare la fase EDA e soprattutto non basarsi su una conclusione basata su un singolo fatto o punto di vista. Ricorda, i modelli non sono verità complete e possiedono precisione, sicurezza e accuratezza!
+* Non parenti, confermiamo che compagni o compagni di famiglia avevano maggiori possibilità di sopravvivere.
+* Come abbiamo visto nell'EDA, i passeggeri che si sono imbarcati su S hanno avuto un tasso di mortalità più alto.
+* Il modello è in grado di tradurre solo una singola retta per variabile, ovviamente ponderata dalle altre. Poi sottolinea che maggiore è il numero di passeggeri con lo stesso biglietto, maggiore è la probabilità di morte. Come si vede attraverso il biglietto EDA, questo è in parte vero, tuttavia, questo coefficiente non coglie adeguatamente il fatto che le possibilità di sopravvivenza aumentano da 1 a 3 passeggeri con lo stesso biglietto. Come puoi vedere sopra, il modello bilancia questo attraverso le variabili delle relazioni familiari. Tuttavia, questo è un buon esempio del perché non si dovrebbe ignorare la fase EDA e soprattutto non basarsi su una conclusione basata su un singolo fatto o punto di vista. Ricorda, i modelli non sono verità complete e possiedono precisione, sicurezza e accuratezza!
 
 Prendi l'esponenziale di ciascuno dei coefficienti per generare gli odds ratio. Questo ti dice come un aumento o una diminuzione di 1 unità in una variabile influisce sulle probabilità di sopravvivenza. Ad esempio, possiamo aspettarci che le probabilità di sopravvivenza diminuiscano di circa il 69,5% se il passeggero si imbarca su S. Torna all'EDA imbarcato e osserva che questo colpisce il grafico a barre in pila.
 Ti starai chiedendo, dopotutto, questo modello ha quanta precisione?
 Sebbene non abbiamo eseguito la convalida incrociata o addirittura la divisione, diamo un'occhiata, riscattiamo le probabilità da essa generate e approfittiamo per vedere come possiamo tracciare i risultati dei modelli che restituiscono probabilità, così possiamo affinare la nostra percezione molto più che semplicemente valutare p-value, coefficienti, accuratezza, ecc.
+
+```
 pred = Logit.predict(df2[pv_cols])
 train = data[data.Survived>=0]
 train['proba'] = pred
@@ -6363,10 +6419,11 @@ plot_proba('qtd_same_ticket_bin', 'Survived', 'Embarked_S', train)
 ax = fig.add_subplot(236)
 plot_proba('qtd_same_ticket_bin', 'Survived', 'parents', train)
 plt.show()
-
+```
+![image](https://user-images.githubusercontent.com/18244055/232054347-1c5811b3-9046-4093-ac82-b421a90fa78f.png)
  
 
-Backward Elimination By Accuracy – A Sequential Backward Selection
+**Backward Elimination By Accuracy – A Sequential Backward Selection**
 
 Gli algoritmi di selezione delle caratteristiche sequenziali sono una famiglia di algoritmi di ricerca avidi che vengono utilizzati per ridurre uno spazio delle caratteristiche d-dimensionale iniziale a un sottospazio delle caratteristiche k-dimensionali dove k < d. La motivazione dietro gli algoritmi di selezione delle caratteristiche è selezionare automaticamente un sottoinsieme di caratteristiche che sono più rilevanti per il problema per migliorare l'efficienza computazionale o ridurre l'errore di generalizzazione del modello rimuovendo le caratteristiche o il rumore irrilevanti, che possono essere utili per algoritmi che non lo fanno sostenere la regolarizzazione.
 Gli algoritmi avidi effettuano scelte localmente ottimali in ogni fase di un problema di ricerca combinatoria e generalmente forniscono una soluzione non ottimale al problema in contrasto con algoritmi di ricerca esaustivi, che valutano tutte le possibili combinazioni e sono garantiti per trovare la soluzione ottimale. Tuttavia, in pratica, una ricerca esaustiva spesso non è computazionalmente fattibile, mentre gli algoritmi greedy consentono una soluzione meno complessa e computazionalmente più efficiente.
@@ -6374,6 +6431,8 @@ SBS mira a ridurre la dimensionalità del sottospazio delle caratteristiche iniz
 SBS rimuove in sequenza le funzionalità dal sottoinsieme di funzionalità completo finché il nuovo sottospazio di funzionalità non contiene il numero desiderato di funzionalità. Per determinare quale caratteristica deve essere rimossa in ogni fase, dobbiamo definire la funzione di criterio J che vogliamo minimizzare. Il criterio calcolato dalla funzione criterio può essere semplicemente la differenza di prestazione del classificatore dopo e prima della rimozione di una particolare caratteristica. Quindi la caratteristica da rimuovere in ogni fase può essere semplicemente definita come la caratteristica che massimizza questo criterio.
 Dalle esecuzioni interattive, so già che devo rimuovere i cognomi con meno di 0,06 di correlazione.
 Quindi, vediamo un esempio di SBS nei nostri dati:
+
+```
 class SBS():
     def __init__(self, estimator, k_features, scoring=accuracy_score, test_size=0.25, random_state=101):
         self.scoring = scoring
@@ -6444,10 +6503,12 @@ print('First best accuracy with:\n',list(df.columns[sbs.subsets_[np.argmax(sbs.s
 SBS = list(df.columns[list(sbs.subsets_[max(np.arange(0, len(sbs.scores_))[(sbs.scores_==max(sbs.scores_))])])])
 
 print('\nBest accuracy with {0:2d} features:\n{1:}'.format(len(SBS), SBS))
-
+```
+![image](https://user-images.githubusercontent.com/18244055/232054469-9087de94-d981-4495-8f29-f9f242c0bb23.png)
+![image](https://user-images.githubusercontent.com/18244055/232054504-1f203ed6-9bc4-445f-a15a-56ca0479bd9a.png)
  
  
-Select Features by Recursive Feature Elimination
+**Select Features by Recursive Feature Elimination**
 
 L'obiettivo di Recursive Feature Elimination (RFE) è selezionare le funzionalità considerando in modo ricorsivo insiemi di funzionalità sempre più piccoli.
 RFE si basa sull'idea di costruire ripetutamente un modello e scegliere la caratteristica con le prestazioni migliori o peggiori, mettendo da parte la caratteristica e poi ripetendo il processo con il resto delle caratteristiche. Questo processo viene applicato fino all'esaurimento di tutte le funzionalità nel set di dati.
@@ -6455,6 +6516,7 @@ RFE si basa sull'idea di costruire ripetutamente un modello e scegliere la carat
 Un'altra opzione è Sequential Feature Selector (SFS) di mlxtend, una libreria Python separata progettata per funzionare bene con scikit-learn, fornisce anche una S che funziona in modo leggermente diverso.
 RFE è computazionalmente meno complesso utilizzando i coefficienti di peso della funzionalità (ad es. Modelli lineari) o le funzionalità di importanza (algoritmi basati su alberi) per eliminare le funzionalità in modo ricorsivo, mentre gli SFS eliminano (o aggiungono) funzionalità in base a una metrica di prestazioni di regressione/classificatore definita dall'utente.
 
+```
 from sklearn.feature_selection import RFE
 
 lr = LogisticRegression()
@@ -6464,32 +6526,35 @@ rfe.fit(df, y_train)
 FRFE = cols[rfe.ranking_==1]
 print('\nFeatures selected:\n',FRFE)
 print('\n Total Features selected:',len(FRFE))
-
+```
+![image](https://user-images.githubusercontent.com/18244055/232054623-66d45816-d363-41da-adfd-2dcfb649b6f0.png)
  
 
-Select Features by Embedded Methods
+**Select Features by Embedded Methods**
 
 Oltre al ritorno delle prestazioni stesse, alcuni modelli hanno nel loro processo interno alcuni passaggi per selezionare le caratteristiche che meglio si adattano alla loro proposta e restituiscono anche l'importanza delle caratteristiche. Pertanto, forniscono due metodi semplici per la selezione delle funzionalità e combinano le qualità dei metodi di filtro e wrapper.
 Alcuni degli esempi più popolari di questi metodi sono LASSO, RIDGE, SVM, Alberi regolati, Algoritmo Memetic e Logit multinomiale casuale.
 Nel caso di Random Forest, alcuni altri modelli si basano sugli alberi, abbiamo due approcci di base implementati nei pacchetti:
-•	Gini/Entropia Importanza o diminuzione media dell'impurità (MDI)
-•	Importanza della permutazione o diminuzione media dell'accuratezza
-•	Permutazione con funzioni ombra
-•	Gradient Boosting
+* Gini/Entropia Importanza o diminuzione media dell'impurità (MDI)
+* Importanza della permutazione o diminuzione media dell'accuratezza
+* Permutazione con funzioni ombra
+* Gradient Boosting
 
-Altri modelli hanno problemi di multicollinearità e l'aggiunta di ulteriori vincoli o penalità per la regolarizzazione. Quando ci sono più caratteristiche correlate, come nel caso di moltissimi set di dati di vita reale, il modello diventa instabile, il che significa che piccoli cambiamenti nei dati possono causare grandi cambiamenti nel modello, rendendo l'interpretazione del modello molto difficile sui termini di regolarizzazione.
+Altri modelli hanno problemi di **multicollinearità** e l'aggiunta di ulteriori vincoli o penalità per la regolarizzazione. Quando ci sono più caratteristiche correlate, come nel caso di moltissimi set di dati di vita reale, il modello diventa instabile, il che significa che piccoli cambiamenti nei dati possono causare grandi cambiamenti nel modello, rendendo l'interpretazione del modello molto difficile sui termini di regolarizzazione.
 Questo vale per i modelli di regressione come LASSO e RIDGE. Nei casi di classificazione, puoi utilizzare SGDClassifier dove puoi impostare il parametro di perdita su "log" per la regressione logistica o "cerniera" per SVM. In SGDClassifier puoi impostare la penalità su "l1", "l2" o "elasticnet", che è una combinazione di entrambi.
 Iniziamo con maggiori dettagli ed esempi:
-Feature Selection by Mean Decrease Impurity
+
+**Feature Selection by Mean Decrease Impurity**
 
 Ci sono due cose da tenere a mente quando si utilizza la classifica basata sull'impurità:
-•	La selezione delle caratteristiche basata sulla riduzione delle impurità è orientata a preferire variabili con più categorie.
-•	Può portare alla conclusione errata che una delle caratteristiche sia un forte predittore mentre le altre nello stesso gruppo non sono importanti, mentre in realtà sono molto vicine in termini di relazione con la variabile indipendente.
+* La selezione delle caratteristiche basata sulla riduzione delle impurità è orientata a preferire variabili con più categorie.
+* Può portare alla conclusione errata che una delle caratteristiche sia un forte predittore mentre le altre nello stesso gruppo non sono importanti, mentre in realtà sono molto vicine in termini di relazione con la variabile indipendente.
 
 Il secondo si riferisce a quando il set di dati ha due o più caratteristiche correlate, quindi dal punto di vista del modello, ognuna di queste caratteristiche correlate può essere utilizzata come predittore, senza alcuna preferenza concreta di una rispetto alle altre. Ma una volta utilizzato uno di essi, l'importanza degli altri viene notevolmente ridotta poiché effettivamente l'impurità che possono rimuovere viene già rimossa dalla prima funzione. Di conseguenza, avranno un'importanza riportata inferiore. Questo non è un problema quando si desidera utilizzare la selezione delle funzionalità per ridurre l'overfitting, poiché ha senso rimuovere le funzionalità che sono per lo più duplicate da altre funzionalità. Ma quando si interpretano i dati. L'effetto di questo fenomeno è in qualche modo ridotto grazie alla selezione casuale delle caratteristiche ad ogni creazione del nodo, ma in generale l'effetto non viene rimosso completamente.
 Le foreste casuali sono una di queste, il motivo è perché le strategie basate sugli alberi utilizzate dalle foreste casuali si classificano naturalmente in base al modo in cui migliorano la purezza del nodo. Ciò significa una diminuzione dell'impurità su tutti gli alberi, dove per la classificazione è tipicamente l'impurità di Gini o il guadagno/entropia di informazioni e per *regressione è la varianza. Pertanto, durante l'addestramento di un albero, è possibile calcolare di quanto ciascuna caratteristica riduce l'impurità ponderata in un albero. Per una foresta, è possibile calcolare la media della diminuzione dell'impurità da ciascuna caratteristica e le caratteristiche vengono classificate in base a questa misura.
 Le foreste casuali sono un metodo popolare per la classificazione delle caratteristiche, poiché sono così facili da applicare: in generale richiedono pochissima ingegneria delle caratteristiche e regolazione dei parametri e l'impurità di diminuzione media è esposta nella maggior parte delle librerie di foreste casuali. Ma vengono con i loro trucchi, specialmente quando si tratta di interpretazione dei dati. Con caratteristiche correlate, caratteristiche forti possono finire con punteggi bassi e il metodo può essere sbilanciato verso variabili con molte categorie. Finché i trucchi sono tenuti a mente, non c'è davvero alcun motivo per non provarli sui tuoi dati.
 Loro, eseguiamo una rapida foresta casuale per selezionare le funzionalità più importanti:
+```
 rfc = RandomForestClassifier(n_estimators=20, max_depth=4, random_state=101)
 rfc.fit(df, y_train)
 
@@ -6501,14 +6566,17 @@ print('Total features slected by Random Forest:',len(MDI))
 g = pd.DataFrame(sorted(feature_importances, key=lambda x: -x[1])[:len(MDI)], columns=['Feature','Importance']).\
 plot(x='Feature', kind='barh', figsize=(20,7), fontsize=18, grid=True)
 plt.show()
+```
+![image](https://user-images.githubusercontent.com/18244055/232054961-e7043e32-516b-468d-928b-6e028ffc4d83.png)
 
  
-Feature Selection by Mean Decrease Accuracy
+**Feature Selection by Mean Decrease Accuracy**
 
 L'idea generale è di permutare i valori di ciascuna caratteristica e misurare quanto la permutazione diminuisce l'accuratezza del modello. Chiaramente, per la caratteristica non importante, la permutazione dovrebbe avere un effetto minimo o nullo sull'accuratezza del modello, mentre la permutazione della caratteristica importante dovrebbe ridurla in modo significativo.
 Questo metodo non è esposto direttamente in sklearn, ma è semplice implementarlo. Inizia a registrare una precisione di base (classificatore) o un punteggio R2 (regressore) passando un set di convalida o i campioni out-of-bag (OOB) attraverso la foresta casuale. Permutare i valori di colonna di una singola funzione predittiva, quindi passare tutti i campioni di prova attraverso la foresta casuale e ricalcolare l'accuratezza o R2. L'importanza di tale caratteristica è la differenza tra la linea di base e il calo della precisione complessiva o R2 causato dalla permutazione della colonna. Il meccanismo di permutazione è molto più costoso dal punto di vista computazionale del meccanismo di diminuzione media delle impurità, ma i risultati sono più affidabili.
 Il pacchetto rfpimp nella directory src lo ha fornito per Random Forest, vediamo:
 
+```
 X_train, X_test, y, y_test = train_test_split(df, y_train , test_size=0.20,  random_state=101)
 
 # Add column of random numbers
@@ -6524,16 +6592,19 @@ if 'random' in MDA:
    MDA =  MDA.drop('random')
 print('%d features are selected.' % len(MDA))
 plot_importances(imp[imp!=0].dropna(), figsize=(20,7))
-
+```
+![image](https://user-images.githubusercontent.com/18244055/232055061-05031417-0b03-42be-b4c1-3b71ed572139.png)
 
 
  
-Feature Selection by Permutation with Shadow Features
+**Feature Selection by Permutation with Shadow Features**
 
 Boruta permuta casualmente le variabili come fa Permutation Importance, ma esegue tutte le variabili contemporaneamente e concatena le funzionalità mescolate con quelle originali. Il risultato concatenato viene utilizzato per adattarsi al modello.
 Daniel Homola, che ha anche scritto la versione Python di Boruta, BorutaPy, ha fornito una meravigliosa panoramica dell'algoritmo Boruta nel suo post sul blog
 “Le caratteristiche mescolate (dette anche le caratteristiche delle ombre) sono fondamentalmente dei rumori con una distribuzione marginale identica rispetto alla caratteristica originale. Contiamo le volte in cui una variabile si comporta meglio del rumore "migliore" e calcoliamo la certezza che sia migliore del rumore (il valore p) o meno. Le caratteristiche che sono decisamente migliori sono contrassegnate come "confermate" e quelle che sono tranquillamente alla pari con i rumori sono contrassegnate come "rifiutate". Quindi rimuoviamo quelle funzionalità contrassegnate e ripetiamo il processo finché tutte le funzionalità non vengono contrassegnate o viene raggiunto un certo numero di iterazioni".
 Sebbene Boruta sia un algoritmo di selezione delle funzionalità, possiamo utilizzare l'ordine di conferma/rifiuto come un modo per classificare l'importanza delle funzionalità.
+
+```
 # NOTE BorutaPy accepts numpy arrays only, hence the .values attribute
 X = df.values
 y = y_train.values.ravel()
@@ -6559,31 +6630,31 @@ print('Check the selector ranking:')
 display(pd.concat([pd.DataFrame(cols, columns=['Columns']), 
            pd.DataFrame(feat_selector.ranking_, columns=['Rank'])], axis=1).sort_values(by=['Rank']))
     
-
+```
  
-
- 
-………………………………..
- 
-
+![image](https://user-images.githubusercontent.com/18244055/232055179-407f393a-b378-4473-be50-613a100c4af2.png)
+![image](https://user-images.githubusercontent.com/18244055/232055194-7eab56bb-73b9-4d84-8548-b0993a88a5b3.png)
+![image](https://user-images.githubusercontent.com/18244055/232055210-7a313850-b1b4-4da7-a831-ad2c39fa4c86.png)
 
 
-
-
-
-Feature Selection by Gradient Boosting
+**Feature Selection by Gradient Boosting**
 
 Sul modello XGBoost l'importanza è calcolata da:
-•	‘weight: il numero di volte in cui una funzione viene utilizzata per suddividere i dati in tutti gli alberi.
-•	‘gain’: il guadagno medio in tutte le divisioni in cui viene utilizzata la funzione.
-•	‘cover’: la copertura media in tutte le divisioni in cui viene utilizzata la funzione.
-•	'total_gain': il guadagno totale in tutte le divisioni in cui viene utilizzata la funzione.
-•	'total_cover': la copertura totale in tutte le divisioni in cui viene utilizzata la funzione.
+* 'weight': il numero di volte in cui una funzione viene utilizzata per suddividere i dati in tutti gli alberi.
+* 'gain': il guadagno medio in tutte le divisioni in cui viene utilizzata la funzione.
+* 'cover': la copertura media in tutte le divisioni in cui viene utilizzata la funzione.
+* 'total_gain': il guadagno totale in tutte le divisioni in cui viene utilizzata la funzione.
+* 'total_cover': la copertura totale in tutte le divisioni in cui viene utilizzata la funzione.
 
 La prima misura è split-based ed è molto simile a quella data da Gini Importance. Ma non tiene conto del numero di campioni.
 La seconda misura è basata sul guadagno. È fondamentalmente lo stesso di Gini Importance implementato nei pacchetti R e in scikit-learn con l'impurità di Gini sostituita dall'obiettivo utilizzato dal modello di aumento del gradiente.
 La copertina, implementata esclusivamente in XGBoost, sta contando il numero di campioni interessati dalle divisioni in base a una caratteristica.
-get_score(fmap='', importance_type='weight')  Ottieni l'importanza delle funzionalità di ciascuna funzionalità. Il tipo di importanza può essere definito come:
+
+```
+get_score(fmap='', importance_type='weight')  
+```
+
+Ottieni l'importanza delle funzionalità di ciascuna funzionalità. Il tipo di importanza può essere definito come:
 
 La misura predefinita di XGBoost e LightGBM è quella basata su split. Penso che questa misura sarà problematica se ci sono una o due funzionalità con segnali forti e alcune funzionalità con segnali deboli. Il modello sfrutterà le caratteristiche forti nei primi alberi e utilizzerà il resto delle caratteristiche per migliorare i residui. Le caratteristiche forti sembreranno non così importanti come lo sono in realtà. Mentre l'impostazione di un tasso di apprendimento più basso e l'arresto anticipato dovrebbero alleviare il problema, anche controllare la misura basata sul guadagno può essere una buona idea.
 Tieni presente che queste misure sono calcolate esclusivamente utilizzando i dati di addestramento, quindi è possibile che una divisione non crei miglioramenti sull'obiettivo nel set di controllo. Questo problema è più grave che nella foresta casuale poiché i modelli di aumento del gradiente sono più inclini a un adattamento eccessivo.
@@ -6591,9 +6662,7 @@ I punteggi di importanza delle funzionalità possono essere utilizzati per la se
 Questo viene fatto utilizzando la classe SelectFromModel che accetta un modello e può trasformare un set di dati in un sottoinsieme con le funzionalità selezionate.
 Questa classe può utilizzare un modello addestrato precedente, ad esempio uno addestrato sull'intero set di dati di addestramento. Può quindi utilizzare una soglia per decidere quali funzionalità selezionare. Questa soglia viene utilizzata quando si chiama il metodo transform() sull'istanza SelectFromModel per selezionare in modo coerente le stesse funzionalità nel set di dati di addestramento e nel set di dati di test.
 
-
-
-
+```
 warnings.filterwarnings(action='ignore', category=DeprecationWarning)
 
     # split data into train and test sets
@@ -6644,17 +6713,16 @@ warnings.filterwarnings(action='ignore', category=DeprecationWarning)
     plt.tight_layout(); plt.show()
     XGBestCols = XGBest.iloc[:, 1].tolist()
 
-
+```
+![image](https://user-images.githubusercontent.com/18244055/232055472-adfb9dfa-a686-4187-841a-506fec9741dd.png)
 
  
-Feature Selection by Regularized Models
+**Feature Selection by Regularized Models**
 La regolarizzazione è un metodo per aggiungere ulteriori vincoli o penalità a un modello, con l'obiettivo di prevenire l'overfitting e migliorare la generalizzazione. Invece di minimizzare una funzione di perdita E(X,Y), la funzione di perdita da minimizzare diventa E(X,Y)+α∥w∥, dove w è il vettore dei coefficienti del modello, ∥⋅∥ è tipicamente la norma L1 o L2 e α è un parametro tunable free, che specifica la quantità di regolarizzazione (quindi α=0 implica un modello non regolato). I due metodi di regolarizzazione ampiamente utilizzati sono la regolarizzazione L1 e L2, chiamata anche lazo e ridge.
 I modelli regolarizzati sono un potente insieme di strumenti per l'interpretazione e la selezione delle caratteristiche. Lasso produce soluzioni sparse e come tale è molto utile selezionare un forte sottoinsieme di funzionalità per migliorare le prestazioni del modello. Ridge d'altra parte può essere utilizzato per l'interpretazione dei dati grazie alla sua stabilità e al fatto che le caratteristiche utili tendono ad avere coefficienti diversi da zero. Poiché la relazione tra la variabile di risposta e le caratteristiche è spesso non lineare, l'espansione di base può essere utilizzata per convertire le caratteristiche in uno spazio più adatto, mantenendo i semplici modelli lineari pienamente applicabili.
-Vediamo l'SGDClassifier che ha implementato questo concetto per i casi di classificazione e per affrontare l'asimmetria del nostro set di dati in termini di etichette utilizziamo il parametro class_weight di SGDCassifier e lo impostiamo su "balanced":
+Vediamo l'SGDClassifier che ha implementato questo concetto per i casi di classificazione e per affrontare l'asimmetria del nostro set di dati in termini di etichette utilizziamo il parametro **class_weight** di SGDCassifier e lo impostiamo su **"balanced"**:
 
-
-
-
+```
 X_train, X_test, y, y_test = train_test_split(df, y_train , test_size=0.20,  random_state=101)
 
     # Add column of random numbers
@@ -6671,22 +6739,14 @@ X_train, X_test, y, y_test = train_test_split(df, y_train , test_size=0.20,  ran
         
     print('%d features are selected.' % len(RM))
     plot_importances(imp[imp!=0].dropna(), figsize=(20,7)
-
+```
  
+![image](https://user-images.githubusercontent.com/18244055/232055693-f38c1d93-5edf-4be7-bc72-e390119e1ce8.png)
 
-
-
-
-
-
-
-
-
-
-
-
-Combine Features Selection Methods
+**Combine Features Selection Methods**
 Poiché ogni modello di apprendimento automatico trae vantaggio dall'uno o dall'altro insieme di funzionalità selezionate, a seconda del proprio metodo, e il nostro set di dati presenta infatti poche funzionalità, poiché per prima cosa abbiamo rimosso il collineare e il multilineare con la correlazione più alta e il più alto grado di FIV che rappresenta un rischio per il nostro modello, ora possiamo unire tutte le caratteristiche selezionate in un insieme unico e controllare quali caratteristiche vengono elette esclusivamente con un metodo unico.
+
+```
 bcols = set(pv_cols).union(set(FRFE)).union(set(MDI)).union(set(MDA)).union(set(MBR)).union(set(SMcols)).union(set(RM)).\
         union(set(XGBestCols)).union(set(SBS))
 print("Extra features select by RFE:", set(FRFE).difference(set(pv_cols).union(set(MDI)).union(set(MDA)).union(set(MBR)).union(set(RM)).\
@@ -6714,26 +6774,20 @@ print("Intersection features:",set(MDI).intersection(set(SMcols)).intersection(s
 print('Total number of features selected:', len(bcols))
 print(bcols)
 print('\n{0:2d} features removed if use the union of selections:\n{1:}'.format(len(cols.difference(bcols)), cols.difference(bcols)))
-
+```
+![image](https://user-images.githubusercontent.com/18244055/232055864-0e824cf4-bc42-4f84-9634-6b32a07abedf.png)
  
 
-Chose The Features From The Selection Methods
+**Chose The Features From The Selection Methods**
 
 Come puoi vedere i metodi hanno scelto alcune caratteristiche diverse che, se consideriamo l'intersezione, non rimane nulla e se l'unione rimuove solo otto caratteristiche. Come previsto, non possiamo creare una strategia univoca, la scelta giusta dipende dal tuo proposta e il rispettivo modello che gestirai.
 Dal momento che abbiamo poche caratteristiche, poiché non consideriamo tutti i risultati della codifica a caldo dei cognomi, possiamo provare alcuni modelli con insiemi diversi e verificare l'influenza nei risultati, come abbiamo fatto sui metodi che selezionando in base all'accuratezza del modello. D'altra parte, possiamo effettuare la selezione delle caratteristiche come parte della pipeline del modello e selezionare le caratteristiche in base alle migliori per il rispettivo modello. Ciò consente diverse strategie, compreso l'uso di metodi per dati sparsi e quindi valutare i cognomi, o metodi che applicano la regolarizzazione nei dati da sottoporre a modelli che non hanno termini di regolarizzazione.
 Per l'invio, ho già eseguito più volte e ho scelto di inviare. Qui per semplicità, ho scelto il risultato iniziale con solo drop collinearity e multicollinearity, ed ho effettuato la selezione nelle pipeline, ma dobbiamo prima controllare cosa possiamo ottenere dalle tecniche di riduzione dimensionale.
 
-
-
-
-
-
-
-
-
-
-Correlazione con variabile Target 
+**Correlazione con variabile Target **
 La correlazione di spearman funziona anche con  variabili categoriche ,però su apple va ,su foundry no
+
+```
 import pandas as pd
 import scipy 
 import numpy as np
@@ -6751,14 +6805,20 @@ def corr_feature_1(per_analisi):
     return spark.createDataFrame(aa
                       # np.absolute
     )
-    
+ ```
+   
 Provato sul dataset con anche le variabili categoriche,però ho dovuto abbasare molto il numero dei record 10.000.
 Usa altrimenti per correlazione con variabile target
-Categorical Feature Selection via Chi-Square
+
+
+**Categorical Feature Selection via Chi-Square**
+
 https://towardsdatascience.com/categorical-feature-selection-via-chi-square-fc558b09de43
 Nel nostro lavoro quotidiano di scienza dei dati, spesso incontriamo caratteristiche categoriche. Alcune persone sarebbero confuse su come gestire queste caratteristiche, soprattutto quando si vuole creare un modello di previsione in cui quei modelli sono fondamentalmente un'equazione che accetta il numero, non una categoria.
 Un modo è quello di codificare tutta la variabile di categoria usando il metodo OneHotEncoding (codificare tutta la classe categoriale in valori numerici 0 e 1, dove 0 media assente e 1 è presente).
  
+![image](https://user-images.githubusercontent.com/18244055/232056080-7fcb0c1e-0cd1-41e5-9d80-f1a74a48728a.png)
+
 Questo metodo è preferibile da molti in quanto le informazioni sono ancora presenti ed è facile capire il concetto. La caduta è quando si possiedono molte caratteristiche categoriche ad alta cardinalità, il numero delle caratteristiche dopo il processo OneHotEncoding sarebbe enorme. Perché non vogliamo molte caratteristiche nel nostro dataset formativo? È per la maledizione della dimensionalità.
  
 Mentre l'aggiunta di caratteristiche potrebbe diminuire l'errore nel nostro modello di previsione, esso diminuirebbe solo fino a un certo numero di caratteristiche, dopo di che l'errore aumenterebbe di nuovo. Questo è il concetto della maledizione della dimensionalità.
