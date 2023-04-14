@@ -3692,7 +3692,7 @@ Nel train finale del modello e nell’application vengono selezionate le variabi
 ```
 
 
-**BorutaShap ***
+**BorutaShap**
 
 Vedremo :
 * Parte terorica Boruta Shap
@@ -3719,9 +3719,11 @@ Ora valutiamo l'importanza delle features di tutte e 6 le features utilizzando q
 Ora possiamo tenere solo i colpi e scartare gli altri, giusto? Ma cosa accadrebbe se alcuni di loro venissero scartati per fortuna? La risposta è sulle iterazioni e questo è il passaggio successivo.
 Tutte le features avranno solo due risultati: "hit" o "not hit", quindi possiamo eseguire il passaggio precedente più volte e costruire una distribuzione binomiale delle features.
 Considera un set di dati di film con tre caratteristiche: "genre", "audience_score" e “critic_score". Su 20 iterazioni potremmo ottenere i seguenti risultati:
+
 ![image](https://user-images.githubusercontent.com/18244055/232019549-bf1c8cb7-45e7-4677-b194-fad6afcb472f.png)
 
 Possiamo posizionare questi risultati su un diagramma di distribuzione binomiale:
+
 ![image](https://user-images.githubusercontent.com/18244055/232019567-3c519b07-0d4e-4e59-9a1e-0956a6ee2363.png)
 
 Le code della distribuzione sono la parte più importante. Nell'esempio, ciascuno rappresenta lo 0,5% della probabilità.La variabile genre è caduta sull'area rossa, che è l'area di "rifiuto". Qui siamo sicuri che le features non avranno alcun effetto sulla variabile target.L'area verde è l'area di “accettazione”. Siamo anche sicuri che queste caratteristiche siano predittive e destinate a essere mantenute nel modello. In questo esempio, critical_score è una buona caratteristica che dovrebbe essere mantenuta.
@@ -3739,7 +3741,7 @@ y = pd.Series([20, 32, 45, 55, 61], name = 'income')
 ![image](https://user-images.githubusercontent.com/18244055/232019729-db19e77a-072e-4aa1-a393-37dc19ccd68c.png)
 
 Adesso ci creiamo le variabili shadow:
-
+```
 import numpy as np
 ### make X_shadow by randomly permuting each column of X
 np.random.seed(42)
@@ -3747,9 +3749,10 @@ X_shadow = X.apply(np.random.permutation)
 X_shadow.columns = ['shadow_' + feat for feat in X.columns]
 ### make X_boruta by appending X_shadow to X
 X_boruta = pd.concat([X, X_shadow], axis = 1)
+```
+![image](https://user-images.githubusercontent.com/18244055/232040193-fbbd4b59-966d-4353-811b-83bc2ef2e50f.png)
 
- 
-
+```
 ### initialize hits counter
 hits = np.zeros((len(X.columns)))
 ### repeat 20 times
@@ -3764,20 +3767,23 @@ for iter_ in range(20):
    feat_imp_shadow = forest.feature_importances_[len(X.columns):]
    ### compute hits for this trial and add to counter
    hits += (feat_imp_X > feat_imp_shadow.max())
+```
+![image](https://user-images.githubusercontent.com/18244055/232040298-2fd8110a-37d5-4e2c-89d3-f535abded1a5.png)
 
- 
 
+```
 import scipy as sp
 trials = 20
 pmf = [sp.stats.binom.pmf(x, trials, .5) for x in range(trials + 1)]
+```
+![image](https://user-images.githubusercontent.com/18244055/232040333-47fd2392-4f8c-4745-b804-858d3dd88565.png)
 
- 
-BorutaShap prima applicazione
+**BorutaShap prima applicazione**
 Come modello in Borutashap puoi usare qualsiasi modello ad albero nell’esempio che adesso vediamo l’ho applicato al dataset del modello dei prestiti ed usato come modello CatBoost.
-•	Primo passaggio. Mi sono copiato la classe BorutaShap
+* Primo passaggio. Mi sono copiato la classe BorutaShap
 
 Ecco un pezzo di codice
-
+```
 from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor, IsolationForest
 from sklearn.datasets import load_breast_cancer, load_boston
 from statsmodels.stats.multitest import multipletests
@@ -3802,12 +3808,12 @@ warnings.filterwarnings("ignore")
 class BorutaShap:
     """
     BorutaShap is a wrapper feature selection method built on the foundations of both the SHAP and Boruta algorithms.
+```
 
+* Secondo passaggio.Mi sono importato le librerie e poi ho dovuto campionare con tutto il dataset esplodeva ,ho preso tutti gli 1 e 300000 invece 0.Se non funziona ancora riduci ulteriormente
+* Inoltre le variabili categoriche sono da escludere non funzionano con BorutaShap
 
-•	Secondo passaggio.Mi sono importato le librerie e poi ho dovuto campionare con tutto il dataset esplodeva ,ho preso tutti gli 1 e 300000 invece 0.Se non funziona ancora riduci ulteriormente
-•	Inoltre le variabili categoriche sono da escludere non funzionano con BorutaShap
-
-
+```
 import pandas as pd
 from sklearn.model_selection import train_test_split
 from catboost import CatBoostClassifier
@@ -3824,89 +3830,90 @@ df_one = trian_test.filter(F.col('label') == 1)
 df_two = trian_test.filter(F.col('label') == 0).limit(300000)  
 var_esclud =  var_esclud +  catColumns
 df_ = df_one.unionByName(df_two).drop(*var_esclud)
+```
 
 Funziona anche con i valori missing nelle variabili
-•	Terzo passaggio.Divido la variabile target dal resto delle feature
+* Terzo passaggio.Divido la variabile target dal resto delle feature
 
-
+```
 y = df_['label']
 df = df_.drop('label',axis=1)
+```
 
-•	Quarto passaggio .Definisco algoritmo che userò che è catboost ,posso usare qulsiasi altro algoritmo ad albero
+* Quarto passaggio .Definisco algoritmo che userò che è catboost ,posso usare qulsiasi altro algoritmo ad albero
 
-
+```
 params = {'loss_function':'Logloss', # objective function
         'eval_metric':'AUC', # metric
         'verbose': 200, 
         'one_hot_max_size':100
         }
 model = CatBoostClassifier(**params)
-
+```
 
 Come vedi non ho usato particolari parametri ,qui devi usare un modello più semplice possibile.
-•	Quinto passagio definiamo Boruta
+* Quinto passagio definiamo Boruta
 
-
+```
 Feature_Selector = BorutaShap(model = model,importance_measure='shap', classification=True)
 Feature_Selector.fit(X=df, y=y, n_trials=50, random_state=0)
-
+```
 
 Essendo un problema di classificazione si mette classification=True altrimenti se è un problema di Regressione classification=False
 n_trials=50 questo parametro è il più importante, deve essere alto se metti esempio 10 potrebbero uscirti tutte le variabili non importanti,quindi meglio mettere un numero alto ,naturalemnte più è altro più tempo ci vuole.
 importance_measure: può essere valorizzata con  shap, gain or permutation.In questo caso ho usato shap.
 Output di Boruta
-
+```
 # Returns a subset of the original data with the selected features
 subset_con_le_Varibili_Selezionate = Feature_Selector.Subset()
 print(subset_con_le_Varibili_Selezionate )
-
+```
 
 Mi restituisce le variabili selezionate
-
+```
 # Display features to be removed
 features_to_remove = Feature_Selector.features_to_remove
-
+```
 
 Mi restituisce le variabili non selezionate
 
-
-
+```
 Feature_Selector.plot(which_features='all')
-
+```
 
 Mi restituisce il plot di tutte le variabili posso mettere invece di 'all' , 'selected' mi restitusce il plot delle variabili selezionate
-
-
+![image](https://user-images.githubusercontent.com/18244055/232041123-0256c652-dae5-40cd-86f3-689464831acb.png)
  
 
 Mi posso far restituire un dataframes pandas che contiene i dati con le sole variabili selezionate
 
+```
 # Return a subset of the original data with the selected features
 X = Feature_Selector.Subset()
 X['label'] = y
-
-
-
-
+```
 
 Infine mi faccio restituire il data Frames con tutte le statische delle variabili
-
+```
 ll = Feature_Selector.results_stats()
 print(ll)
 ss = [x.replace(" ", "_") for x in ll.columns]
 ll.columns = ss
 return spark.createDataFrame(ll)
-
+```
+![image](https://user-images.githubusercontent.com/18244055/232041222-6c607237-b0b8-4267-a11a-edf565932d4b.png)
 
  
  
-Ho variabili acetate e Tentative ma anche Rejected.Se vedi le feature sono ordinate per importanza .Tu considera Median_Imp
+Ho variabili acceptate e Tentative ma anche Rejected.Se vedi le feature sono ordinate per importanza .Tu considera Median_Imp
 Adesso devo tra quelle Accepted e Tentative scegliere le più importanti non correlate seguendo ordine di importanza.Questa parte la vedi alla fine .
 
-BorutaShap cross-validation(il metodo migliore di tutti)
+**BorutaShap cross-validation(il metodo migliore di tutti)**
 Questa parte richiede molto tempo di elaborazione ma è la migliore ,usa la cross-validation.
  
+![image](https://user-images.githubusercontent.com/18244055/232041458-0e8d6658-e9a5-49b8-a9d6-c3550639bccd.png)
 
+```
 import pandas as pd
 from catboost import CatBoostClassifier
 import numpy as np
@@ -3927,24 +3934,17 @@ X_train = df_.filter(F.col('train') ==1).toPandas()
 y_train = X_train.pop('label')
 X_test = df_.filter(F.col('train') ==0).toPandas()
 y_test = X_test.pop('label')
-
+```
 
 la prima cosa che faccio escludo le variabili categoriche e purtroppo visto che altrimenti va in outofMemory, ho ridotto gli zeri a soli 200.000 righe mentre gli 1 li prendo tutti.Mi creo un pandas dataframes vuoto in cui dopo salverò l’output dell’importanza delle singole fold date da borutaShap:
 
+```
 feaute_importance = pd.DataFrame(columns=['fold','Features','Mean_Imp','Median_Imp','Min_Imp','Max_Imp','Standard_Deviation_Imp','Decision'])
-
-
-
-
-
-
-
-
-
-
+```
 
 Adesso creo il cross -validation:
 
+```
 folds = 5
 kf = KFold(n_splits=folds,shuffle=True, random_state=0)
 selected_columns = list()
@@ -3970,26 +3970,28 @@ for k, (train_idx, val_idx) in enumerate(kf.split(X_train, y_train)):
     ll.columns = ss
     ll['fold'] = k + 1
     feaute_importance = pd.concat([feaute_importance, ll])
-
+```
 
 Salvo i risultati della feature selector di shap di ogni singola fold in feaute_importance ed in fine me lo faccio restituire come SparkDataframes.
-
+```
 return spark.createDataFrame(feaute_importance)
-
+```
 Ad ogni fold vengono scelte delle variabili,la maggior parte sono uguali tra le varie fold.
  
-
-
+![image](https://user-images.githubusercontent.com/18244055/232041633-e391e72e-8fda-4c49-9444-8b94d26f7336.png)
 
 Ecco  l’output finale:
- 
 
-Hai ogni singola variabile ripetuta 5 volte quante sono le fold:
+![image](https://user-images.githubusercontent.com/18244055/232041664-77e4c1f3-cf0a-4263-b6d7-6f1d857fb87c.png)
  
+Hai ogni singola variabile ripetuta 5 volte quante sono le fold:
+
+![image](https://user-images.githubusercontent.com/18244055/232041698-8adf7eb5-f6ea-4ee8-9283-1ed8dc2f294d.png)
+
 
 Come vei n_pp è stata accettata in tutte e 5 le folds
 Adesso devo far in modo di avere una riga per ogni features
-
+```
 def unnamed_2(Boruta_shap_kfold):
     import numpy as np
     df = Boruta_shap_kfold.groupby('Features').pivot('Decision').agg(F.mean('Median_Imp').alias('mean'),F.count("*").alias('n'))\
@@ -4000,13 +4002,15 @@ def unnamed_2(Boruta_shap_kfold):
                                                                when Tentative_n >= 1 then  Tentative_mean\
                                                                else Rejected_mean end"))
     return df.selectExpr('Features','Decision as Decision_k_fold','Mean_Imp as Mean_Imp_k_fold')
-
+```
 
 Se almeno una volta una variabile è stata seelzionata come accepted la prendo come accepted se una volta come tentative la prendo come tentative altrimenti rejected
  
+![image](https://user-images.githubusercontent.com/18244055/232041784-2cd5355d-2573-4c09-9e32-166874e9c2c1.png)
+
 Adesso metto a confronto i due metodi quello con un solo modello e quello con k-fold.In piu mi sono protato il valore medi della mediana delle varie fold.
 Ho fatto due grafici questo è il migliore con utilizzo di seaborn
-
+```
 def pp(unnamed_2, Boruta_shap):
     import matplotlib.pyplot as plt
     import numpy as np
@@ -4048,24 +4052,34 @@ def pp(unnamed_2, Boruta_shap):
     ax0.axis('off')
     plt.tight_layout()
     plt.show()
-
+```
 Questo il grafico
- 
 
-A destra hai la combinazione tra i due  
-Queste blu sono le variabili che sono state scelte come variabili Accepted dal kfold .le variabili che si trovano sulla diagnale sono quelle che entrambi i modelli hanno selezionato appartenere ai singoli cluster.
+![image](https://user-images.githubusercontent.com/18244055/232041841-87b69a5b-552e-4485-8e06-baad9fed0c58.png)
+
+A destra hai la combinazione tra i due 
+ 
+![image](https://user-images.githubusercontent.com/18244055/232041888-da9c78af-372e-4fdb-91e0-f2b746b1d75c.png)
+
+Queste blu sono le variabili che sono state scelte come variabili Accepted dal kfold .le variabili che si trovano sulla **diagnale** sono quelle che entrambi i modelli hanno selezionato appartenere ai singoli cluster.
 Se vedi hai indicato con i numeri le singole variabili
- 
+
+![image](https://user-images.githubusercontent.com/18244055/232041959-1aed6d02-3f41-4676-b8d6-cc81a35d1186.png)
+
 Per avere il nome delle variabili lo trovi nel grafico affianco a destra:
- 
+
+![image](https://user-images.githubusercontent.com/18244055/232041994-3a8b7fc9-515e-41d4-b081-388640d619d1.png)
+
 Vedi 0 è la variabile n_pp 
-Selezione Migliori variabili postBorutaShap non correlate
+
+**Selezione Migliori variabili postBorutaShap non correlate**
 BorutaShap come altri metodi di selezione delle features ti restituisce un indice di importana delle features .Quello che bisogna fare adesso è selezionare le variabili non correlate mantenendo ordine di importtanza.
 Questo è l’output di borutashap:
 
+![image](https://user-images.githubusercontent.com/18244055/232042073-57b632d7-0cea-4aba-bc64-aae96c063527.png)
  
 
-
+```
 def corr_importance(Boruta_shap, trian_test):
     import matplotlib.pyplot as plt
     import seaborn as sns
@@ -4078,13 +4092,12 @@ def corr_importance(Boruta_shap, trian_test):
     #Seleziono le sole variabili importanti 
     migliori_features = df.select('Features').rdd.map(lambda row : row[0]).collect()
     df_per_corr = trian_test.select(*migliori_features)
-
+```
 
 
 Ho selezionato le sole variabili con Decision = 'Accepted','Tentative'
 
-
-
+```
 threshold = 0.85
 target = 'label'
 limitD = df.toPandas()
@@ -4104,15 +4117,18 @@ plt.tight_layout()
 plt.show()
 
  return trian_test.select([target] + dropColsCateg + listakeep + ['train'])
-
+```
 
 Ho scelto una soglia > 0.85 se sono correlate più del 0.85 vengno escluse ed ordinate per 'Median_Imp'
 Mi sono fatto plottare la matrice di correlazione:
 
+![image](https://user-images.githubusercontent.com/18244055/232042224-208c4c4f-69df-41b8-b0d5-927f33cca24a.png)
  
 E’ fatto restituire il dataframes finale con le variabili numeriche selezionate ,più le categoriche e la variabile target ed in più il flag train valorizzato a 1 e 0 per poi dividere nel modello il tran dal test.
 L’output lo metti nel modello.
-Advanced Permutation Variable selection
+
+**Advanced Permutation Variable selection**
+
 Testo:https://towardsdatascience.com/advanced-permutation-importance-to-explain-predictions-ead7de26eed4
 GitHub:https://github.com/cerlymarco/MEDIUM_NoteBook/blob/master/Advanced_Perm_Importance/Advanced_Perm_Importance.ipynb
 L'interpretazione del Machine Learning è un campo di ricerca attivo che coinvolge tutte le tecniche utili a fornire previsioni più informative. I modelli predittivi hanno fama di essere considerati strumenti black-box ottimizzati solo per massimizzare le prestazioni. La precisione è importante ma, nella maggior parte dei casi aziendali, esaminare il motivo per cui un modello di machine learning prende una decisione si rivela cruciale.
@@ -4121,6 +4137,7 @@ Quando cerchiamo di spiegare l'output di qualsiasi modello di machine learning, 
 In questo post, forniamo alcuni report grafici per spiegare l'output dei modelli di machine learning. Sfruttiamo la semplicità e l'adattabilità dell'importanza della permutazione per fornire diversi report grafici, che possono anche essere confrontati con i risultati ottenuti con l'approccio SHAP.
 Importiamoci le librerie
 
+```
 import numpy as np
 import pandas as pd
 import seaborn as sns
@@ -4129,9 +4146,10 @@ from tqdm import tqdm
 
 from sklearn.linear_model import *
 from sklearn.datasets import fetch_openml, fetch_california_housing
-
+```
 
 Adesso ci importiamo una serie di funzioni utili
+```
 ### UTILITY FUNCTION FOR FEATURES PERMUTATION IMPORTANCE ###
 
 def permut_features_importance(
@@ -4171,8 +4189,9 @@ def permut_features_importance(
         std_features_imp[columns_name[col]] = np.std(_importance)
                 
     return features_imp, std_features_imp
+```
 
-
+```
 ### UTILITY FUNCTION FOR SAMPLES PERMUTATION IMPORTANCE ###
 
 def permut_sample_importance(
@@ -4221,9 +4240,9 @@ def permut_sample_importance(
                 q = [alpha/2, 0.5, 1-alpha/2], axis = 0).T
             
     return sample_imp
+```
 
-
-
+```
 ### LOSS FUNCTIONS ###
 
 def mse(model, X, true, normalize=True): 
@@ -4251,8 +4270,9 @@ def crossentropy(model, X, true, normalize=True):
         return c_entropy.mean()
     else:
         return c_entropy
+```
 
-
+```
 ### UTILITY FUNCTIONS TO SUMMARIZE THE EFFECTS OF ALL THE FEATURES ###
 
 def importance_heatmap(
@@ -4314,7 +4334,8 @@ def plot_importance_heatmap(
     plt.xticks([0, null, n_bins-1], ['negative', 'null', 'positive'])
     plt.ylabel('Features (sorted by importance)')
     plt.xlabel('Permutation values (impact on model output)')
-
+```
+```
 ### UTILITY FUNCTIONS TO SUMMARIZE THE EFFECTS OF A FEATURE ON ALL THE CLASSES ###
 
 def importance_heatmap_label(
@@ -4365,9 +4386,11 @@ def plot_importance_target_heatmap(
     plt.xticks([0, null, n_bins-1], ['negative', 'null', 'positive'])
     plt.ylabel('Classes')
     plt.xlabel('Permutation values (impact on model output)')
+```
 
-Classificazione
+**Classificazione**
 
+```
 ### READ DATA AND FIT A SIMPLE MODEL ###
 
 X, y = fetch_openml(name='wine-quality-red', return_X_y=True, as_frame=True)
@@ -4377,12 +4400,13 @@ m.fit(X,y)
 
 error = crossentropy(m, X, y)
 error
+```
 
-
-0.9223579236061835
+**0.9223579236061835**
 
 Adesso creiamo e plottiamo le feature importance per permutazione
 
+```
 ### COMPUTE FEATURES PERMUTATION IMPORTANCE ###
 
 feat_imp_diz = permut_features_importance(m, X, y, loss_fun=crossentropy, n_repeats=100, 
@@ -4400,10 +4424,12 @@ feat_imp_std = feat_imp_std[order]
 
 feat_imp_mean.plot.bar(yerr=feat_imp_std)
 plt.ylabel('importance')
+```
+![image](https://user-images.githubusercontent.com/18244055/232042793-32e3aa15-a10a-4b67-ba86-dca8eef09eca.png)
 
 
 
- 
+```
 ### COMPUTE SAMPLES PERMUTATION IMPORTANCE ###
 
 imp_diz = permut_sample_importance(m, X, y, loss_fun=crossentropy, alpha=None, n_repeats=100, 
@@ -4413,30 +4439,38 @@ imp_df = pd.DataFrame({c : imp_diz[c].clip(*np.quantile(imp_diz[c], [0.05,0.95])
 order = imp_df.columns[np.argsort(np.mean(np.abs(imp_df), axis=0))]
 imp_df = imp_df[order]
 imp_df.head()
+```
+![image](https://user-images.githubusercontent.com/18244055/232042887-2aec2a3c-3a38-4262-a775-0d33585cb8b0.png)
 
  
-
+```
 ### PLOT SAMPLE PERMUTATION IMPORTANCE SCORES ###
 plt.figure(figsize=(13,6))
 plt.violinplot(dataset = imp_df.values, vert = False)
 plt.yticks(range(1,imp_df.shape[1]+1), imp_df.columns); plt.xlabel('importance')
 np.set_printoptions(False)
+```
 
- 
+![image](https://user-images.githubusercontent.com/18244055/232042955-04821e51-6a82-453c-b2d7-56de921e7882.png)
 
+
+```
 ## PLOT IMPORTANCE FOR SINGLE OBSEVATION ###
 sns.heatmap(imp_df.iloc[[-1]], cmap = 'plasma')
+```
 
-
+![image](https://user-images.githubusercontent.com/18244055/232043000-c75debdb-0467-4bcb-8a52-1565cb369795.png)
  
-
+```
 ### SUMMARIZE THE EFFECTS OF ALL THE FEATURES ###
 plt.figure(figsize=(15,6))
 plot_importance_heatmap(imp_df, X, n_bins=20, feat_name=imp_df.columns)
+```
 
+![image](https://user-images.githubusercontent.com/18244055/232043048-9ba7c25e-62a8-46c5-a443-373d6c398bdc.png)
 
  
-
+```
 ### SUMMARIZE THE EFFECTS OF A FEATURE ON ALL THE CLASSES ###
 
 plt.figure(figsize=(15,4))
@@ -4446,113 +4480,107 @@ plt.title(f"condition by {col}")
 plot_importance_target_heatmap(imp_df[col], X[col], 
                                m.predict(X), n_bins=10)
 
- 
+```
+
+![image](https://user-images.githubusercontent.com/18244055/232043123-c531e967-840c-4c7a-849b-f44bda264a81.png)
+
 Ad esempio, bassi valori di acidità volatile hanno un grande impatto sulle etichette 3 e 4, mentre per le etichette 7, 6 e 5 valori elevati di acidità hanno un grande impatto.
 Importante hai dei grafici di interazione visti nello stesso gith per la regressione ,che hai riportato nel documento 04_Feature_Selection della Regression .Prova a rigarli per la classificazione
 La stessa rappresentazione può essere calcolata in 2D per visualizzare anche le interazioni tra le caratteristiche o tra le caratteristiche e il target.
 Interazione tra due variabili
 
+```
 ### PLOT IMPORTANCE FOR OBSEVATIONS WITH INTERACTIONS BETWEEN COLUMNS ###
 
 plt.scatter(X['Longitude'], X['Latitude'], c=imp_df['Longitude'], cmap='plasma')
 plt.xlabel('Longitude'); plt.ylabel('Latitude')
 plt.colorbar()
 
- 
+```
+![image](https://user-images.githubusercontent.com/18244055/232043211-17ca2f4d-23d4-4ad1-83fc-6b1c51b43167.png)
+
 Interazione con variabile target y è la variabile target
 
+```
 ### PLOT IMPORTANCE FOR OBSEVATIONS WITH INTERACTIONS BETWEEN COLUMNS ###
 
 plt.scatter(X['Longitude'], y, c=imp_df['Longitude'], cmap='plasma')
 plt.xlabel('Longitude'); plt.ylabel(y.name)
 plt.colorbar()
-
+```
+![image](https://user-images.githubusercontent.com/18244055/232043299-cf866173-fd98-4ef0-b56a-4544d23061c8.png)
  
 Altra iterazione con variabile target
+```
 ### PLOT IMPORTANCE FOR OBSEVATIONS WITH INTERACTIONS BETWEEN COLUMNS ###
 
 plt.scatter(X['MedInc'], y, c=imp_df['MedInc'], cmap='plasma')
 plt.xlabel('MedInc'); plt.ylabel(y.name)
 plt.colorbar()
+```
+![image](https://user-images.githubusercontent.com/18244055/232043361-ac77f7ad-6efd-4c1a-92e2-be4be53a7c45.png)
 
- 
+**Shap Feature Selection**
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-Shap Feature Selection
 Testo: https://towardsdatascience.com/shap-for-feature-selection-and-hyperparameter-tuning-a330ec0ea104
 GitHub:https://github.com/cerlymarco/MEDIUM_NoteBook/blob/master/Shap_FeatureSelection/Shap_FeatureSelection.ipynb
 Utilizza la seguente libreria
-pip install --upgrade shap-hypetune
+
+__pip install --upgrade shap-hypetune
 
 in github: https://github.com/cerlymarco/shap-hypetune
 
 Per poterlo utilizzare in Foundry mi sono copiato tutto il codice che è presente 
 https://github.com/cerlymarco/shap-hypetune
+
+![image](https://user-images.githubusercontent.com/18244055/232043865-0f8fd465-0006-46af-91c1-c671fe2603af.png)
  
 L’ho salvata in questo file
  
-Quello che contiene lo metti alla fine dopo return.
+![image](https://user-images.githubusercontent.com/18244055/232043914-9ef8aa35-58e0-4bb2-ab50-3aa765d6324e.png)
+
+Quello che contiene lo metti alla fine dopo **return**.
 Ho fatto due cose ho installato queste versioni:
- 
+
+![image](https://user-images.githubusercontent.com/18244055/232044279-e56bc543-ef13-4abf-af39-02437efc2903.png)
+![image](https://user-images.githubusercontent.com/18244055/232044293-4687536f-408b-4266-98fe-16f63878a8e1.png)
+
  
 Questa libreria si usa con modelli LightGBM e Xgboost,hai i due esempi:
+
+![image](https://user-images.githubusercontent.com/18244055/232044330-4deec3bf-2238-43b8-9cc0-15673d206eff.png)
  
 mi da ogni tanto questo errore: 
+![image](https://user-images.githubusercontent.com/18244055/232044378-a35f3c55-e58c-40e7-89d0-d34ff21375a1.png)
+
  
-Riavvia lo sparkcontext o aspetta qualche minuto prima di far rigirare.Non far girare più workbook contenete la stessa o diverse modalità di selzione Boruta o BorutaShap.
+Riavvia lo sparkcontext o aspetta qualche minuto prima di far rigirare.Non far girare più workbook contenete la stessa o diverse modalità di selzione 
+
+Boruta o BorutaShap.
+
 Vedremo 6 esempi:
-•	BORUTA
-•	BORUTA SHAP
-•	RECURSIVE FEATURE ELIMINATION (RFE)
-•	RECURSIVE FEATURE ELIMINATION (RFE) SHAP
-•	RECURSIVE FEATURE ADDITION (RFA) 
-•	RECURSIVE FEATURE ADDITION (RFA) SHAP
+* BORUTA
+* BORUTA SHAP
+* RECURSIVE FEATURE ELIMINATION (RFE)
+* RECURSIVE FEATURE ELIMINATION (RFE) SHAP
+* RECURSIVE FEATURE ADDITION (RFA) 
+* RECURSIVE FEATURE ADDITION (RFA) SHAP
 Importante per usare le varibili categoriche le devi trasformare in type category invece di object.Basta questo per poter usare queste variabili in questa libreria che poi è quello che fai con LightGBM e XGboost per poterle usare nel modello.
 Importante: parto dal dataset del modello del Compact a cui ho eliminato le variabili con pù dell’80% di missing, con valori univoci,una prima selezione delle variabili e non correlate.Ho fatto questo per ridurre i tempi di lavorazione.Il modo utilizzato lo trovi nel documento 00_Modello_Base.Questo è il dataset da cui parto
+
+![image](https://user-images.githubusercontent.com/18244055/232044599-a6b5f116-1482-4c65-a4a8-e49612523bc7.png)
  
-La prima cosa da fare è mettere la classe   dopo il return.Questo metodo seleziona poche variabili in alcuni casi 1 sola variabile.
+La prima cosa da fare è mettere la classe  ![image](https://user-images.githubusercontent.com/18244055/232044631-34f4a6e8-d7cc-465c-83d2-17b625802f10.png)
+ dopo il return.Questo metodo seleziona poche variabili in alcuni casi 1 sola variabile.
 
 Tutti sanno (o possono facilmente capire) come funziona un'eliminazione ricorsiva di features. Si adatta ricorsivamente a un algoritmo supervisionato considerando insiemi di features  più piccoli. Dove le features escluse sono quelle considerate meno importanti in base alla grandezza di alcuni pesi (ad esempio, i coefficienti dei modelli lineari o le caratteristiche delle caratteristiche per i modelli ad albero).
 Boruta, come RFE, è una tecnica basata su wrapper per la selezione delle features. È meno conosciuto ma altrettanto potente. L'idea alla base di Boruta è davvero semplice. Dato un set di dati tabulare, adattiamo iterativamente un algoritmo supervisionato (generalmente un modello basato su albero) su una versione estesa dei dati. La versione estesa, in ogni iterazione, è composta dai dati originali con allegata orizzontalmente una copia di colonne mescolate. Manteniamo solo le features che in ogni iterazione:
-•	hanno un'importanza maggiore rispetto al meglio delle features mescolate;
-•	sono migliori del previsto rispetto al caso casuale (usando una distribuzione binomiale).
+* hanno un'importanza maggiore rispetto al meglio delle features mescolate;
+* sono migliori del previsto rispetto al caso casuale (usando una distribuzione binomiale).
 Sia RFE che Boruta utilizzano un algoritmo di apprendimento supervisionato che fornisce una classifica di importanza delle features. Questo modello è il fulcro di entrambe le tecniche perché giudica la bontà di ogni features. Qui potrebbero sorgere problemi. Il metodo standard dell'importanza delle features degli alberi decisionali tende a sovrastimare l'importanza delle variabili ad alta frequenza o ad alta cardinalità. Per Boruta e RFE ciò potrebbe comportare una selezione errata delle features.
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-BORUTA 
+**BORUTA **
 Ecco l’esempio che ho fatto in Foundry per la ricerca delle migliori feature 
 def Boruta(pre_1):
     from sklearn.model_selection import train_test_split
