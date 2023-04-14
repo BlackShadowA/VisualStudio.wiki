@@ -3701,37 +3701,43 @@ Vedremo :
 * Selezione Migliori variabili post BorutaShap non correlate
 
 Parte terorica Boruta Shap
- 
+
+![image](https://user-images.githubusercontent.com/18244055/232019230-4c25c19a-f51e-429c-944a-23b2e6ff7ec4.png)
+
 Non è presente in Foundry mi sono scaricato la classe è salvata nel file:
- 
+
+![image](https://user-images.githubusercontent.com/18244055/232019255-d23c2988-e339-420b-943b-b376a18bb9fd.png)
+
 La selezione delle features  è una delle fasi più critiche di una pipeline di machine learning. Potremmo dover lottare con molte features o features inutili, quindi dobbiamo eliminare alcune features. Allora perché la selezione delle features è importante? Poiché possiamo aumentare le prestazioni e la qualità del nostro modello, possiamo ridurre i tempi di allenamento. Non vogliamo addestrare il nostro modello su features non necessarie, eliminiamo le features rumorose (non informative) che non contribuiscono al nostro modello o causano overfitting. La selezione delle features può essere la chiave per un processo di apprendimento automatico di successo.
 La selezione delle features è una tecnica in cui scegliamo dai nostri dati le features che contribuiscono maggiormente alla variabile target. In altre parole, scegliamo i migliori predittori per la variabile target in modo da poter prevedere il target con una maggiore precisione e con una varianza inferiore, preferibilmente.
 Il primo passo dell'algoritmo Boruta è valutare l'importanza delle features. Questo di solito viene fatto in algoritmi basati su alberi, ma su Boruta le features non competono tra loro, competono con le loro versioni randomizzate chiamate "shadow features".
 Supponiamo di avere un set di dati con 3 funzioni e 100 osservazioni. In questo caso facciamo una copia del set di dati e mescoliamo ogni colonna di features. Le features permutate vengono quindi chiamate "shadow features" (nome interessante, tra l'altro) e creano un nuovo set di dati, il set di dati Boruta, unendo tutte e 3 le funzionalità originali e le 3 nuove ombra.
  
+![image](https://user-images.githubusercontent.com/18244055/232019512-7888c25b-d0f6-4799-af90-7be0d4a75264.png)
+
 Ora valutiamo l'importanza delle features di tutte e 6 le features utilizzando qualsiasi metodo di preferenza, come RandomForest o qualsiasi altro. L'idea dell'algoritmo Boruta è di selezionare le features che funzionano meglio della pura casualità, rappresentata qui dalle shadow features, quindi confrontiamo l'importanza delle features originali con l'importanza della features shadow. Ogni volta che una caratteristica ha un'importanza superiore a questa soglia, la chiamiamo "hit".
 Ora possiamo tenere solo i colpi e scartare gli altri, giusto? Ma cosa accadrebbe se alcuni di loro venissero scartati per fortuna? La risposta è sulle iterazioni e questo è il passaggio successivo.
 Tutte le features avranno solo due risultati: "hit" o "not hit", quindi possiamo eseguire il passaggio precedente più volte e costruire una distribuzione binomiale delle features.
 Considera un set di dati di film con tre caratteristiche: "genre", "audience_score" e “critic_score". Su 20 iterazioni potremmo ottenere i seguenti risultati:
+![image](https://user-images.githubusercontent.com/18244055/232019549-bf1c8cb7-45e7-4677-b194-fad6afcb472f.png)
 
- 
 Possiamo posizionare questi risultati su un diagramma di distribuzione binomiale:
-
- 
+![image](https://user-images.githubusercontent.com/18244055/232019567-3c519b07-0d4e-4e59-9a1e-0956a6ee2363.png)
 
 Le code della distribuzione sono la parte più importante. Nell'esempio, ciascuno rappresenta lo 0,5% della probabilità.La variabile genre è caduta sull'area rossa, che è l'area di "rifiuto". Qui siamo sicuri che le features non avranno alcun effetto sulla variabile target.L'area verde è l'area di “accettazione”. Siamo anche sicuri che queste caratteristiche siano predittive e destinate a essere mantenute nel modello. In questo esempio, critical_score è una buona caratteristica che dovrebbe essere mantenuta.
 Sulla zona azzurra Boruta è indeciso se la caratteristica sia predittiva o meno. In questo caso possiamo mantenere le caratteristiche e magari anche usare altri metodi per vedere se avrebbero qualche influenza sulla previsione del modello. Nell'esempio, audience__score si trova in quest'area, anche se è vicino alla coda verde.
 Manteniamo le features che sono state classificate nelle aree verde e blu e scartiamo quelle nell'area rossa.
 Vediamo in python esempio di quello che abbiamo fatto:
 
-
+```
 import pandas as pd
 X = pd.DataFrame({'age': [25, 32, 47, 51, 62],
                   'height': [182, 176, 174, 168, 181],
                   'weight': [75, 71, 78, 72, 86]})
 y = pd.Series([20, 32, 45, 55, 61], name = 'income') 
+```
+![image](https://user-images.githubusercontent.com/18244055/232019729-db19e77a-072e-4aa1-a393-37dc19ccd68c.png)
 
- 
 Adesso ci creiamo le variabili shadow:
 
 import numpy as np
