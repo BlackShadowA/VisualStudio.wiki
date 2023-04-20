@@ -8201,16 +8201,16 @@ identify_low_importance
 '''
 fs = FeatureSelector(data = train, labels = train_labels)
 
-# ############################################################### #
-# Zero Importance Features
-# ############################################################### #
+################################################################ #
+#Zero Importance Features
+################################################################ #
 fs.identify_zero_importance(task = 'classification', eval_metric = 'auc', n_iterations = 10, early_stopping = 20)
 zero_importance_features = fs.ops['zero_importance']
 print(zero_importance_features)
 
-# ############################################################### #
-# Low Importance Features
-    # ############################################################### #
+################################################################ #
+#Low Importance Features
+################################################################ #
 fs.identify_low_importance(cumulative_importance = 0.99)
 low_importance_features = fs.ops['low_importance']
 fs.plot_feature_importances(threshold = 0.99, plot_n = 12)
@@ -8250,11 +8250,11 @@ import matplotlib.pyplot as plt
 from sklearn.metrics import roc_auc_score
 df = pre.drop('hh_key')
 
-# Elimino per adesso le variabili categoriche le inserisco lo stesso nel modello 
-# Anche perchè il metodo per le variabili categoriche mi fa il get_dummy
+#Elimino per adesso le variabili categoriche le inserisco lo stesso nel modello 
+#Anche perchè il metodo per le variabili categoriche mi fa il get_dummy
 variabili_categoriche =[nome for nome, tipo in df.dtypes if tipo =='string']
 df_ = df.drop(*variabili_categoriche).toPandas()
-# Lo devi mettere lo get_schema altrimenti va in errore
+#Lo devi mettere lo get_schema altrimenti va in errore
 schema = get_schema(df_)
 df_ = df_.astype(schema, copy=False)
 
@@ -8338,7 +8338,7 @@ df = df.drop('label',axis=1)
 
 X_train, X_test, y_train, y_test = train_test_split(df, y, test_size=0.25, random_state=42, stratify = y)
 
-# specify your configurations as a dict
+#specify your configurations as a dict
 params = {
     'boosting_type': 'gbdt',
     'objective': 'binary',
