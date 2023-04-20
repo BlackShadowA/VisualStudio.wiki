@@ -8802,5 +8802,1855 @@ def get_schema2(df):
     return df.select(cols2)
 ```
 
+# Modelli Parallelizzati con udf Pyspark
+
+Vedremo diverse parti:
+
+* **Variabile Target**
+* **Pyspark  Feature Preparation**
+* **Feature Selection Pyspark**
+* **Analisi Feature Selezionate**
+* **Catboost parallelizzato con Pandas UDF**  
+* **Distributed Grid Search di Catboost**
+* **Distributed K-Fold Cross-Validation**
+* **Shap Parallelizzato**
+* **LightGbm Parallelizzato con Pandas UDF**
+* **Valutazione Modello con Metriche Parallelizzate**
+
+Mi sono creato un workbook in :
+
+![image](https://user-images.githubusercontent.com/18244055/233364403-dc35d902-eaae-4800-b323-b456ecfea896.png)
+
+
+**Variabile Target**
+
+La prima cosa che faccio è vedere la distribuzione della variabile Target:
+
+```
+import seaborn as sns
+import matplotlib.pyplot as plt
+import matplotlib.ticker as ticker
+
+def plt_target(complete_2019_distinct_df):
+    df = complete_2019_distinct_df.select('label').toPandas()
+    ncount = len(df)
+    plt.figure(figsize=(12,8))
+    ax = sns.countplot(x="label", data=df,order=[0,1],palette=('steelblue', 'darkred'))
+    plt.title('Distribution of label')
+    ax2=ax.twinx()
+    ax2.yaxis.tick_left()
+    ax.yaxis.tick_right()
+    # Also switch the labels over
+    ax.yaxis.set_label_position('right')
+    ax2.yaxis.set_label_position('left')
+    ax2.set_ylabel('Frequency [%]')
+    for p in ax.patches:
+        x=p.get_bbox().get_points()[:,0]
+        y=p.get_bbox().get_points()[1,1]
+        ax.annotate('{:.1f}%'.format(100.*y/ncount), (x.mean(), y), 
+                ha='center', va='bottom') 
+    ax2.yaxis.set_major_locator(ticker.MultipleLocator(10))
+    ax2.grid(None)
+    plt.show()
+    return None
+```
+
+![image](https://user-images.githubusercontent.com/18244055/233364612-0ef56b15-9979-4bb5-8198-5bf4f1c7c43d.png)
+
+Come vedi l’incidenza della variabile target è solo del **6,8%**. Simao difronte ad una classe sbilanciata.
+
+**Pyspark Feature Preparation**
+
+* **Identify_missing**
+* **Identify_single_unique**
+* **Elimina feature con valori maggiori del 99 percentile**
+* **Elimina variabili con varianza Zero**
+
+**Identify_missing**
+
+```
+features_missing_above_90=[]
+total_rows = float(df.count())
+
+for feature in df.columns:
+    feature_nulls = df.filter(F.col(feature).isNull()).count()
+    result = feature_nulls/total_rows
+    if(result>0.7):
+        features_missing_above_90.append(feature)
+```
+
+Mi restituisce una lista con più dello 0.70% di missing:
+
+**identify_single_unique**
+
+Elimno le colonne che hanno un solo valore:
+
+```
+from pyspark.sql.functions import approx_count_distinct
+count_distinct_df=df.select([approx_count_distinct(x).alias("{0}".format(x)) for x in df.columns])
+dict_of_columns = count_distinct_df.toPandas().to_dict(orient='list')
+distinct_columns=[k for k,v in dict_of_columns.items() if v == [1]]
+
+df=df.drop(*distinct_columns)
+```
+
+**Elimina feature con valori maggiori del 99 percentile**
+
+Questa sezione tratta l'analisi dei valori continui nel contesto della preparazione delle caratteristiche. Più specificamente, esaminiamo la distribuzione delle colonne numeriche per tenere conto di valori estremi o non realistici. Molti modelli ML non gestiscono bene i valori estremi (vedi capitolo 13, quando discutiamo della normalizzazione delle caratteristiche). Proprio come abbiamo fatto con le colonne binarie, dedicare del tempo a valutare l'adattamento delle nostre colonne numeriche pagherà i dividendi poiché non forniremo informazioni sbagliate al nostro modello ML.
+WARNING In questa sezione, elaboriamo valori estremi utilizzando le conoscenze che abbiamo sui dati. Non costruiamo un progetto generale da applicare indipendentemente dalla situazione. Una trasformazione incurante dei dati può introdurre anomalie nei tuoi dati, quindi assicurati di dedicare del tempo a comprendere il problema in questione.
+Prima di poter iniziare ad esplorare la distribuzione delle nostre funzionalità continue, dobbiamo assicurarci che siano digitate correttamente (consultare il capitolo 6 per un aggiornamento sui tipi). Guardando indietro al nostro schema nel listato 12.2, a causa di alcuni dati disallineati, PySpark ha dedotto il tipo di colonna di rating e calories come una stringa, dove avrebbero dovuto essere numerici. Nel listato 12.11, una semplice UDF prende una colonna di stringa e restituisce True se il valore è un numero a virgola mobile (o un valore null: PySpark consentirà valori null in una colonna Double) e False in caso contrario. Lo sto facendo più come un'esplorazione che come una fase di pulizia in buona fede; poiché un valore di stringa in una di queste due colonne significa che i dati sono disallineati, eliminerò il record anziché tentare di risolverlo.
+
+L'UDF sembra piuttosto complicato, ma se lo prendiamo con calma, è molto semplice. Restituisco True subito se il valore è nullo. Se ho un valore non null, provo a eseguire il cast del valore come float Python. Se fallisce, è falso!
+
+Listing 12.11 Valori non numerici nelle colonne valutazione e calorie
+
+```
+from typing import Optional
+  
+@F.udf(T.BooleanType())
+def is_a_number(value: Optional[str]) -> bool:
+    if not value:
+        return True
+    try:
+        _ = float(value)                         ❶
+    except ValueError:
+        return False
+    return True
+ 
+food.where(~is_a_number(F.col("rating"))).select(
+    *CONTINUOUS_COLUMNS
+).show()
+
+
+# +---------+------------+-------+----+------+
+# |   rating|    calories|protein| fat|sodium|
+# +---------+------------+-------+----+------+
+# | Cucumber| and Lemon "|   3.75|null|  null|   ❷
+# +---------+------------+-------+----+------+
+```
+
+❶ Il trattino basso significa "esegui il lavoro, ma non mi interessa il risultato".
+❷ Abbiamo un ultimo record di canaglia!
+
+Abbiamo un singolo record canaglia rimanente (dannazione a quei fastidiosi CSV non allineati!) Che rimuovo nell'elenco successivo prima di lanciare con sicurezza le colonne come doppie. Le nostre colonne di funzionalità continue ora sono tutte numeriche.
+
+Listating 12.12 Casting delle colonne rating e calorie in double
+
+```
+for column in ["rating", "calories"]:
+    food = food.where(is_a_number(F.col(column)))
+    food = food.withColumn(column, F.col(column).cast(T.DoubleType()))
+ 
+print(food.count(), len(food.columns))
+ 
+# 20048 680     ❶
+```
+
+❶ Un record perso
+
+Ora vogliamo esaminare i valori effettivi per rimuovere eventuali valori ridicoli che interromperebbero il calcolo della media. Ripetiamo la tabella riassuntiva mostrata rapidamente durante la nostra esplorazione dei dati iniziale (listato 12.4) nel listato 12.13. Si vede subito che alcuni piatti sono sopra le righe!
+
+Proprio come con le funzionalità binarie, dobbiamo usare il nostro giudizio per la migliore linea d'azione per affrontare questo problema di qualità dei dati. Potrei filtrare i record ancora una volta, ma questa volta limiterò i valori al 99° percentile, evitando valori estremi (e potenzialmente errati).
+
+Listing 12.13 Osservando i valori nelle nostre colonne di funzionalità continue
+```
+food.select(*CONTINUOUS_COLUMNS).summary(
+    "mean",
+    "stddev",
+    "min",
+    "1%",
+    "5%",
+    "50%",
+    "95%",
+    "99%",
+    "max",
+).show()
+ 
+# +-------+------------------+------------------+------------------+
+# |summary|            rating|          calories|           protein|
+# +-------+------------------+------------------+------------------+
+# |   mean| 3.714460295291301|6324.0634571930705|100.17385283565179|
+# | stddev|1.3409187660508959|359079.83696340164|3840.6809971287403|
+# |    min|               0.0|               0.0|               0.0|
+# |     1%|               0.0|              18.0|               0.0|
+# |     5%|               0.0|              62.0|               0.0|
+# |    50%|             4.375|             331.0|               8.0|
+# |    95%|               5.0|            1318.0|              75.0|
+# |    99%|               5.0|            3203.0|             173.0|
+# |    max|               5.0|       3.0111218E7|          236489.0|
+# +-------+------------------+------------------+------------------+
+ 
+# +-------+-----------------+-----------------+
+# |summary|              fat|           sodium|
+# +-------+-----------------+-----------------+
+# |   mean|346.9398083953107|6226.927244193346|
+# | stddev|20458.04034412409|333349.5680370268|
+# |    min|              0.0|              0.0|
+# |     1%|              0.0|              1.0|
+# |     5%|              0.0|              5.0|
+# |    50%|             17.0|            294.0|
+# |    95%|             85.0|           2050.0|
+# |    99%|            207.0|           5661.0|
+# |    max|        1722763.0|       2.767511E7|
+# +-------+-----------------+-----------------+
+```
+
+Nell'elenco successivo, codifico i valori massimi accettabili per ciascuna colonna, quindi applico tali valori massimi in modo iterativo al dataframe.
+
+Listing 12.14 Assegnazione del valore medio per quattro colonne continue
+
+```
+maximum = {
+    "calories": 3203.0,                                  ❶
+    "protein": 173.0,                                    ❶
+    "fat": 207.0,                                        ❶
+    "sodium": 5661.0,                                    ❶
+}
+ 
+for k, v in maximum.items():
+    food = food.withColumn(
+        k,
+        F.when(F.isnull(F.col(k)), F.col(k)).otherwise(  ❷
+            F.least(F.col(k), F.lit(v))
+        ),
+    )
+
+```
+❶ Ho codificato i valori qui per assicurarmi che la mia analisi sia coerente tra le esecuzioni. Se i dati cambiano, potrei voler ricontrollare se il 99° percentile è ancora una buona misura prima di automatizzare l'imputazione, ma per il momento sono a mio agio con quei valori esatti.
+
+❷ Poiché voglio preservare i valori null, li conservo tramite una clausola when. La funzione minima si applicherà solo ai record non nulli.
+
+Non esiste un modo infallibile per prendersi cura dei valori anomali o identificarli in primo luogo; 5.661 mg di sodio sono ancora criminalmente alti, ma più realistici considerando alcune ricette oltraggiose disponibili in natura. In questo capitolo, non ci tornerò, ma questo sarebbe un caso in cui lascerei alcune briciole di pane dopo aver completato un ciclo completo per modificare il mio approccio.
+
+**NOTE** Che dire dell'imputazione **null**, come abbiamo fatto per le funzionalità binarie? PySpark fornisce un comodo meccanismo attraverso lo stimatore **Imputer**. Vediamo questo utile argomento nella sezione 12.3.1.
+
+In questa sezione, abbiamo imputato record null a livello globale sul nostro set di dati. Abbiamo anche pulito le colonne delle caratteristiche categoriali usando una piccola UDF. Nella sezione successiva, torniamo alle colonne binarie per rimuovere le funzionalità a bassa frequenza.
+
+**Elimina variabili con varianza Zero**
+
+Seleziono le sole variabili numeriche
+
+```
+# Seleziono le variabili numeriche
+variabili_numeriche =[nome for nome, tipo in df.dtypes if tipo not in ('string','date')]
+```
+
+Adesso mi creo un dizionario con nome delle variabili numeriche e :variance per poi metterlo in agg di aggregazione:
+
+```
+# mi calcolo un dizionario per poi mettere in agg    
+diz = {}
+for nf in variabili_numeriche:
+    diz[nf] = 'variance'
+print(diz)
+```
+
+```
+{'label': 'variance', 'fl_prestito_in_essere': 'variance', 'fl_prestito_estinto_24m': 'variance', 'fl_prestito_estinto_24m_anticipatamente': 'variance'
+```
+
+Adesso mi calcolo la varianza per tutte le variabili numeriche
+
+```
+# calcolo la variance per tutte le variabili numeriche
+varian = df.agg(diz)
+varian.show()
+```
+
+![image](https://user-images.githubusercontent.com/18244055/233365629-6e47f98c-54fc-46cf-953e-18cc9ccf2795.png)
+ 
+
+Adesso mi creo una lista con il nome delle variabili con varinza zero:
+
+```
+# lo porto in Pandas
+varian_pandas = varian.toPandas()
+
+variabili_con_zero_variance = []
+for c in varian_pandas.columns:
+    if varian_pandas[c].values == 0:
+        variabili_con_zero_variance.append(c.replace('variance(','').replace(')',''))  
+
+print(variabili_con_zero_variance)
+print(f'numero variabili con zero variace = {len(variabili_con_zero_variance)}')
+```
+
+
+```
+['prof_avg3m_cus_loanmort_bal', 'card_pre_operazionivarie_l3m_a', 'trans_cc_pos_nd_l3m_a', 'acct_cnt_viacard', 'trans_cc_neg_rimesse_l6m_a', 'prof_avg3m_cus_debcred_car_bal', 'trans_cc_pos_nd_l1m_n', 'trans_cc_neg_trading_l6m_a', 'prof_cus_insurance_bal_l6m', 'trans_cc_neg_trading_l6m_n', 'prof_avg3m_cus_acct_cred_lmt', 'trans_cc_neg_rimesse_l3m_a', 'all_trans_cc_pagabollettino_L3M_a', 'prof_cus_deb_cred_car_bal_l1m', 'prof_cus_loans_mort_bal_l3m', 'prof_cus_small_bus_cnt_l3m', 'all_trans_cc_pagabollettino_l1m_a', 'card_debit_operazionivarie_l1m_a', 'prof_cus_acct_cred_lmt_l1m', 'all_trans_cc_pagabollettino_L6M_a', 'trans_cc_neg_car_sca_titoli_l3m_a', 'trans_cc_neg_trading_l1m_a', 'trans_cc_neg_rimesse_l1m_n', 'trans_cc_neg_car_sca_titoli_l1m_a', 'trans_cc_neg_car_sca_titoli_l3m_n', 'avg_card_debit_operazionivarie_l6m', 'prof_avg3m_cus_small_bus_cnt', 'avg_card_pre_operazionivarie_l1m', 'trans_cc_neg_car_sca_titoli_l6m_n', 'prof_cus_insurance_bal_l3m', 'prof_avg3m_cus_insurance_bal', 'trans_cc_neg_rimesse_l6m_n', 'trans_cc_neg_trading_l3m_n', 'card_debit_operazionivarie_l3m_a', 'card_pre_operazionivarie_l6m_a', 'prof_cus_insurance_bal_l1m', 'avg_all_trans_cc_nd_l1m', 'avg_card_debit_operazionivarie_l1m', 'all_trans_cc_pagabollettino_L6M_n', 'trans_cc_neg_rimesse_l1m_a', 'trans_cc_pos_nd_l6m_n', 'avg_all_trans_cc_nd_L6M', 'trans_cc_pos_nd_l1m_a', 'all_trans_cc_pagabollettino_L3M_n', 'prof_cus_acct_cred_lmt_l6m', 'trans_cc_neg_car_sca_titoli_l6m_a', 'avg_all_trans_cc_nd_L3M', 'trans_cc_neg_rimesse_l3m_n', 'trans_cc_pos_nd_l3m_n', 'trans_cc_pos_nd_l6m_a', 'prof_cus_deb_cred_car_bal_l3m', 'prof_cus_loans_mort_bal_l1m', 'avg_card_pre_operazionivarie_l6m', 'fl_prestito_in_essere', 'all_trans_cc_pagabollettino_l1m_n', 'trans_cc_neg_trading_l1m_n', 'prof_cus_acct_cred_lmt_l3m', 'prof_cus_small_bus_cnt_l1m', 'card_pre_operazionivarie_l1m_a', 'avg_card_debit_operazionivarie_l3m', 'trans_cc_neg_car_sca_titoli_l1m_n', 'card_debit_operazionivarie_l6m_a', 'acct_cnt_telepass', 'trans_cc_neg_trading_l3m_a', 'prof_cus_loans_mort_bal_l6m', 'avg_card_pre_operazionivarie_l3m', 'prof_cus_deb_cred_car_bal_l6m', 'prof_cus_small_bus_cnt_l6m']
+
+numero variabili con zero variace = 68
+```
+
+Sono 68 variabili, adesso le elimino:
+
+```
+df.drop(*variabili_con_zero_variance)
+```
+
+**Feature selection Spark**
+
+Nel dataframe hai variabili categoriche che elimino per poi metterle nel modello e poi ho i missing adesso posso considerare i missing mettendoli nel vectorassembler con **handleInvalid="keep"**
+
+```
+def FeatureSelect(complete_2019_distinct_df):
+    # 0 Elimino variabili inutili
+    df = complete_2019_distinct_df.drop('dt_riferimento','customer_key','modello_di_riferimento','hh_key','fl_prestito_in_essere','fl_prestito_estinto_24m','fl_prestito_estinto_24m_anticipatamente')
+
+    # 1 Variabili categoriche,le elimino  per poi metterle nel modello finale
+    variabili_categoriche =[nome for nome, tipo in df.dtypes if (tipo =='string' and nome !='customer_key')] 
+    df = df.drop(*variabili_categoriche )
+
+    # nel dataframe ho i missing con vectorassember posso adesso anche inserirli con handleInvalid li prendo
+    from pyspark.ml.feature import VectorAssembler
+    from pyspark.ml import Pipeline
+    colonne = [x for x in df.columns if x !='label']
+    vecAssembler = VectorAssembler(inputCols= colonne, outputCol="features", handleInvalid="keep")
+    #pipe = vecAssembler.transform(df)
+    #df = df.select('label', 'features')
+    from pyspark.ml.classification import RandomForestClassifier
+    rf = RandomForestClassifier(labelCol="label", featuresCol="features")
+    from pyspark.ml.evaluation import MulticlassClassificationEvaluator
+    evaluator = MulticlassClassificationEvaluator()
+
+    from pyspark.ml import Pipeline
+    import pandas as pd
+
+    pipeline = Pipeline(stages=[vecAssembler, rf])
+
+    def ExtractFeatureImp(featureImp, dataset, featuresCol):
+        list_extract = []
+        for i in dataset.schema[featuresCol].metadata["ml_attr"]["attrs"]:
+            list_extract = list_extract + dataset.schema[featuresCol].metadata["ml_attr"]["attrs"][i]
+        varlist = pd.DataFrame(list_extract)
+        varlist['score'] = varlist['idx'].apply(lambda x: featureImp[x])
+        return(varlist.sort_values('score', ascending = False))
+
+    mod = pipeline.fit(df)
+    pred_train = mod.transform(df) ##get the predicted train values
+    mod.stages[-1].featureImportances
+
+    ss = ExtractFeatureImp(mod.stages[-1].featureImportances, pred_train, "features")
+
+    return ss
+```
+![image](https://user-images.githubusercontent.com/18244055/233367046-91761084-a857-4a68-958d-85a58e64aca9.png)
+
+**Analisi Feature Selezionate**
+
+Una volta che hai la feature importance guardati la distribuzione rispetto alla variabile target ,l’ho fatto per le variabili continue più importanti:
+
+```
+import seaborn as sns
+import matplotlib.pyplot as plt
+sns.set()   
+sns.set_style('whitegrid')
+# https://arabicprogrammer.com/article/88922313914/
+df = complete_2019_distinct_df.select('label','min_mesi_erogazione_pp','acct_mindt_finanziamenti','trans_cc_neg_prelievi_l1m_n','trans_cc_neg_prelievi_l3m_n')
+X = df.toPandas()
+y = X.pop('label')
+X = X.to_numpy()
+
+fig, axes = plt.subplots(1, X.shape[1], figsize=(15, 4))
+for i in range(X.shape[1]):
+    for label in (0, 1):
+        sns.kdeplot(X[y == label, i], label=str(label), ax=axes[i])
+    axes[i].legend(title='class')
+    axes[i].set_xlabel('Feature x[{}]'.format(i))
+    axes[i].set_ylabel('Density')
+
+plt.tight_layout()
+plt.show()
+```
+![image](https://user-images.githubusercontent.com/18244055/233368893-648a4590-728b-42e2-9510-85fa6453394e.png)
+
+L’ho fatto per le prime quattro variabili più importanti.
+
+**Catboost parallelizzato con Pandas UDF**
+
+Questo esempio è il primo modello che devi fare per capire più o meno come va il modello e shap 
+
+La prima cosa splitta in Train e Test:
+
+```
+def train_test(complete_2019_distinct_df):
+
+    def stratified_split_train_test(df, frac, label, join_on, seed=42):
+
+        fractions = df.select(label).distinct().withColumn("fraction", F.lit(frac)).rdd.collectAsMap()
+        df_train = df.stat.sampleBy(label, fractions, seed)
+        df_test = df.join(df_train, on=join_on, how="left_anti")
+        
+        for data, name in zip([df_train, df_test], ['train', 'test']):
+            tot = data.count()
+            tot1 = data.filter(F.col(label) == 1).count()
+            tot0 = data.filter(F.col(label) == 0).count()
+            s = "{} data dimension: {}, label 1: {:.2f}%, label 0: {:.2f}%"
+            print(s.format(name.title(), tot, tot1 / tot * 100, tot0 / tot * 100))
+
+        return df_train, df_test
+
+    training_data, test_data = stratified_split_train_test(df=complete_2019_distinct_df, frac=0.8, label="label", join_on="customer_key")
+
+    training_data = training_data.withColumn('training' ,F.lit('Y'))
+    test_data = test_data.withColumn('training' ,F.lit('N'))
+    return training_data.unionByName(test_data)
+```
+
+![image](https://user-images.githubusercontent.com/18244055/233369094-531dd05c-4808-40b4-9265-11924abf0164.png)
+
+Mi sono creato la colonna train,valorizzata ad Y per il training e N per il test
+
+![image](https://user-images.githubusercontent.com/18244055/233369124-4ac53e77-d023-4ca0-a15b-1ac8443f3027.png)
+ 
+Adesso divido il train in 5 partizioni:
+
+```
+from pyspark.sql.window import Window
+from pyspark.sql.functions import monotonically_increasing_id, ntile
+# SPLITTO TRAIN  in 5 partizioni
+N_FOLDS = 5
+def split_by_row_index(df, num_partitions=N_FOLDS):
+    t = df.withColumn('_row_id', monotonically_increasing_id())
+    t = t.withColumn('_partition', ntile(num_partitions).over(Window.orderBy(t._row_id))) 
+    return t
+
+df = train_test.filter(F.col('training') == 'Y')
+ss = split_by_row_index(df)
+ss.groupby('_partition','label').agg(F.count("*").alias('n')).show()
+return ss.drop('dt_riferimento','modello_di_riferimento','hh_key','training','_row_id')
+```
+
+```
++----------+-----+-----+
+|_partition|label|    n|
++----------+-----+-----+
+|         1|    0|70246|
+|         1|    1| 5235|
+|         2|    0|70359|
+|         2|    1| 5122|
+|         3|    0|70213|
+|         3|    1| 5268|
+|         4|    0|70390|
+|         4|    1| 5091|
+|         5|    0|70361|
+|         5|    1| 5120|
++----------+-----+-----+
+```
+
+Adesso applico il modello con una UDF ad ogni simgola partizione
+
+```
+from pyspark.sql import functions as F
+import matplotlib.pyplot as plt
+import matplotlib.patches as mpatches
+import numpy as np
+import pandas as pd
+import seaborn as sns
+from catboost import CatBoostClassifier, Pool
+from pyspark.sql import DataFrame
+from pyspark.sql import functions as sf
+from pyspark.sql.functions import pandas_udf
+from pyspark.sql.types import *
+from sklearn import datasets
+from sklearn.metrics import accuracy_score, roc_auc_score
+from sklearn.model_selection import KFold
+from sklearn.model_selection import train_test_split
+from tqdm import tqdm
+from pyspark.sql.types import StringType
+
+def train_paral__1(train):
+    df = train.drop('dt_riferimento','customer_key','modello_di_riferimento','hh_key') # è una colonna data che catbosst non gestisce
+    # Enable Arrow-based columnar data transfers 
+    # è molto veloce non vorrei che questa configurazione effettivamente aumente le prestazioni studia cosa fa
+    # ci mette circa 5 minuti per fare un modello
+    spark.conf.set("spark.sql.execution.arrow.pyspark.enabled", "true")
+
+    # Declare the schema for the output of our function
+    outSchema = StructType(
+        [StructField('fold', IntegerType(), True),
+        StructField('Accuracy', FloatType(), True),
+        StructField('Auc_train', FloatType(), True),
+        StructField('Auc_test', FloatType(), True),
+        StructField('model_path', StringType(), True),
+        ])
+
+    # Decorate our function with pandas_udf decorator
+    @pandas_udf(outSchema, sf.PandasUDFType.GROUPED_MAP)
+    def run_model_by_fold(pdf):
+
+        # 0. Get fold
+        fold = pdf._partition.values[0]
+
+        # 1. position variabili categoriche e cambio tipo
+        y = pdf['label']
+        X = pdf.drop('label',axis=1)
+
+        posizione_features_categoriche= np.where(X.dtypes == np.object)[0]
+        catColumns = [column for column in X.columns if X[column].dtype == 'object']
+        for col in catColumns:
+            X[col] = X[col].fillna('').astype('category')
+
+        # 2. Train-test split
+        X_train, X_test, y_train, y_test = train_test_split(X, 
+                                                            y, 
+                                                            test_size=0.2, 
+                                                            random_state=42)
+
+    
+        
+        # 3. Create model using the pandas dataframe
+        params = {
+        'cat_features': posizione_features_categoriche
+        }
+
+        model_c = CatBoostClassifier(**params)
+
+        model_c.fit(X_train.values,
+                    y_train.values,
+                    eval_set=[(X_test, y_test)],
+                    plot=False,
+                    verbose=False)
+        
+        # 4. Evaluate the model
+        accuracy = accuracy_score(model_c.predict(X_test), y_test)
+        auc_train= roc_auc_score(y_train, model_c.predict_proba(X_train)[:,1])
+        auc_test= roc_auc_score(y_test, model_c.predict_proba(X_test)[:,1])
+        #auc = metrics.auc(fpr, tpr)
+
+        # 5. Save Model
+        model_path = 'model' + str(int(fold))
+
+        # 6. Return results as pandas DF
+        res = pd.DataFrame({'fold': fold,
+                            'Accuracy': accuracy,
+                            'Auc_train':auc_train,
+                            'Auc_test':auc_test,
+                            'model_path': model_path}, index=[0])
+        #Posso pickled tutti i modelli e  salvarli in dataset risultante e poi applicarlo per partizione
+        return res
+
+    results = df.groupby("_partition").apply(run_model_by_fold)
+
+    return results
+```
+
+Ecco il risultato di ogni singolo modello:
+ 
+![image](https://user-images.githubusercontent.com/18244055/233369372-9d8ed1bc-4b15-4850-959b-b39c8fc63573.png)
+
+```
+# ci mette circa 5 minuti per fare un modello
+spark.conf.set("spark.sql.execution.arrow.pyspark.enabled", "true")
+```
+
+**Importante**: questa parta velocizza molto l’esecuzione e poi inserisci anche il cache() del dataframes
+ 
+Salvo in una colonna ogni singolo modello con picke:
+
+```
+import lightgbm as lgb
+import codecs
+import base64
+import pickle
+
+def pickle_s_1(train):
+
+    df = train.drop('customer_key')
+    # Enable Arrow-based columnar data transfers 
+    # è molto veloce non vorrei che questa configurazione effettivamente aumente le prestazioni studia cosa fa
+    # ci mette circa 5 minuti per fare un modello
+    spark.conf.set("spark.sql.execution.arrow.pyspark.enabled", "true")
+
+    # Declare the schema for the output of our function
+    outSchema = StructType(
+        [StructField('fold', IntegerType(), True),
+        StructField('Accuracy', FloatType(), True),
+        StructField('Auc_train', FloatType(), True),
+        StructField('Auc_test', FloatType(), True),
+        StructField('model', StringType(), True),
+        ])
+
+    def run_model_by_fold(pdf: pd.DataFrame) -> pd.DataFrame:
+        import codecs
+        import base64
+        import pickle
+        # 0. Get fold
+        fold = pdf._partition.values[0]
+
+        # 1. position variabili categoriche e cambio tipo
+        y = pdf['label']
+        X = pdf.drop(['label','_partition'],axis=1)
+
+        posizione_features_categoriche= np.where(X.dtypes == np.object)[0]
+        catColumns = [column for column in X.columns if X[column].dtype == 'object']
+        # importante nelle variabili categoriche non devi avere NaN in catboost ma devi metterli a missin altrimenti ti da errore
+        # TypeError: must be real number, not NoneType
+        X[catColumns] = X[catColumns].fillna('')
+
+        # 2. Train-test split
+        X_train, X_test, y_train, y_test = train_test_split(X, 
+                                                            y, 
+                                                            test_size=0.2, 
+                                                            random_state=42)
+
+        # 3. Create model using the pandas dataframe
+
+        params = {
+        'cat_features': posizione_features_categoriche
+        }
+
+        model_c = CatBoostClassifier(**params)
+
+        model_c.fit(X_train.values,
+                    y_train.values,
+                    eval_set=[(X_test, y_test)],
+                    plot=False,
+                    verbose=False)
+        
+        # 4. Evaluate the model
+        accuracy = accuracy_score(model_c.predict(X_test), y_test)
+        auc_train= roc_auc_score(y_train, model_c.predict_proba(X_train)[:,1])
+        auc_test= roc_auc_score(y_test, model_c.predict_proba(X_test)[:,1])
+
+
+
+
+        # 5. Save Model Pickled
+        s = codecs.encode(pickle.dumps(model_c), "base64").decode() 
+
+        # 6. Return results as pandas DF
+        res = pd.DataFrame({'fold': fold,
+                            'Accuracy': accuracy,
+                            'Auc_train':auc_train,
+                            'Auc_test':auc_test,
+                            'model':[s]})
+
+        return res
+
+    results = df.groupby("_partition").applyInPandas(run_model_by_fold, schema=outSchema)
+
+    return results
+
+```
+
+![image](https://user-images.githubusercontent.com/18244055/233369631-3d1dbf79-d978-4ec0-ae9c-12e27d9e1cc0.png)
+ 
+
+**Importante**
+
+Per salvare il modello con **pickle** devi importarti  nella panda udf
+
+```
+@pandas_udf(outSchema, sf.PandasUDFType.GROUPED_MAP)
+def run_model_by_fold(pdf):
+    import codecs
+    import base64
+    import pickle
+
+```
+Come vedi nell’ultima colonna hai i picked dei modelli.
+
+La prima cosa vedo la Feature importance, prendendo il modello con AUC più alto
+
+```
+def unnamed_3(pickle_s_1, train):
+    from catboost import CatBoostClassifier, Pool
+    import seaborn as sns
+    import pickle
+    import codecs
+    import base64
+    import matplotlib.pyplot as plt
+
+    df = train.limit(100000).toPandas()
+    y = df['label']
+    X = df.drop(['label','_partition','customer_key'],axis=1)
+
+    
+    # estraggo ultimo modello
+    
+    pickled = pickle_s_1.orderBy(F.col('Auc_test').desc()).select('model').first()[0]
+    ext = pickle.loads(codecs.decode(pickled.encode(), "base64"))
+
+    posizione_features_categoriche= np.where(X.dtypes == np.object)[0]
+    catColumns = [column for column in X.columns if X[column].dtype == 'object']
+    for col in catColumns:
+        X[col] = X[col].fillna('').astype('category')
+    
+    ft_importance = ext.get_feature_importance(Pool(X, y, cat_features=catColumns), prettified=True)
+    # Prendo solo le prime 20
+    ft_importance = ft_importance[:20]
+    plt.figure(figsize=(20,20))
+    sns.barplot(x=ft_importance['Feature Id'],
+                y=ft_importance['Importances'])
+    plt.title('CATBOOST FEATURE IMPORTANCE')
+    plt.xticks(rotation=70)
+    plt.show()
+
+    return None
+```
+![image](https://user-images.githubusercontent.com/18244055/233369842-223fc9c8-64c2-4529-a237-bb153ef5de33.png)
+
+Nb: per farlo ho dovuto ridurre il test a 10000 record 
+
+Adesso applicco il miglio modello con AUC più alto al campione di Test :
+
+```
+from pyspark.sql.types import *
+from pyspark.sql.functions import pandas_udf, PandasUDFType
+import pandas as pd
+def apply(test,  pickle_s_1):
+    import pickle
+    import codecs
+    import base64
+    df = test.withColumn("partition_id", F.spark_partition_id())
+    
+    # estraggo ultimo modello
+    
+    pickled = pickle_s_1.orderBy(F.col('Auc_test').desc()).select('model').first()[0]
+    ext = pickle.loads(codecs.decode(pickled.encode(), "base64"))
+
+    schema_= StructType([StructField('customer_key', StringType(), True),\
+                         StructField('y_pred', LongType(), True),\
+                         StructField('y_true', DoubleType(), True),
+                         StructField('label', IntegerType(), True)
+                         ])
+
+    @pandas_udf(schema_, PandasUDFType.GROUPED_MAP)
+    def apply_model(sample_pd):
+        y = sample_pd['label']
+        X = sample_pd.drop(['label','partition_id'],axis=1).set_index('customer_key')
+        
+        posizione_features_categoriche= np.where(X.dtypes == np.object)[0]
+        catColumns = [column for column in X.columns if X[column].dtype == 'object']
+        for col in catColumns:
+            X[col] = X[col].fillna('').astype('category')
+
+        pred = ext.predict(X)
+        prob = ext.predict_proba(X)[:, 1]
+        X = X.reset_index()
+        X['y_pred'] = pred
+        X['y_true'] = prob
+        X['label'] = y
+        df_train = X[['customer_key', 'y_pred', 'y_true','label']]
+        return df_train
+        
+    results = df.groupby('partition_id').apply(apply_model)
+    return results
+```
+
+![image](https://user-images.githubusercontent.com/18244055/233370005-3df776d3-3d7f-4b25-b21e-601fe72f5d7c.png)
+
+Valuto le  performance:
+
+```
+df = apply.select("label","y_pred").toPandas()
+binary_performances(df["label"],df["y_pred"])
+return None
+
+def binary_performances(y_true, y_prob, thresh=0.5, labels=['Positives','Negatives']):
+    
+    import seaborn as sns
+    import matplotlib.pyplot as plt
+    from sklearn.metrics import confusion_matrix, auc, roc_curve
+    
+    shape = y_prob.shape
+    if len(shape) > 1:
+        if shape[1] > 2:
+            raise ValueError('A binary class problem is required')
+        else:
+            y_prob = y_prob[:,1]
+    
+    plt.figure(figsize=[15,4])
+    
+    #1 -- Confusion matrix
+    cm = confusion_matrix(y_true, (y_prob>thresh).astype(int))
+    
+    plt.subplot(131)
+    ax = sns.heatmap(cm, annot=True, cmap='Blues', cbar=False, 
+                     annot_kws={"size": 14}, fmt='g')
+    cmlabels = ['True Negatives', 'False Positives',
+               'False Negatives', 'True Positives']
+    for i,t in enumerate(ax.texts):
+        t.set_text(t.get_text() + "\n" + cmlabels[i])
+    plt.title('Confusion Matrix', size=15)
+    plt.xlabel('Predicted Values', size=13)
+    plt.ylabel('True Values', size=13)
+      
+    #2 -- Distributions of Predicted Probabilities of both classes
+    plt.subplot(132)
+    plt.hist(y_prob[y_true==1], density=True, bins=25,
+             alpha=.5, color='green',  label=labels[0])
+    plt.hist(y_prob[y_true==0], density=True, bins=25,
+             alpha=.5, color='red', label=labels[1])
+    plt.axvline(thresh, color='blue', linestyle='--', label='Boundary')
+    plt.xlim([0,1])
+    plt.title('Distributions of Predictions', size=15)
+    plt.xlabel('Positive Probability (predicted)', size=13)
+    plt.ylabel('Samples (normalized scale)', size=13)
+    plt.legend(loc="upper right")
+    
+    #3 -- ROC curve with annotated decision point
+    fp_rates, tp_rates, _ = roc_curve(y_true, y_prob)
+    roc_auc = auc(fp_rates, tp_rates)
+    plt.subplot(133)
+    plt.plot(fp_rates, tp_rates, color='orange',
+             lw=1, label='ROC curve (area = %0.3f)' % roc_auc)
+    plt.plot([0, 1], [0, 1], lw=1, linestyle='--', color='grey')
+    tn, fp, fn, tp = [i for i in cm.ravel()]
+    plt.plot(fp/(fp+tn), tp/(tp+fn), 'bo', markersize=8, label='Decision Point')
+    plt.xlim([0.0, 1.0])
+    plt.ylim([0.0, 1.05])
+    plt.xlabel('False Positive Rate', size=13)
+    plt.ylabel('True Positive Rate', size=13)
+    plt.title('ROC Curve', size=15)
+    plt.legend(loc="lower right")
+    plt.subplots_adjust(wspace=.3)
+    plt.show()
+
+    tn, fp, fn, tp = [i for i in cm.ravel()]
+    precision = tp / (tp + fp)
+    recall = tp / (tp + fn)
+    F1 = 2*(precision * recall) / (precision + recall)
+    results = {
+        "Precision": precision, "Recall": recall,
+        "F1 Score": F1, "AUC": roc_auc
+    }
+    
+    prints = [f"{kpi}: {round(score, 3)}" for kpi,score in results.items()]
+    prints = ' | '.join(prints)
+    print(prints)
+    
+    return results
+```
+![image](https://user-images.githubusercontent.com/18244055/233370119-e3ab25d6-48ae-4e4a-bed1-9f2402af9ea0.png)
+
+**Distributed Grid Search**
+
+Nell'apprendimento automatico, gli iperparametri sono parametri i cui valori sono utilizzati per controllare l'architettura del modello e il suo processo di apprendimento. Spesso, durante l'addestramento di un modello, è necessario ottimizzare questi iperparametri ma, nonostante la capacità del ML di trovare parametri interni e soglie ottimali per le decisioni, gli iperparametri vengono impostati manualmente.
+
+Se lo spazio di ricerca contiene troppe possibilità, è necessario dedicare una buona quantità di tempo a fare test per trovare la migliore combinazione di iperparametri. Un modo per accelerare questo compito è distribuire il processo di ricerca sui nodi di un cluster Spark.
+
+Una domanda che sorge spontanea con questo approccio è: "**Ok, ma sto usando un algoritmo che non è ancora stato implementato su Spark, come posso distribuire questo processo con queste limitazioni?**". Non preoccupatevi! Siamo qui per rispondere a questa domanda!
+
+
+Uilizzo il dataset contenente tutte le variabili tranne le variabili categoriche per questo esempio non le metteo:
+
+```
+    import pandas as pd
+
+    from catboost import CatBoostClassifier
+
+    from itertools import product
+
+    from pyspark.sql import DataFrame
+    from pyspark.sql import functions as sf
+    from pyspark.sql.functions import pandas_udf
+    from pyspark.sql.types import (
+        DoubleType, FloatType, IntegerType, StringType, StructField, StructType
+    )
+
+    from sklearn.datasets import make_multilabel_classification
+    from sklearn.metrics import accuracy_score
+    from sklearn.model_selection import train_test_split
+
+    # 0 Elimino variabili inutili
+    df = complete_2019_distinct_df.drop('dt_riferimento','customer_key','modello_di_riferimento','hh_key','fl_prestito_in_essere','fl_prestito_estinto_24m','fl_prestito_estinto_24m_anticipatamente')
+
+    # 1 Variabili categoriche,le elimino  per poi metterle nel modello finale
+    variabili_categoriche =[nome for nome, tipo in df.dtypes if (tipo =='string' and nome !='customer_key')] 
+    df = df.drop(*variabili_categoriche )
+```
+
+Voglio testare questa combinazione di iperparamiter:
+
+```
+# lista degli iperparametri e creazione di un Dataframes conetente gli iperparamiter
+values_range = list(
+    product(
+        [200, 210],
+        [3, 4],
+        [0.02, 0.07],
+        ['MinEntropy', 'Uniform'],
+        [1.0, 2.0],
+        [0.5, 0.6],
+    )
+)
+```
+
+
+La prima cosa che viene fatta è crearsi un dataset contenente gli iperparamtri
+
+```
+schema = StructType(
+    [
+        StructField('iterations', IntegerType(), True),
+        StructField('depth', IntegerType(), True),
+        StructField('learning_rate', DoubleType(), True),
+        StructField('feature_border_type', StringType(), True),
+        StructField('l2_leaf_reg', FloatType(), True),
+        StructField('subsample', FloatType(), True)
+    ]
+)
+
+df_grid = spark.createDataFrame(data=values_range, schema=schema)
+```
+
+Sono 64 combinazioni
+
+![image](https://user-images.githubusercontent.com/18244055/233370620-84a24404-5a91-445f-a395-658ada7dd60d.png)
+
+È un dataframes di 64 righe che è la combinazione di tutti i parametri.
+
+Adesso viene creata sul dataset che abbiamo appena creato una colonna che poi identificherà la partizione:
+
+```
+df_grid = df_grid.withColumn('replication_id', sf.monotonically_increasing_id())
+print(f'number di combinazioni di hyperparameter : {df_grid.count()}')
+```
+![image](https://user-images.githubusercontent.com/18244055/233370700-7e5040f4-828f-46a1-92a6-992e6a36ed2f.png)
+
+**number di combinazioni di hyperparameter : 64**
+
+Ho 64 righe con in più la colonna replication_id .
+
+Il mio dataset dei dati è composto da 467.425 record.Per ogni riga di iperparametro, vogliamo replicare i nostri dati in modo da poter elaborare successivamente ogni set di iperparametri individualmente.
+
+```
+df_replicated = df.crossJoin(df_grid)
+print(f'numeri di righe del dataset replicato: {df_replicated.count()}')
+```
+
+Il mio dataset si è esploso per 64 partizioni, quindi 467.425 * 64 = 29.915.200 record
+
+![image](https://user-images.githubusercontent.com/18244055/233370868-b8d673ae-fbb6-486b-bde3-eae76611c38b.png)
+ 
+
+Hai il datset iniziale replicato per ogni combinzione di iperparamiter:
+
+![image](https://user-images.githubusercontent.com/18244055/233370897-03e9456c-994a-4759-85bd-84e3b3a9f5b6.png)
+
+
+**Importante**: Questa parte è molto onerosa, ci mette un pò di tempo l’esplosione,fallo in un workbook a parte.
+
+Se vedi userai 7 worker con tutte le righe e colonne questo porta ad un out of memory.Per qiuesto motivo faccio un  sample,meglio altrimenti non funziona.Mi porto tutti gli 1 ed il 10% degli 0.
+
+```
+# Applying sampleBy() function
+df = df.sampleBy("label", fractions={0: 0.10, 1: 1.0}, seed=123)
+```
+
+il resto rimane ugale.
+
+Adesso ho ridotto, ho sempre 64 partizioni ma con meno righe e con lo stesso numero di colonne.
+
+![image](https://user-images.githubusercontent.com/18244055/233371011-83fea60e-3697-4787-9198-ed7b1b21f29e.png)
+
+Se nel caso dovessi avere degli outofmemory riduci ancora.
+
+Ricordati visto che utilizzerai una udf di abilitare ottimizzatore arrow
+
+```
+spark.conf.set('spark.sql.execution.arrow.enabled', 'true')
+```
+
+La prima cosa ho definito una funzione del modello:
+
+```
+  #1. funzione modello 
+  def train_and_evaluate_model(X_train, y_train, X_test, y_test, kwargs={}):
+      from sklearn.metrics import accuracy_score, roc_curve
+      from sklearn import metrics
+
+      # split data
+      X_train, X_eval, y_train, y_eval = train_test_split(X_train, y_train, test_size=0.2, random_state=42)
+      
+      # create model
+      model = CatBoostClassifier(
+          eval_metric = 'AUC', # metric
+          loss_function='Logloss',
+          use_best_model=True,
+          early_stopping_rounds=100,
+          **kwargs
+      )
+
+      # fit model
+      model.fit(X_train.values, y_train.values, eval_set=(X_eval, y_eval))
+      
+      # evaluate model
+      fp_rates, tp_rates, _ = roc_curve(y_test, model.predict(X_test))
+      roc_auc = metrics.auc(fp_rates, tp_rates)
+
+      return roc_auc
+```
+
+
+Come vedi richiede **kwargs che sono i parametri da testare.
+
+L'ultimo passo consiste nello specificare come ogni nodo Spark gestirà i dati. Per farlo, definiamo la funzione run_model. In pratica, estrae gli iperparametri e i dati dallo Spark DataFrame di ingresso, quindi addestra e valuta il modello, restituendone i risultati
+
+```
+    # declare the schema for the output of our function
+    schema = StructType(
+        [
+            StructField('replication_id', LongType(),True),
+            StructField('auc', FloatType(),True),
+            StructField("iterations", IntegerType(), True),
+            StructField("depth", IntegerType(), True),
+            StructField("learning_rate", DoubleType(), True),
+            StructField("feature_border_type", StringType(), True),
+            StructField("l2_leaf_reg", FloatType(), True),
+            StructField("subsample", FloatType(), True)
+        ]
+    )
+
+    # decorate our function with pandas_udf decorator
+    @pandas_udf(schema, sf.PandasUDFType.GROUPED_MAP)
+    def hyperparameter_search(pdf):
+
+        # get hyperparameter values
+        kwargs = {
+            'iterations': pdf.iterations.values[0],
+            'depth': pdf.depth.values[0],
+            'learning_rate': pdf.learning_rate.values[0],
+            'feature_border_type': pdf.feature_border_type.values[0],
+            'l2_leaf_reg': pdf.l2_leaf_reg.values[0],
+            'subsample': pdf.subsample.values[0]
+        }
+        
+
+        X = pdf.drop(["iterations","depth","learning_rate","feature_border_type","l2_leaf_reg","subsample"],axis=1)
+        y = X.pop('label')
+   
+
+        # split data
+        X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
+
+        # get auc
+        roc_auc = train_and_evaluate_model(X_train, y_train, X_test, y_test, kwargs)
+
+        # return results as pandas DF
+        kwargs.update({
+            'replication_id': pdf.replication_id.values[0],
+            'auc': roc_auc
+        })
+        results = pd.DataFrame([kwargs])
+
+        return results
+    
+    results = cross_val.groupby('replication_id').apply(hyperparameter_search)
+    return results
+```
+
+![image](https://user-images.githubusercontent.com/18244055/233371474-7043ee83-1a96-4676-bb30-393eab494efc.png)
+
+Come vedi per ogni combinazione dei parametri ho l’AUC.Adesso per la Cross-validation selezionerò i parametri che mi danno AUC più alto
+Il parametro stringa non funziona con il metodo che vedrai adesso non lo usare
+
+
+**Distributed K-Fold Cross-Validation**
+
+Una volta ottenuto un insieme ottimale di iperparametri, un altro compito importante è quello di eseguire una convalida incrociata K-Fold del modello per verificare se c’è dell'overfitting. Si testano i parametri selezionati su diversi dataset.Più fold si aggiungono a questo esperimento, più robusto sarà il modello. Tuttavia, dovrete dedicare più tempo all'addestramento dei modelli per ciascun fold. Ancora una volta, un modo per evitare la trappola del tempo è usare Spark e calcolare ogni fold in un singolo nodo del cluster Spark.
+
+Questo avviene in modo molto simile a come distribuiamo la gread search, con la differenza che replichiamo il nostro set di dati in base al numero di folds. Quindi, se la nostra convalida incrociata utilizza 8 folds, il nostro set di dati sarà replicato 8 volte.
+
+Il primo passo consiste nel definire il numero di fold che vogliamo utilizzare per la convalida incrociata del nostro modello.
+
+```
+N_FOLDS = 8
+```
+
+Dividiamo il nostro dafaframes in 8 samples
+
+```
+proportion = 1 / N_FOLDS
+print(proportion)
+```
+```
+0.125
+```
+Ogni samples sarà composto dal 12,5% dei dati totali.
+
+```
+splits = df.randomSplit([proportion] * N_FOLDS, 42)
+```
+
+Con randomSplit creo 8 samples 
+
+Se vogliovedere esmpio il prim samples faccio
+
+```
+splits[0]
+```
+
+che è formato da 58.445 rows 
+
+Se faccio 58.445*8 = 467.560 che è quasi il numero totale del nostro dataframes iniziale.
+
+Adesso mi creo un dataframes dove hai la colonna fold che identifica la fold di appartenenza 
+
+```
+  df_folds = splits[0].withColumn('fold', F.lit(0))
+  for i in range(1, N_FOLDS):
+      df_folds = df_folds.union(
+          splits[i].withColumn('fold', F.lit(i))
+      )
+
+```
+
+Adesso il mio dataframes ha la colonna fold che identifica la fold di appartenenza:
+
+![image](https://user-images.githubusercontent.com/18244055/233371879-f66f2aea-7f68-457d-b58d-8bb7396f4957.png)
+
+Dopo la divisione, replichiamo il set di dati K-folds.
+
+Adesso replichiamo i fold per 8 volte
+
+```
+df_numbers = spark.createDataFrame(pd.DataFrame(list(range(N_FOLDS)),columns=['replication_id']))
+df_numbers.show()
+df_replicated = df_folds.crossJoin(df_numbers)
+```
+
+![image](https://user-images.githubusercontent.com/18244055/233371976-88a3da56-3604-4710-aa3b-04c7b1288cd8.png)
+
+Ogni fold adesso ha 8 partizioni,Il dataframes iniziale è esploso a 
+
+![image](https://user-images.githubusercontent.com/18244055/233372013-71af3f9f-ad2e-484a-9f3a-a9037422c86d.png)
+ 
+
+Nella funzione sottostante, definiamo i set di dati di training e di test in base a un **replication_id** e a un **fold_id**. Se il **replication_id** è uguale al **fold_id**, impostiamo questa fold come fold di test, mentre il resto delle fold vengono utilizzate come set di training.
+
+
+Adesso prendo i miglio parametri selezionati dalla Gread-Search e li aggancio al dataset come colonne
+
+```
+# parametro modello 
+ll = Gread_Serach_1.orderBy(F.desc('auc')).limit(1)
+ll = ll.drop(*["replication_id","auc"])
+
+df_replic_ = df_replicated.crossJoin(ll)
+```
+
+Ho la funzione del modello che come vedi in imput richiede i paramtri
+
+```
+#1. funzione modello 
+def train_and_evaluate_model(X_train, y_train, X_test, y_test, kwargs={}):
+    from sklearn.metrics import accuracy_score, roc_curve
+    from sklearn import metrics
+
+    # split data
+    X_train, X_eval, y_train, y_eval = train_test_split(X_train, y_train, test_size=0.2, random_state=42)
+    
+    # create model
+    model = CatBoostClassifier(
+        eval_metric = 'AUC', # metric
+        loss_function='Logloss',
+        use_best_model=True,
+        early_stopping_rounds=100,
+        **kwargs
+    )
+
+    # fit model
+    model.fit(X_train.values, y_train.values, eval_set=(X_eval, y_eval))
+    
+    # evaluate model
+    fp_rates, tp_rates, _ = roc_curve(y_test, model.predict(X_test))
+    roc_auc = metrics.auc(fp_rates, tp_rates)
+
+    return roc_auc
+```
+
+Adesso applicho k-fold, a differenza di Grid Search qui utilizzo tutte le variabili 
+
+**Importante** se vedi non utilizzo l’unico iperparametro string che ho utilizzato nella Gread-search che è
+feature_border_type, altrimenti ho provato mi va in errore ,sembra che non puoi mettere parametri stringa in questo modo,da capire
+
+```
+# declare the schema for the output of our function
+schema = StructType(
+    [
+        StructField('replication_id', IntegerType(), True),
+        StructField('auc', FloatType(), True)
+    ]
+)
+
+# decorate our function with pandas_udf decorator
+@pandas_udf(schema, sf.PandasUDFType.GROUPED_MAP)
+def cross_validation(pdf):
+    
+    # get repliaction id
+    replication_id = pdf.replication_id.values[0]
+
+    kwargs = {
+        'depth':  pdf.depth.values[0],
+        'learning_rate': pdf.learning_rate.values[0],
+        'l2_leaf_reg': pdf.l2_leaf_reg.values[0],
+        'subsample': pdf.subsample.values[0]        
+    }
+    
+
+    columns = [x for x in pdf.columns if x not in (["label","replication_id","feature_border_type","fold","depth","learning_rate","l2_leaf_reg","subsample"])]
+
+    X_train = pdf[pdf.fold != replication_id][columns]
+    X_test = pdf[pdf.fold == replication_id][columns]
+    y_train = pdf[pdf.fold != replication_id]['label']
+    y_test = pdf[pdf.fold == replication_id]['label']
+    
+
+    # get accuracy
+    auc = train_and_evaluate_model(X_train, y_train, X_test, y_test, kwargs)
+
+    # return results as pandas DF
+    results = pd.DataFrame([{
+        'replication_id': replication_id,
+        'auc': auc
+    }])
+
+    # save the model (if you want to retrieve it later)
+
+    return results
+results = df_replic_.groupby('replication_id').apply(cross_validation)
+```
+
+![image](https://user-images.githubusercontent.com/18244055/233377017-a945e9d0-d0ad-4d1b-b296-eb429acd355a.png)
+
+Se Auc sono simili allora il modello è stabile .Come vedi sono simili quindi il modello non overfitta ed i parametri sono buoni.
+La prima cosa che faccio è fare shap non paralellizzato scegliendo il modello migliore
+
+```
+from catboost import CatBoostClassifier, Pool
+import seaborn as sns
+import pickle
+import codecs
+import base64
+import matplotlib.pyplot as plt
+import shap  
+from typing import Iterator, Tuple
+from pyspark.conf import SparkConf
+
+df = train.limit(10000)
+y = df.select('label')
+X = df.drop(*['label','customer_key','hh_key','_partition'])
+
+####################################
+#       Variabili Categoriche      #
+####################################
+# 1. identifico variabili categoriche
+variabili_categoriche =[nome for nome, tipo in X.dtypes if (tipo =='string' and nome !='customer_key')]
+
+# 2. Posizione variabili Categoriche
+feat_index = X.columns
+indici_colonne = range(len(X.columns))
+ll =[x for x in zip(indici_colonne,feat_index)]
+posizione_features_categoriche = [indice for indice,nome in ll if nome in variabili_categoriche]
+
+# 3. in catboost nelle variabili categoriche non ci devono essere NaN 
+X = X.fillna('', subset=variabili_categoriche)
+
+columns_ = X.columns
+
+# 4. estraggo ultimo modello
+
+pickled = pickle_s_1.orderBy(F.col('Auc_test').desc()).select('model').first()[0]
+model = pickle.loads(codecs.decode(pickled.encode(), "base64"))
+
+ll = Pool(X.toPandas(), y.toPandas(), cat_features=posizione_features_categoriche)
+
+explainer = shap.TreeExplainer(model)
+shap_values = explainer.shap_values(ll)
+print(shap_values)
+shap.summary_plot(shap_values, X.toPandas())
+plt.tight_layout()
+plt.show()
+```
+
+come vedi l’ho ho applicato su un semple di 10000 record
+
+![image](https://user-images.githubusercontent.com/18244055/233380883-5d46fe91-2d10-4f94-a4dd-a3c694dba51f.png)
+
+Adeso parallelizzo shap:
+
+Ho fatto due metodi uno con nuova Pandas udf e altro con Pandas udf old metod ,i risultati sono gli stessi
+
+```
+def spark_2_1(train, pickle_s_1):
+    from catboost import CatBoostClassifier, Pool
+    import seaborn as sns
+    import pickle
+    import codecs
+    import base64
+    import matplotlib.pyplot as plt
+    import shap  
+
+    df = train
+    y = df.select('label')
+    X = df.drop(*['label','customer_key','hh_key','_partition'])
+    
+    ####################################
+    #       Variabili Categoriche      #
+    ####################################
+    # 1. identifico variabili categoriche
+    variabili_categoriche =[nome for nome, tipo in X.dtypes if (tipo =='string' and nome !='customer_key')]
+
+    # 2. Posizione variabili Categoriche
+    feat_index = X.columns
+    indici_colonne = range(len(X.columns))
+    ll =[x for x in zip(indici_colonne,feat_index)]
+    posizione_features_categoriche = [indice for indice,nome in ll if nome in variabili_categoriche]
+
+    # 3. in catboost nelle variabili categoriche non ci devono essere NaN 
+    X = X.fillna('', subset=variabili_categoriche)
+
+    
+    # estraggo ultimo modello
+    
+    pickled = pickle_s_1.orderBy(F.col('Auc_test').desc()).select('model').first()[0]
+    ext = pickle.loads(codecs.decode(pickled.encode(), "base64"))
+
+    # estraggo gli ShapValues con pandas udf
+    @pandas_udf(returnType=ArrayType(DoubleType()))
+    def shap_calc(*cols):
+        # cols sono delle series pandas con conca si crea un dataframes 
+        X = pd.concat(cols, axis=1).values
+        shap = ext.get_feature_importance(
+            data=Pool(X, cat_features=posizione_features_categoriche),
+            fstr_type="ShapValues"
+        )
+        return pd.Series(shap.tolist())
+
+    spark_df = X.withColumn('shap_array', shap_calc(*X.columns))
+    spark_df.show()
+
+   
+    
+    df_with_shap_values = spark_df.select(
+       
+        *[F.col('shap_array').getItem(indice).alias(f"SHAP_{nome}") for indice,nome in ll] # SHAP for each feature col
+    )
+
+    return df_with_shap_values
+```
+L’output come vedi sono le colonne shap di tutte le variabili e di tutti i customer:
+
+![image](https://user-images.githubusercontent.com/18244055/233381179-4750140c-1cb5-4866-8e1a-e17bd6d129cc.png)
+ 
+
+Addesso plotto il summary plot degli shap value:
+
+```
+def unnamed_5(shap_pyspark_2_1):
+    import numpy as np
+    import matplotlib.pyplot as plt
+    import shap  
+    df = shap_pyspark_2_1.limit(100000)
+    np_values = df.toPandas().to_numpy()
+    shap.summary_plot(np_values, df.toPandas())
+    plt.tight_layout()
+    plt.show()
+    return None
+```
+
+Come vedi ho divuto limitare il numero di record per plottare gli shap vale ,nel caso metti ultra driver memory
+
+ 
+![image](https://user-images.githubusercontent.com/18244055/233381278-d410a951-7a1b-4d9a-bd6b-cd12b06d5249.png)
+
+
+Importante mi sono posso anche tutte le colonne originali:
+
+```  
+df_with_shap_values = spark_df.select(
+      *[F.col(str(c)).alias(f'{c}') for c in feat_index], # feature cols
+      *[F.col('shap_array').getItem(indice).alias(f"SHAP_{nome}") for indice,nome in ll] # SHAP for each feature col
+  )
+
+```
+
+È bastato aggiungere nella select la prima parte
+
+* Shap udf secondo modo parallelizzato
+
+```
+def shap_Catoboost_1(train, pickle_s_1):
+    from catboost import CatBoostClassifier, Pool
+    import seaborn as sns
+    import pickle
+    import codecs
+    import base64
+    import matplotlib.pyplot as plt
+    import shap  
+    from typing import Iterator, Tuple
+    from pyspark.conf import SparkConf
+
+    df = train
+    y = df.select('label')
+    X = df.drop(*['label','customer_key','hh_key','_partition'])
+    
+    ####################################
+    #       Variabili Categoriche      #
+    ####################################
+    # 1. identifico variabili Categoriche
+    variabili_categoriche =[nome for nome, tipo in X.dtypes if (tipo =='string' and nome !='customer_key')]
+
+    # 2. Posizione variabili Categoriche
+    feat_index = X.columns
+    indici_colonne = range(len(X.columns))
+    ll =[x for x in zip(indici_colonne,feat_index)]
+    posizione_features_categoriche = [indice for indice,nome in ll if nome in variabili_categoriche]
+
+    # 3. in catboost nelle variabili categoriche non ci devono essere NaN 
+    X = X.fillna('', subset=variabili_categoriche)
+
+    columns_ = X.columns
+    columns_for_shap_calculation =columns_
+    
+    # 4. estraggo ultimo modello
+    
+    pickled = pickle_s_1.orderBy(F.col('Auc_test').desc()).select('model').first()[0]
+    model = pickle.loads(codecs.decode(pickled.encode(), "base64"))
+
+    explainer = shap.TreeExplainer(model)
+
+    def calculate_shap(iterator: Iterator[pd.DataFrame]) -> Iterator[pd.DataFrame]:
+        for X in iterator:
+            yield pd.DataFrame(explainer.shap_values(Pool(X, cat_features=posizione_features_categoriche)),columns=columns_for_shap_calculation)
+
+    return_schema = StructType()
+    for feature in columns_for_shap_calculation:
+        return_schema = return_schema.add(StructField(feature, FloatType()))
+
+    shap_values = X.mapInPandas(calculate_shap, schema=return_schema)
+
+  
+
+    return shap_values
+```
+
+Anche in questo caso ho come output le le colonne shap di tutte le variabili e di tutti i customer:
+
+![image](https://user-images.githubusercontent.com/18244055/233381586-4b4377ac-4c33-45e2-8a0d-84874a59b247.png)
+ 
+
+Addesso plotto il summary plot degli shap value:
+
+```
+def unnamed_4_1( shap_Catoboost_1):
+    import numpy as np
+    import matplotlib.pyplot as plt
+    import shap  
+    df = shap_Catoboost_1.limit(100000)
+    np_values = df.toPandas().to_numpy()
+    shap.summary_plot(np_values, df.toPandas())
+    plt.tight_layout()
+    plt.show()
+    return None
+```
+
+Come vedi ho divuto limitare il numero di record per plottare gli shap vale ,nel caso metti ultra driver memory:
+
+ 
+![image](https://user-images.githubusercontent.com/18244055/233381664-753548ae-7c0f-4cb2-b7e5-d70c9902469a.png)
+
+
+**LightGbm Parallelizzato con Pandas UDF**
+
+Come fatto con Catboost ho applicato LighGbm alle 5 partizioni
+
+```
+import lightgbm as lgb
+import codecs
+import base64
+import pickle
+
+def light_pickle_1(train):
+    df = train.drop('dt_riferimento','customer_key','modello_di_riferimento','hh_key','_row_id','training') # è una colonna data che catbosst non gestisce
+    # Enable Arrow-based columnar data transfers 
+    # è molto veloce non vorrei che questa configurazione effettivamente aumente le prestazioni studia cosa fa
+    # ci mette circa 5 minuti per fare un modello
+    spark.conf.set("spark.sql.execution.arrow.pyspark.enabled", "true")
+
+    # Declare the schema for the output of our function
+    outSchema = StructType(
+        [StructField('fold', IntegerType(), True),
+        StructField('Accuracy', FloatType(), True),
+        StructField('Auc_train', FloatType(), True),
+        StructField('Auc_test', FloatType(), True),
+        StructField('model_path', StringType(), True),
+        ])
+
+    # Decorate our function with pandas_udf decorator
+    @pandas_udf(outSchema, sf.PandasUDFType.GROUPED_MAP)
+    def run_model_by_fold(pdf):
+        import codecs
+        import base64
+        import pickle
+        # 0. Get fold
+        fold = pdf._partition.values[0]
+
+        # 1. position variabili categoriche e cambio tipo
+        y = pdf['label']
+        X = pdf.drop(['label','_partition'],axis=1)
+
+        posizione_features_categoriche= np.where(X.dtypes == np.object)[0]
+        catColumns = [column for column in X.columns if X[column].dtype == 'object']
+        for col in catColumns:
+            X[col] = X[col].fillna('').astype('category')
+
+        # 2. Train-test split
+        X_train, X_test, y_train, y_test = train_test_split(X, 
+                                                            y, 
+                                                            test_size=0.2, 
+                                                            random_state=42)
+
+        
+        # 3. Create model using the pandas dataframe
+        n_features = X_train.shape[1]
+        model = lgb.LGBMClassifier(
+            class_weight='balanced',
+            #is_unbalance=True,
+            #boost_from_average=False,
+            learning_rate=0.01,
+            n_estimators=10000,
+            subsample=1 - np.e**-1,
+            subsample_freq=1,
+            colsample_bytree=np.sqrt(n_features) / n_features,
+            #num_leaves=7,
+            importance_type='gain',
+        )
+        model.fit(X_train, y_train, eval_set=(X_test, y_test), eval_metric='auc', early_stopping_rounds=200)
+        
+       
+        # 4. Evaluate the model
+        accuracy = accuracy_score(model.predict(X_test), y_test)
+        auc_train= roc_auc_score(y_train, model.predict_proba(X_train)[:,1])
+        auc_test= roc_auc_score(y_test, model.predict_proba(X_test)[:,1])
+        #auc = metrics.auc(fpr, tpr)
+
+        # 5. Save Model
+        model_path = 'model' + str(int(fold))
+
+        # 6. Return results as pandas DF
+        res = pd.DataFrame({'fold': fold,
+                            'Accuracy': accuracy,
+                            'Auc_train':auc_train,
+                            'Auc_test':auc_test,
+                            'model_path': model_path}, index=[0])
+        #Posso pickled tutti i modelli e  salvarli in dataset risultante e poi applicarlo per partizione
+        return res
+
+    results = df.groupby("_partition").apply(run_model_by_fold)
+
+    return results
+```
+
+![image](https://user-images.githubusercontent.com/18244055/233381799-57ea4e3a-e26a-4c00-8571-d1bc4f3da495.png)
+
+**Valutazione Modello con Metriche Parallelizzate**
+
+Nel documento XgBoost Spark ho una serie di funzioni tra cui alcune parallelizzate per la valutazione dei modelli. Prendo il mio solito dataset del modelli del Compact è costruisco un modello lightGBM non Parallelizzato:
+
+```
+import pandas as pd
+import seaborn as sns
+from pyspark.mllib.evaluation import BinaryClassificationMetrics, MulticlassMetrics
+sns.set()   
+sns.set_style('whitegrid')
+df = get_schema2(complete_2019_distinct_df).drop('modello_di_riferimento','customer_key','dt_riferimento','privacy_profilazione')
+
+df = df.toPandas()
+schema = get_schema(df)
+df = df.astype(schema, copy=False)
+y = df['label']
+df = df.drop('label',axis=1)
+
+X_train, X_test, y_train, y_test = train_test_split(df, y, test_size=0.25, random_state=42, stratify = y)
+
+# specify your configurations as a dict
+params = {
+        'boosting_type': 'gbdt',
+        'objective': 'binary',
+        'class_weight' : 'balanced',
+        'learning_rate': 0.05,
+        'n_estimators' :1000,
+}
+model = lgb.LGBMClassifier()
+model.set_params(**params) 
+model.fit(X_train, y_train,eval_set=[(X_train, y_train), (X_test, y_test)], eval_metric=[lambda y_true, y_pred:[f1(y_true, y_pred),precision(y_true, y_pred),recall(y_true, y_pred)],'auc'], early_stopping_rounds=200, verbose=100)
+
+prob_train = model.predict_proba(X_train)[:, 1]
+prob_val = model.predict_proba(X_test)[:, 1]
+lgbm_prediction_train = np.where(prob_train > 0.5, 1, 0) #Turn probability to 0-1 binary output
+lgbm_prediction_val = np.where(prob_val > 0.5, 1, 0) #Turn probability to 0-1 binary output 
+```
+
+Importante mi sono calcolato la probabilità e la previsione per il dataset di train e di test  che ho chiamato validation.
+Adesso mi creo due dataframes Spark conentente tre colonne la label ,la probabilità e la previsione per il train ed il validation
+
+``` 
+ my_dict = {
+    'label':y_train,
+    'probability':prob_train,
+    'prediction':lgbm_prediction_train
+ }     
+
+ preds_train = spark.createDataFrame(pd.DataFrame(my_dict))
+
+ my_dict_val = {
+    'label':y_test,
+    'probability':prob_val,
+    'prediction':lgbm_prediction_val
+ }   
+
+ preds_val = spark.createDataFrame(pd.DataFrame(my_dict_val))
+```
+
+
+Adesso viene applicata questa funzione ai due dataframes appena creati:
+
+```
+evaluate(preds_train,preds_val,'ligtgbm')
+```
+
+Questa funzione è compasta :
+
+```
+from pyspark.mllib.evaluation import BinaryClassificationMetrics, MulticlassMetrics
+import seaborn as sns
+
+firstelement=udf(lambda item: float(item[1]),FloatType())
+
+def precision_recall(pred_df, col_name):
+  """
+  Output: precision, recall used in evaluation function
+  """
+  rdd_pred = pred_df.select([col_name, 'label']).rdd
+  metrics_m = MulticlassMetrics(rdd_pred)
+  precision = metrics_m.precision(1)
+  recall = metrics_m.recall(label=1)
+  f2 = metrics_m.fMeasure(1.0, 2.0)
+  return (precision, recall, f2)
+
+class CurveMetrics(BinaryClassificationMetrics):
+  """
+  Ref: shorturl.at/grLMO
+  Helper function to plot pr & roc curves
+  """
+  def __init__(self, *args):
+    super(CurveMetrics, self).__init__(*args)
+  def _to_list(self, rdd):
+    points = []
+    # Note this collect could be inefficient for large datasets 
+    # considering there may be one probability per datapoint (at most)
+    # The Scala version takes a numBins parameter, 
+    # but it doesn't seem possible to pass this from Python to Java
+    for row in rdd.collect():
+        # Results are returned as type scala.Tuple2, 
+        # which doesn't appear to have a py4j mapping
+        points += [(float(row._1()), float(row._2()))]
+    return points
+  def get_curve(self, method):
+    rdd = getattr(self._java_model, method)().toJavaRDD()
+    return self._to_list(rdd)
+
+def threshold_tuning(valid_df):
+  """
+  Input: predicted df from a fitted model 
+  Output: precision, recall used in evaluation function
+  """
+  pr_results = []
+  preds_new = valid_df.withColumn('label',F.col('label').cast('float'))
+  preds_new = preds_new.withColumn('pred_probability', F.col('probability'))
+  thresholds = np.arange(start=0.1, stop=1.1, step=0.1)
+  c = ['c1','c2','c3','c4','c5','c6','c7','c8','c9','c10']
+  i=0
+  for threshold in thresholds:
+    preds_new = preds_new.withColumn(c[i], f.when(preds_new["pred_probability"].cast(DoubleType()) >= threshold , 1.0).otherwise(0.0).cast(DoubleType()))
+    i = i+1
+  for i in range(len(thresholds)-1):                       
+    precision, recall, f2 = precision_recall(preds_new, c[i])
+    pr_results.append((thresholds[i], precision, recall, f2))
+  pr_df = pd.DataFrame(pr_results).rename(columns={0:'Threshold',1:'Precision',2:'Recall', 3:'f2-score'})
+  return pr_df
+
+
+def evaluate(preds_train, preds_valid, classifier_name):
+  """
+  Input: predicted model for train and validation set, classifier name
+  Output: PySpark DataFrame of evaluation metrics for class 0, 1 
+  Confusion Matrix, PR-Curve
+  """
+  rdd_train_b = preds_train.select('label','probability').rdd.map(lambda row: (float(row['probability']), float(row['label'])))
+  rdd_valid_b = preds_valid.select('label','probability').rdd.map(lambda row: (float(row['probability']), float(row['label'])))
+  rdd_train_m = preds_train.withColumn('prediction',F.col('prediction').cast('float'))\
+                           .withColumn('label',F.col('label').cast('float')).select(['prediction', 'label']).rdd
+ 
+  rdd_valid_m = preds_valid.withColumn('prediction',F.col('prediction').cast('float'))\
+                           .withColumn('label',F.col('label').cast('float')).select(['prediction', 'label']).rdd
+    
+  metrics_b_train = BinaryClassificationMetrics(rdd_train_b)
+  metrics_m_train = MulticlassMetrics(rdd_train_m)
+  metrics_b_valid = BinaryClassificationMetrics(rdd_valid_b)
+  metrics_m_valid = MulticlassMetrics(rdd_valid_m)
+
+  # pull metrics
+  results_pddf = pd.DataFrame({
+                        ' '         : ['Train', 'Test'],
+                        'PR AUC'    : [metrics_b_train.areaUnderPR, metrics_b_valid.areaUnderPR],
+                        'ROC AUC'   : [metrics_b_train.areaUnderROC, metrics_b_valid.areaUnderROC],
+                        'F0.5 Score': [metrics_m_train.fMeasure(label=1.0, beta=0.5), metrics_m_valid.fMeasure(1.0, beta=0.5)],
+                        'F2 Score'  : [metrics_m_train.fMeasure(label=1.0, beta=2.0), metrics_m_valid.fMeasure(1.0, beta=2.0)],
+                        'Recall'    : [metrics_m_train.recall(label=1), metrics_m_valid.recall(label=1)],
+                        'Precision' : [metrics_m_train.precision(1), metrics_m_valid.precision(1)],
+                        'Accuracy'  : [metrics_m_train.accuracy, metrics_m_valid.accuracy]
+                        })
+   
+
+  results_pddf = results_pddf.set_index(' ')
+  # print/plot results & pprint results
+  pd.set_option("display.precision", 4)
+  print(classifier_name)
+  print(results_pddf.T)
+  print('                                        Validation Plots')
+  fig, axes = plt.subplots(nrows=2, ncols=2, figsize=(12, 12))
+  
+  # da qui in poi non va
+
+  
+  preds_valid_pr = threshold_tuning(preds_valid)
+  # plot the Precision-Recall curve  
+  sns.set(font_scale=1, style='whitegrid')
+  sns.lineplot(x='Recall', y='Precision', data=preds_valid_pr, label='PR Curve', ax=axes[0,0])
+  axes[0,0].set_title('Precision-Recall Curve')
+  axes[0,0].legend()
+   
+  sns.lineplot(x='Threshold',y='Precision',data=preds_valid_pr,label='Precision',ax=axes[0,1])
+  sns.lineplot(x='Threshold',y='Recall',data=preds_valid_pr,label='Recall',ax=axes[0,1])
+  sns.lineplot(x='Threshold',y='f2-score',data=preds_valid_pr,label='F2',ax=axes[0,1])
+  axes[0,1].vlines(0.5,0,1,color='red')  
+  axes[0,1].set_xlabel('Threshold')
+  axes[0,1].set_ylabel('Percentage')
+  axes[0,1].set_title('Precision and Recall vs Threshold')
+  axes[0,1].legend()
+  
+  # plot ROC AUC
+  metrics_valid = CurveMetrics(rdd_valid_b)
+  points_roc = metrics_valid.get_curve('roc')
+  x_val = [x[0] for x in points_roc]
+  y_val = [x[1] for x in points_roc]
+  sns.lineplot(x_val, y_val, color='lightsteelblue',label='ROC AUC',ax= axes[1,0])
+  axes[1,0].set_ylim([0.1, 1])
+  axes[1,0].set_xlabel('1-Specificity')
+  axes[1,0].set_ylabel('Recall')
+  axes[1,0].set_title('ROC AUC curve (Validation)')
+  axes[1,0].legend()
+  
+  # Plot confusion matrix
+  cm = metrics_m_valid.confusionMatrix().toArray()
+  confusion_matrix = pd.DataFrame(cm)
+  sns.heatmap(confusion_matrix,annot=True,cmap='Blues',fmt=',',ax=axes[1,1])
+  size = int(preds_valid.count())
+  size = f'{size:,}'
+  axes[1,1].set_title('Confusion Matrix - N={}'.format(size))
+  axes[1,1].set_ylabel('Actual Values')
+  axes[1,1].set_xlabel('Predicted Values')
+  plt.show() 
+```
+
+![image](https://user-images.githubusercontent.com/18244055/233382274-00bb7ef2-daf8-4c38-aa16-666ce218205d.png)
+
+Adesso nel grafico di Precision and recall vs Threshold ti dice che la soglia ottimale è 0.66 più o meno.
+
+Funzioni utilizzate nel modello 
+
+```
+def get_schema(df):
+    schema = df.dtypes.apply(lambda x: x.name).to_dict()
+    dct2 = {}
+    for c, t in schema.items():
+        if t == 'object':
+            dct2[c] = 'category'
+        else:
+            dct2[c] = t
+    return dct2
+    
+def get_schema2(df):
+    schema = {}
+    for col in df.schema:
+        schema[col.name] = col.dataType
+
+    cols2 = []
+    for c, t in schema.items():
+        if str(t).startswith('Decimal'):
+            cols2.append(F.col(c).cast('Double'))
+        else:
+            cols2.append(F.col(c))
+    return df.select(cols2)
+
+def f1(y_true, y_pred):
+    y_pred = [1 if x>=.5 else 0 for x in y_pred]
+    return '1-F1', 1-f1_score(y_true, y_pred, labels=np.unique(y_pred)), False
+
+def precision(y_true, y_pred):
+    y_pred = [1 if x>=.5 else 0 for x in y_pred]
+    return '1-Precision', 1-precision_score(y_true, y_pred, labels=np.unique(y_pred)), False
+
+def recall(y_true, y_pred):
+    y_pred = [1 if x>=.5 else 0 for x in y_pred]
+    return '1-Recall', 1-recall_score(y_true, y_pred, labels=np.unique(y_pred)), False
+
+```
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
