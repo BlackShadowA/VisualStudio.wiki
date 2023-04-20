@@ -1219,6 +1219,7 @@ Se Auc sono simili allora il modello è stabile .Come vedi sono simili quindi il
 
 La prima cosa che faccio è fare shap non paralellizzato scegliendo il modello migliore
 
+```
 from catboost import CatBoostClassifier, Pool
 import seaborn as sns
 import pickle
@@ -1263,50 +1264,20 @@ print(shap_values)
 shap.summary_plot(shap_values, X.toPandas())
 plt.tight_layout()
 plt.show()
-
-
+```
 
 come vedi l’ho ho applicato su un semple di 10000 record
 
+![image](https://user-images.githubusercontent.com/18244055/233398496-048c1665-ba12-4fb0-bd9a-461f240ddb6d.png)
 
 
-
- 
-
-
-Adeso parallelizzo shap:
+**Adesso parallelizzo shap:**
 
 Ho fatto due metodi uno con nuova Pandas udf e altro con Pandas udf old metod ,i risultati sono gli stessi
 
+**Shap udf primo modo parallelizzato**
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-•	Shap udf primo modo parallelizzato
-
-
+```
 def shap_pyspark_2_1(train, pickle_s_1):
     from catboost import CatBoostClassifier, Pool
     import seaborn as sns
@@ -1363,20 +1334,17 @@ def shap_pyspark_2_1(train, pickle_s_1):
     )
 
     return df_with_shap_values
-
-
-
-
-
-
+```
 
 L’output come vedi sono le colonne shap di tutte le variabili e di tutti i customer:
 
  
+![image](https://user-images.githubusercontent.com/18244055/233398920-31730254-0622-43f0-a9fa-5fbf73385d48.png)
+
 
 Addesso plotto il summary plot degli shap value:
 
-
+```
 def unnamed_5(shap_pyspark_2_1):
     import numpy as np
     import matplotlib.pyplot as plt
@@ -1387,26 +1355,27 @@ def unnamed_5(shap_pyspark_2_1):
     plt.tight_layout()
     plt.show()
     return None
-
+```
 
 Come vedi ho divuto limitare il numero di record per plottare gli shap vale ,nel caso metti ultra driver memory
 
+![image](https://user-images.githubusercontent.com/18244055/233403675-0e9d926d-8b3a-4370-81f6-222ce270ba4d.png)
  
 
 Importante mi sono posso anche tutte le colonne originali:
 
-  
+```  
 df_with_shap_values = spark_df.select(
       *[F.col(str(c)).alias(f'{c}') for c in feat_index], # feature cols
       *[F.col('shap_array').getItem(indice).alias(f"SHAP_{nome}") for indice,nome in ll] # SHAP for each feature col
   )
-
+```
 
 È bastato aggiungere nella select la prima parte
 
-•	Shap udf secondo modo parallelizzato
+* Shap udf secondo modo parallelizzato
 
-
+```
 def shap_Catoboost_1(train, pickle_s_1):
     from catboost import CatBoostClassifier, Pool
     import seaborn as sns
@@ -1460,24 +1429,16 @@ def shap_Catoboost_1(train, pickle_s_1):
   
 
     return shap_values
-
-
-
-
-
-
-
-
-
-
+```
 
 Anche in questo caso ho come output le le colonne shap di tutte le variabili e di tutti i customer:
 
  
+![image](https://user-images.githubusercontent.com/18244055/233403899-57d7664e-043c-4b2f-b22d-e33ce119119e.png)
 
 Addesso plotto il summary plot degli shap value:
 
-
+```
 def unnamed_4_1( shap_Catoboost_1):
     import numpy as np
     import matplotlib.pyplot as plt
@@ -1488,21 +1449,19 @@ def unnamed_4_1( shap_Catoboost_1):
     plt.tight_layout()
     plt.show()
     return None
-
+```
 
 Come vedi ho divuto limitare il numero di record per plottare gli shap vale ,nel caso metti ultra driver memory:
 
  
+![image](https://user-images.githubusercontent.com/18244055/233404011-284889b9-6d23-42a5-83aa-6ea35d0261ba.png)
 
 
-
-
-
-LightGbm Parallelizzato con Pandas UDF
+**LightGbm Parallelizzato con Pandas UDF**
 
 Come fatto con Catboost ho applicato LighGbm alle 5 partizioni
 
-
+```
 import lightgbm as lgb
 import codecs
 import base64
@@ -1587,47 +1546,16 @@ def light_pickle_1(train):
     results = df.groupby("_partition").apply(run_model_by_fold)
 
     return results
+```
 
+![image](https://user-images.githubusercontent.com/18244055/233404191-f1a2daea-664b-4f96-a805-83b09f39d9b3.png)
 
  
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-Valutazione Modello con Metriche Parallelizzate
+**Valutazione Modello con Metriche Parallelizzate**
 
 Nel documento XgBoost Spark ho una serie di funzioni tra cui alcune parallelizzate per la valutazione dei modelli. Prendo il mio solito dataset del modelli del Compact è costruisco un modello lightGBM non Parallelizzato:
 
-
+```
 import pandas as pd
 import seaborn as sns
 from pyspark.mllib.evaluation import BinaryClassificationMetrics, MulticlassMetrics
@@ -1659,12 +1587,12 @@ prob_train = model.predict_proba(X_train)[:, 1]
 prob_val = model.predict_proba(X_test)[:, 1]
 lgbm_prediction_train = np.where(prob_train > 0.5, 1, 0) #Turn probability to 0-1 binary output
 lgbm_prediction_val = np.where(prob_val > 0.5, 1, 0) #Turn probability to 0-1 binary output 
-
+```
 
 Importante mi sono calcolato la probabilità e la previsione per il dataset di train e di test  che ho chiamato validation.
 Adesso mi creo due dataframes Spark conentente tre colonne la label ,la probabilità e la previsione per il train ed il validation
 
-    
+``` 
  my_dict = {
     'label':y_train,
     'probability':prob_train,
@@ -1680,20 +1608,17 @@ Adesso mi creo due dataframes Spark conentente tre colonne la label ,la probabil
  }   
 
  preds_val = spark.createDataFrame(pd.DataFrame(my_dict_val))
-
-
+```
 
 Adesso viene applicata questa funzione ai due dataframes appena creati:
 
-
+```
 evaluate(preds_train,preds_val,'ligtgbm')
-
-
+```
 
 Questa funzione è compasta :
 
-
-
+```
 from pyspark.mllib.evaluation import BinaryClassificationMetrics, MulticlassMetrics
 import seaborn as sns
 
@@ -1834,18 +1759,16 @@ def evaluate(preds_train, preds_valid, classifier_name):
   axes[1,1].set_ylabel('Actual Values')
   axes[1,1].set_xlabel('Predicted Values')
   plt.show() 
-  
+ ``` 
 
+![image](https://user-images.githubusercontent.com/18244055/233404535-13e37d00-4d6a-440c-af48-45b1203ff872.png)
 
- 
 
 Adesso nel grafico di Precision and recall vs Threshold ti dice che la soglia ottimale è 0.66 più o meno.
 
-
-
 Funzioni utilizzate nel modello 
 
-
+ ``` 
 def get_schema(df):
     schema = df.dtypes.apply(lambda x: x.name).to_dict()
     dct2 = {}
@@ -1881,7 +1804,7 @@ def recall(y_true, y_pred):
     y_pred = [1 if x>=.5 else 0 for x in y_pred]
     return '1-Recall', 1-recall_score(y_true, y_pred, labels=np.unique(y_pred)), False
 
-
+ ``` 
 
 
 
