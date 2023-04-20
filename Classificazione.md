@@ -8131,6 +8131,670 @@ Ho dovuto crearmi una lista di dizionario
 list(dict.fromkeys(missing_features + single_unique ))
 ```
 
+perchè i dizionari non hanno valori doppi, una colonna può essere esclusa percheè ha più dell’80 percento di missing o perché a valori univoci
+Inoltre ho modificato la classe e mi sono fatto restituire anche i grafici:
+
+```
+fs = FeatureSelector(data = train, labels = train_labels)
+fig, ax = plt.subplots(nrows=1, ncols=2,figsize=(30,5))
+
+# Identify_missing
+fs.identify_missing(missing_threshold=0.8)
+missing_features = fs.ops['missing']
+print(missing_features)
+fs.plot_missing(ax = ax[0])
+
+fs.identify_single_unique()
+single_unique = fs.ops['single_unique']
+print(single_unique)
+fs.plot_unique(ax = ax[1])   
+fig.tight_layout()  
+plt.show() 
+```
+
+![image](https://user-images.githubusercontent.com/18244055/233352539-3b5d620d-2c95-4f47-a506-f6821171c8cf.png)
+
+Adesso escludo le variabili che hanno:
+* identificare_zero_importance
+* identificare_low_importance
+Nel passaggio precedente ho eliminato le variabili con un numero di missing maggiore dell’80% e che hanno valori univoci .Adesso il numero di variabili rispetto al dataset iniziale si è ridotto ,all’inizio avevamo 869 variabili adesso sono 498.
+
+Adesso elimino usando lightGBM lo trovi nella Classe il metodo:
+
+```
+# Iterate through each fold
+for _ in range(n_iterations):
+
+    if task == 'classification':
+        model = lgb.LGBMClassifier(n_estimators=100, learning_rate = 0.05, verbose = -1)
+
+    elif task == 'regression':
+        model = lgb.LGBMRegressor(n_estimators=100, learning_rate = 0.05, verbose = -1)
+
+    else:
+        raise ValueError('Task must be either "classification" or "regression"')
+```
+
+come vedi fa una specie di cross-validation per selezionare le variabili meno importanti.
+
+'''
+from sklearn.model_selection import train_test_split
+import lightgbm as lgb
+import numpy as np
+import matplotlib.pyplot as plt 
+from sklearn.metrics import roc_auc_score
+df = pre_last_v1
+
+# Elimino per adesso le variabili categoriche le inserisco lo stesso nel modello 
+# Anche perchè il metodo per le variabili categoriche mi fa il get_dummy
+variabili_categoriche =[nome for nome, tipo in df.dtypes if tipo =='string']
+df_ = df.drop(*variabili_categoriche).toPandas()
+# Lo devi mettere lo get_schema altrimenti va in errore
+schema = get_schema(df_)
+df_ = df_.astype(schema, copy=False)
+
+train_labels = df_['label']
+train = df_.drop('label', axis=1)
+'''
+identify_zero_importance
+identify_low_importance
+'''
+fs = FeatureSelector(data = train, labels = train_labels)
+
+# ############################################################### #
+# Zero Importance Features
+# ############################################################### #
+fs.identify_zero_importance(task = 'classification', eval_metric = 'auc', n_iterations = 10, early_stopping = 20)
+zero_importance_features = fs.ops['zero_importance']
+print(zero_importance_features)
+
+# ############################################################### #
+# Low Importance Features
+    # ############################################################### #
+fs.identify_low_importance(cumulative_importance = 0.99)
+low_importance_features = fs.ops['low_importance']
+fs.plot_feature_importances(threshold = 0.99, plot_n = 12)
+plt.show()
+print(low_importance_features)
+
+df = pre_last_v1.drop(*list(dict.fromkeys(zero_importance_features + low_importance_features)))
+return df
+
+def get_schema(df):
+schema = df.dtypes.apply(lambda x: x.name).to_dict()
+dct2 = {}
+for c, t in schema.items():
+    if t == 'object':
+        dct2[c] = 'category'
+    else:
+        dct2[c] = t
+return dct2
+'''
+
+**Importante:** anche se le variabili categoriche le hai eliminate prima di usare il metodo devi usare comunque get_schema altrimenti ti va in errore.
+Ho anche plottato il numero di feature che coprono il 99% dell’importanza,come vedi dal grafico sono un po’ di più di 300. 
+
+![image](https://user-images.githubusercontent.com/18244055/233353442-4bb5d640-fc0f-4b88-afa8-a109062029b4.png)
+
+Adesso anche se nel documento questa parte la mette prima dell’esclusione delle variabili con zero importanza e con poca importanza io la metto adesso ,è la parte:
+
+* **identificare_collinear**
+
+I due metodi precedenti mi hanno ridotto il numero delle variabili a 338.
+
+'''
+from sklearn.model_selection import train_test_split
+import lightgbm as lgb
+import numpy as np
+import matplotlib.pyplot as plt 
+from sklearn.metrics import roc_auc_score
+df = pre.drop('hh_key')
+
+# Elimino per adesso le variabili categoriche le inserisco lo stesso nel modello 
+# Anche perchè il metodo per le variabili categoriche mi fa il get_dummy
+variabili_categoriche =[nome for nome, tipo in df.dtypes if tipo =='string']
+df_ = df.drop(*variabili_categoriche).toPandas()
+# Lo devi mettere lo get_schema altrimenti va in errore
+schema = get_schema(df_)
+df_ = df_.astype(schema, copy=False)
+
+train_labels = df_['label']
+train = df_.drop('label', axis=1)
+'''
+variabili correlate 
+'''
+fs = FeatureSelector(data = train, labels = train_labels)
+fs.identify_collinear(correlation_threshold=0.90)
+correlated_features = fs.ops['collinear']
+fs.plot_collinear()
+plt.show()
+
+df = pre.drop(*list(dict.fromkeys(correlated_features)))
+return df
+'''
+
+**Importante** : se due colonne sono collineari il metodo **rimuove è quella che arriva per ultima in termini di ordinamento delle colonne nel dataframe.Forse meglio il mio metodo dove elimina quelle meno importanti.Proviamo questo metodo:**
+Mi ha plottato anche la matrice di correlazione:
+ 
+![image](https://user-images.githubusercontent.com/18244055/233353795-70599918-c5b4-4a71-b910-c4e2089694a4.png)
+
+Il metodo mi ha eliminato:
+
+![image](https://user-images.githubusercontent.com/18244055/233353840-edb589b7-ac6f-4ac9-aaac-a5db3d8ae9f7.png)
+
+Sono rimasto con 189 variabili .
+
+Adesso utilizzo un modello semplice sul dataset finale:
+
+'''
+from sklearn.model_selection import train_test_split
+import lightgbm as lgb
+import numpy as np
+import matplotlib.pyplot as plt 
+from sklearn.metrics import roc_auc_score
+df = get_schema2(pre_1).drop('hh_key')
+
+df = df.toPandas()
+schema = get_schema(df)
+df = df.astype(schema, copy=False)
+y = df['label']
+df = df.drop('label',axis=1)
+
+X_train, X_test, y_train, y_test = train_test_split(df, y, test_size=0.25, random_state=42, stratify = y)
+
+model = lgb.LGBMClassifier(n_estimators=100, learning_rate = 0.05,class_weight = 'balanced', verbose = -1)
+model.fit(X_train, y_train,eval_set=[(X_train, y_train),(X_test, y_test)],early_stopping_rounds=20)
+y_train_prob = model.predict_proba(X_train)[:, 1]
+y_test_prob = model.predict_proba(X_test)[:, 1]
+y_test_pred = model.predict(X_test)
+y_train_pred = model.predict(X_train) 
+plot_metric(model, y_test, y_test_prob, y_test_pred)
+'''
+
+
+come vedi ho usato un modello LGBM con 100 alberi non di più e i parametri di default tranne **class_weight = 'balanced'**.Per fare i grafici di sintesi del modello ho usato la funzione plot_metric che trovi alla fine del documento:
+
+![image](https://user-images.githubusercontent.com/18244055/233354050-59bb94ff-4c06-4f14-b907-d312d8b52549.png)
+ 
+Come vedi il modello ha performato bene ho un AUC del 73,2 che è in linea con quelli che ho fatto sullo stesso dataset, in piu se vedi il grafico della log-loss non c’è overfitting.La logloss comunque se vedi è alta un po’ meno di 0.60.
+
+![image](https://user-images.githubusercontent.com/18244055/233354090-d1661f5f-af7e-4109-bbc5-d8b4d1e8c915.png)
+
+Se sullo stesso dataset uso un modello più complesso con più alberi e alcuni parametri:
+
+'''
+from sklearn.model_selection import train_test_split
+import lightgbm as lgb
+import numpy as np
+import matplotlib.pyplot as plt 
+from sklearn.metrics import roc_auc_score
+df = get_schema2(pre_1)
+
+df = df.toPandas()
+schema = get_schema(df)
+df = df.astype(schema, copy=False)
+y = df['label']
+df = df.drop('label',axis=1)
+
+X_train, X_test, y_train, y_test = train_test_split(df, y, test_size=0.25, random_state=42, stratify = y)
+
+# specify your configurations as a dict
+params = {
+    'boosting_type': 'gbdt',
+    'objective': 'binary',
+    'class_weight' :'balanced', 
+    'num_leaves': 31,
+    'learning_rate': 0.05,
+    'n_estimators' :10000,
+    'feature_fraction': 0.9,
+    'bagging_fraction': 0.8,
+    'bagging_freq': 5,
+    'verbose': 0,
+    'max_cat_to_onehot': 4,
+    'lambda_l1': 1,
+    'lambda_l2': 1,
+    'seed': 100
+}
+
+model = lgb.LGBMClassifier()
+model.set_params(**params) 
+model.fit(X_train, y_train,eval_set=[(X_train, y_train),(X_test, y_test)],early_stopping_rounds=20)
+
+y_train_prob = model.predict_proba(X_train)[:, 1]
+y_test_prob = model.predict_proba(X_test)[:, 1]
+y_test_pred = model.predict(X_test)
+y_train_pred = model.predict(X_train) 
+
+plot_metric(model, y_test, y_test_prob, y_test_pred)
+'''
+
+![image](https://user-images.githubusercontent.com/18244055/233354187-98cc50e6-eca9-4bba-9502-146f6724c584.png)
+
+ 
+In termini di AUC è peggiore e anche come matrice di confusione , è migliore solo come log-loss.E’ un modello più complesso ci ha messo tanto tempo a girare ma non ha migliorato le performance.Quindi quando si dice che per ridurre overfitting devi usare un modello non molto profondo in termini di numero di alberi è vero.
+ 
+![image](https://user-images.githubusercontent.com/18244055/233356764-6c04332d-7a8b-4b46-8c65-53962b5f8e3f.png)
+
+Inoltre mi salvo la label ,la prediction e la probabilità e mi creo grazie a questa funzione questi grafici:
+
+'''
+y_train_prob = model.predict_proba(X_train)[:, 1]
+y_test_prob = model.predict_proba(X_test)[:, 1]
+y_test_pred = model.predict(X_test)
+y_train_pred = model.predict(X_train) 
+plot_metric(model, y_test, y_test_prob, y_test_pred)
+import pandas as pd
+df = y_test.to_frame()
+df['prob'] = y_test_prob
+df['predict'] = y_test_pred
+
+return spark.createDataFrame(df)
+'''
+
+Uso questa funzione:
+
+'''
+def binary_performances(y_true, y_prob, thresh=0.5, labels=['Positives','Negatives']):
+    
+    import seaborn as sns
+    import matplotlib.pyplot as plt
+    from sklearn.metrics import confusion_matrix, auc, roc_curve
+    
+    shape = y_prob.shape
+    if len(shape) > 1:
+        if shape[1] > 2:
+            raise ValueError('A binary class problem is required')
+        else:
+            y_prob = y_prob[:,1]
+    
+    plt.figure(figsize=[15,4])
+    
+    #1 -- Confusion matrix
+    cm = confusion_matrix(y_true, (y_prob>thresh).astype(int))
+    
+    plt.subplot(131)
+    ax = sns.heatmap(cm, annot=True, cmap='Blues', cbar=False, 
+                     annot_kws={"size": 14}, fmt='g')
+    cmlabels = ['True Negatives', 'False Positives',
+               'False Negatives', 'True Positives']
+    for i,t in enumerate(ax.texts):
+        t.set_text(t.get_text() + "\n" + cmlabels[i])
+    plt.title('Confusion Matrix', size=15)
+    plt.xlabel('Predicted Values', size=13)
+    plt.ylabel('True Values', size=13)
+      
+    #2 -- Distributions of Predicted Probabilities of both classes
+    plt.subplot(132)
+    plt.hist(y_prob[y_true==1], density=True, bins=25,
+             alpha=.5, color='green',  label=labels[0])
+    plt.hist(y_prob[y_true==0], density=True, bins=25,
+             alpha=.5, color='red', label=labels[1])
+    plt.axvline(thresh, color='blue', linestyle='--', label='Boundary')
+    plt.xlim([0,1])
+    plt.title('Distributions of Predictions', size=15)
+    plt.xlabel('Positive Probability (predicted)', size=13)
+    plt.ylabel('Samples (normalized scale)', size=13)
+    plt.legend(loc="upper right")
+    
+    #3 -- ROC curve with annotated decision point
+    fp_rates, tp_rates, _ = roc_curve(y_true, y_prob)
+    roc_auc = auc(fp_rates, tp_rates)
+    plt.subplot(133)
+    plt.plot(fp_rates, tp_rates, color='orange',
+             lw=1, label='ROC curve (area = %0.3f)' % roc_auc)
+    plt.plot([0, 1], [0, 1], lw=1, linestyle='--', color='grey')
+    tn, fp, fn, tp = [i for i in cm.ravel()]
+    plt.plot(fp/(fp+tn), tp/(tp+fn), 'bo', markersize=8, label='Decision Point')
+    plt.xlim([0.0, 1.0])
+    plt.ylim([0.0, 1.05])
+    plt.xlabel('False Positive Rate', size=13)
+    plt.ylabel('True Positive Rate', size=13)
+    plt.title('ROC Curve', size=15)
+    plt.legend(loc="lower right")
+    plt.subplots_adjust(wspace=.3)
+    plt.show()
+
+    tn, fp, fn, tp = [i for i in cm.ravel()]
+    precision = tp / (tp + fp)
+    recall = tp / (tp + fn)
+    F1 = 2*(precision * recall) / (precision + recall)
+    results = {
+        "Precision": precision, "Recall": recall,
+        "F1 Score": F1, "AUC": roc_auc
+    }
+    
+    prints = [f"{kpi}: {round(score, 3)}" for kpi,score in results.items()]
+    prints = ' | '.join(prints)
+    print(prints)
+    
+    return results
+'''
+
+La utilizzo prima per il modello semplice:
+
+'''
+import matplotlib.pyplot as plt
+ll = test.toPandas()
+y_true = ll['label']
+y_prob = ll['prob']
+binary_performances(y_true, y_prob)
+plt.show()
+return None  
+'''
+
+![image](https://user-images.githubusercontent.com/18244055/233356950-830dac41-93ff-46ff-b540-698e0307b1b6.png)
+
+Adesso sul modello complesso:
+ 
+![image](https://user-images.githubusercontent.com/18244055/233356994-2c42a39a-efac-42a0-8255-d97a8a47e959.png)
+
+Anche da questo grafico si nota come il modello più semplice è migliore.
+
+**Documento**
+Questo set di dati è stato utilizzato come parte del concorso Home Credit Default Risk su Kaggle. È destinato a un'attività di classificazione dell'apprendimento automatico supervisionata in cui l'obiettivo è prevedere se un cliente sarà inadempiente su un prestito. L'intero set di dati può essere scaricato [qui] e lavoreremo con un piccolo campione di 10.000 righe.
+Il selettore di funzionalità è stato progettato per essere utilizzato per attività di apprendimento automatico, ma può essere applicato a qualsiasi set di dati.\ I metodi basati sull'importanza delle funzionalità richiedono un problema di apprendimento automatico supervisionato.
+
+'''
+train = pd.read_csv('data/credit_example.csv')
+train_labels = train['TARGET']
+train = train.drop(columns = ['TARGET'])
+train.head()
+'''
+
+**Implementation**
+
+FeatureSelector ha cinque funzioni per identificare le colonne da rimuovere:
+
+* **identify_missing**
+* **identify_single_unique**
+* **identificare_collinear**
+* **identificare_zero_importance**
+* **identificare_low_importance**
+
+Questi metodi trovano le funzionalità da eliminare in base a criteri specificati. Le funzionalità identificate sono archiviate nell'attributo ops (un dizionario Python) di **FeatureSelector**. Possiamo rimuovere le funzionalità identificate manualmente o utilizzare la funzione di rimozione in **FeatureSelector** per rimuovere effettivamente le funzionalità.
+
+**Create the Instance**
+Il **FeatureSelector** richiede solo un set di dati con osservazioni nelle righe e caratteristiche nelle colonne (dati strutturati standard). Stiamo lavorando con un problema di machine learning classificato, quindi trasmettiamo anche le etichette di formazione.
+
+'''
+fs = FeatureSelector(data = train, labels = train_labels)
+'''
+
+
+**1. Missing Values**
+
+Il primo metodo di selezione delle features è semplice: trova le colonne con una frazione mancante maggiore di una soglia specificata. Per questo esempio utilizzeremo una soglia di 0,6 che corrisponde alla ricerca di funzionalità con più del 60% di valori mancanti. (Questo metodo non codifica a caldo prima le funzionalità).
+
+'''
+fs.identify_missing(missing_threshold=0.6)
+'''
+
+È possibile accedere alle features identificate per la rimozione tramite il dizionario operativo dell'oggetto **FeatureSelector**.
+
+'''
+missing_features = fs.ops['missing']
+missing_features[:10]
+'''
+
+Possiamo anche tracciare un istogramma della frazione di colonna mancante per tutte le colonne nel set di dati:
+
+'''
+fs.plot_missing()
+'''
+
+![image](https://user-images.githubusercontent.com/18244055/233357709-3e6c3133-066b-4824-9202-326996912c41.png)
+ 
+Per informazioni dettagliate sulle frazioni mancanti, possiamo accedere all'attributo missing_stats, un dataframe delle frazioni mancanti per tutte le caratteristiche:
+
+'''
+fs.missing_stats.head(10)
+'''
+ 
+![image](https://user-images.githubusercontent.com/18244055/233357769-3ca23bcd-ba78-4665-9857-dfe73d4605b0.png)
+
+
+**2. Single Unique Value**
+Il metodo successivo è semplice: trova tutte le features che hanno un solo valore univoco. (Questo non codifica a caldo le funzionalità). 
+
+'''
+fs.identify_single_unique()
+single_unique = fs.ops['single_unique']
+single_unique
+'''
+
+Possiamo tracciare un istogramma del numero di valori univoci in ciascuna caratteristica del set di dati.
+
+'''
+fs.plot_unique()
+'''
+
+![image](https://user-images.githubusercontent.com/18244055/233357887-907e309f-cb7e-4b5f-8ed2-df8e1b739232.png)
+
+Infine, possiamo accedere a un dataframe con il numero di valori univoci per caratteristica.
+'''
+fs.unique_stats.sample(5)
+'''
+![image](https://user-images.githubusercontent.com/18244055/233357982-e0e4b986-589c-483d-9416-fa4c152fcf32.png)
+
+
+**3. Collinear (highly correlated) Features**
+Questo metodo trova coppie di caratteristiche collineari in base al coefficiente di correlazione di Pearson. Per ogni coppia sopra la soglia specificata (in termini di valore assoluto), identifica una delle variabili da rimuovere. Abbiamo bisogno di passare in una correlazione_threshold.
+Questo metodo si basa sul codice trovato su https://chrisalbon.com/machine_learning/feature_selection/drop_highly_correlated_features/
+Per ogni coppia, la caratteristica che verrà rimossa è quella **che arriva per ultima in termini di ordinamento delle colonne nel dataframe.** (Questo metodo non codifica i dati in anticipo a meno che one_hot=True. Pertanto le correlazioni vengono calcolate solo tra colonne numeriche)
+
+'''
+fs.identify_collinear(correlation_threshold=0.975)
+correlated_features = fs.ops['collinear']
+correlated_features[:5]
+'''
+
+Possiamo visualizzare una mappa di calore delle correlazioni al di sopra della soglia. Le funzioni che verranno eliminate si trovano sull'asse x.
+
+![image](https://user-images.githubusercontent.com/18244055/233358349-2e9d23c5-4ec8-475f-a2d8-a21b2f298121.png)
+
+Per tracciare tutte le correlazioni nei dati, possiamo passare **plot_all = True** alla funzione **plot_collinear.**
+
+'''
+fs.plot_collinear(plot_all=True)
+'''
+
+![image](https://user-images.githubusercontent.com/18244055/233358506-6aaa51c4-decc-4e8d-9ae5-05e6176758ba.png)
+ 
+'''
+fs.identify_collinear(correlation_threshold=0.98)
+fs.plot_collinear()
+'''
+
+![image](https://user-images.githubusercontent.com/18244055/233358550-adf902d3-343f-4d13-9224-1694e6ed0834.png)
+
+ 
+Per visualizzare i dettagli delle correlazioni sopra la soglia, accediamo all'attributo record_collinear che è un dataframe. La funzione drop_feature verrà rimossa e per ogni funzione che verrà rimossa, potrebbero esserci diverse correlazioni con la funzione corr_feature che sono al di sopra della correlation_threshold..
+
+'''
+fs.record_collinear.head()
+'''
+
+![image](https://user-images.githubusercontent.com/18244055/233358623-6b94d301-af8d-445a-a8bf-807caecd9fba.png)
+
+**4. Zero Importance Features**
+Questo metodo si basa su un modello di apprendimento automatico per identificare le funzionalità da rimuovere. Richiede quindi un problema di apprendimento supervisionato con etichette. Il metodo funziona trovando l'importanza delle funzionalità utilizzando una macchina per aumentare il gradiente implementata nella libreria LightGBM.
+Per ridurre la varianza nell'importanza delle caratteristiche calcolate, il modello viene addestrato per impostazione predefinita 10 volte. Il modello è anche addestrato per impostazione predefinita con arresto anticipato utilizzando un set di convalida (15% dei dati di addestramento) per identificare il numero ottimale di stimatori da addestrare. I seguenti parametri possono essere passati al metodo identity_zero_importance:
+* **task: classification** o **regression**. La metrica e le etichette devono corrispondere all'attività
+* **eval_metric**: la metrica utilizzata per l'arresto anticipato (ad esempio **auc** per la classificazione o **l2** per la regressione). Per visualizzare un elenco delle metriche disponibili, fare riferimento ai documenti di LightGBM
+* **n_iterazions**: numero di esecuzioni di addestramento. L'importanza delle funzioni viene calcolata in media durante le sessioni di allenamento (**default = 10**)
+* **early_stopping**: se utilizzare l'arresto anticipato durante il training del modello (default = True). L'arresto anticipato interrompe l'addestramento degli stimatori (alberi decisionali) quando le prestazioni su un set di convalida non diminuiscono più per un numero specificato di stimatori (100 per impostazione predefinita in questa implementazione). L'arresto anticipato è una forma di regolarizzazione utilizzata per prevenire l'overfitting dei dati di allenamento.
+
+I dati vengono prima codificati a caldo per l'uso nel modello. Ciò significa che alcune delle funzionalità di importanza zero possono essere create dalla codifica one-hot. Per visualizzare le colonne codificate one-hot, possiamo accedere a **one_hot_features** di FeatureSelector.Nota di cautela: contrariamente agli altri metodi, le caratteristiche importanti di un modello non sono deterministiche (hanno un po' di casualità). I risultati dell'esecuzione di questo metodo possono cambiare ogni volta che viene eseguito.
+
+'''
+fs.identify_zero_importance(task = 'classification', eval_metric = 'auc', 
+                            n_iterations = 10, early_stopping = True)
+'''
+
+
+L'esecuzione del modello di aumento del gradiente richiede una codifica a caldo delle funzionalità. Queste funzionalità vengono salvate nell'attributo one_hot_features di FeatureSelector. Le caratteristiche originali vengono salvate in base_features.
+
+'''
+one_hot_features = fs.one_hot_features
+base_features = fs.base_features
+print('There are %d original features' % len(base_features))
+print('There are %d one-hot features' % len(one_hot_features))
+'''
+
+L'attributo data di FeatureSelector contiene il dataframe originale. Dopo la codifica one-hot, l'attributo data_all contiene i dati originali più le funzionalità codificate one-hot.
+
+'''
+fs.data_all.head(10)
+'''
+
+ 
+![image](https://user-images.githubusercontent.com/18244055/233359489-3d4c0af7-1ea4-4f92-98c1-2964cb48baae.png)
+
+'''
+zero_importance_features = fs.ops['zero_importance']
+zero_importance_features[10:15]
+'''
+
+**Plot Feature Importances**
+Il grafico dell'importanza delle caratteristiche che utilizza **plot_feature_importances** ci mostrerà le caratteristiche più importanti di **plot_n** (su una scala normalizzata in cui le caratteristiche si sommano a 1). Ci mostra anche l'importanza cumulativa delle funzioni rispetto al numero di funzioni.
+Quando tracciamo l'importanza delle caratteristiche, possiamo passare in una soglia che identifica il numero di caratteristiche necessarie per raggiungere un'importanza cumulativa specificata. Ad esempio, soglia = 0,99 ci dirà il numero di funzioni necessarie per rappresentare il 99% dell'importanza totale.
+
+'''
+fs.plot_feature_importances(threshold = 0.99, plot_n = 12)
+'''
+![image](https://user-images.githubusercontent.com/18244055/233359919-b13c8a5c-4349-4bfa-8604-508aa978c583.png)
+
+![image](https://user-images.githubusercontent.com/18244055/233359950-127fc95b-1045-4849-9412-233427bfe690.png)
+
+**5. Low Importance Features**
+Questo metodo si basa sull'importanza delle features dalla macchina per aumentare il gradiente (**identify_zero_importance** deve essere eseguito prima) trovando le funzionalità di importanza più bassa non necessarie per raggiungere un'importanza totale cumulativa specificata. Ad esempio, se passiamo a 0,99, questo troverà le caratteristiche più importanti che non sono necessarie per raggiungere il 99% dell'importanza della caratteristica totale.
+Quando si utilizza questo metodo, è necessario aver già eseguito identify_zero_importance e è necessario passare un'importanza_cumulativa che rappresenti quella frazione dell'importanza totale della funzionalità.
+Nota di cautela: questo metodo si basa sul modello di aumento del gradiente presenta importanti e anche in questo caso non è deterministico. Consiglio di eseguire questi due metodi più volte con parametri variabili e testare ogni set di funzionalità risultante piuttosto che selezionare un numero e attenersi ad esso.
+
+'''
+fs.identify_low_importance(cumulative_importance = 0.99)
+'''
+
+Le caratteristiche di bassa importanza da rimuovere sono quelle che non contribuiscono all'importanza cumulativa specificata. Questi sono disponibili anche nel dizionario delle operazioni.
+
+'''
+low_importance_features = fs.ops['low_importance']
+low_importance_features[:5]
+'''
+
+**Removing Features**
+
+Dopo aver identificato le funzionalità da rimuovere, abbiamo diversi modi per eliminare le funzionalità. Possiamo accedere a qualsiasi elenco di funzionalità nel dizionario Removal_ops e rimuovere le colonne manualmente. Possiamo anche utilizzare il metodo remove, passando i metodi che hanno identificato le funzionalità che vogliamo rimuovere.
+Questo metodo restituisce i dati risultanti che possiamo quindi utilizzare per l'apprendimento automatico. I dati originali saranno ancora accessibili nell'attributo dati del Selettore funzionalità.
+Fai attenzione ai metodi utilizzati per rimuovere le funzionalità! È una buona idea controllare le funzionalità che verranno rimosse prima di utilizzare la funzione di rimozione.
+
+'''
+train_no_missing = fs.remove(methods = ['missing'])
+train_no_missing_zero = fs.remove(methods = ['missing', 'zero_importance'])
+'''
+
+Per rimuovere le funzionalità da tutti i metodi, passare method='all'. Prima di farlo, possiamo controllare quante funzioni verranno rimosse usando check_removal. Questo restituisce un elenco di tutte le funzionalità che sono state identificate per la rimozione.
+
+'''
+train_removed = fs.remove(methods = 'all')
+'''
+
+Ora possiamo rimuovere tutte le funzionalità identificate.
+
+**Handling One-Hot Features**
+Se osserviamo il dataframe restituito, potremmo notare diverse nuove colonne che non erano nei dati originali. Questi vengono creati quando i dati sono codificati a caldo per l'apprendimento automatico. Per rimuovere tutte le funzionalità one-hot, possiamo passare **keep_one_hot = False** al metodo **remove**.
+
+'''
+train_removed_all = fs.remove(methods = 'all', keep_one_hot=False)
+print('Original Number of Features', train.shape[1])
+print('Final Number of Features: ', train_removed_all.shape[1])
+'''
+
+**Alternative Option for Using all Methods**
+
+Se non vogliamo eseguire i metodi di identificazione uno alla volta, possiamo usare identifica_all per eseguire tutti i metodi in una chiamata. Per questa funzione, dobbiamo passare in un dizionario di parametri da utilizzare per ogni singolo metodo di identificazione.
+Il codice seguente esegue i passaggi precedenti in una chiamata.
+
+'''
+fs = FeatureSelector(data = train, labels = train_labels)
+fs.identify_all(selection_params = {'missing_threshold': 0.6, 'correlation_threshold': 0.98, 
+                                   'task': 'classification', 'eval_metric': 'auc', 
+                                     'cumulative_importance': 0.99})
+train_removed_all_once = fs.remove(methods = 'all', keep_one_hot = True)
+fs.feature_importances.head()
+'''
+
+![image](https://user-images.githubusercontent.com/18244055/233360534-910a0794-34e7-40e1-b64a-bf85c46f7be4.png)
+
+C'è una leggera discrepanza tra il numero di funzionalità rimosse perché l'importanza delle funzionalità è cambiata. Il numero di funzionalità identificate per la rimozione da mancante, single_unique e collineare rimarrà lo stesso perché sono deterministiche, ma il numero di funzionalità da zero_importance e low_importance può variare a causa dell'addestramento di un modello più volte
+
+
+Funzioni usate:
+
+'''
+def plot_metric(model,y_test, y_test_prob, y_test_pred):
+    from sklearn.calibration import CalibratedClassifierCV, calibration_curve
+    from sklearn.metrics import accuracy_score, precision_score, roc_auc_score, f1_score, confusion_matrix, roc_curve, recall_score, precision_recall_curve, plot_precision_recall_curve, average_precision_score
+    plt.clf()
+    plt.cla()
+    plt.close()
+    fig = plt.figure(constrained_layout=False, figsize=(16, 10))
+    gs = gridspec.GridSpec(ncols=2, nrows=2, figure=fig)
+    ax0 = fig.add_subplot(gs[0, 0])
+    ax1 = fig.add_subplot(gs[0, 1])
+    ax2 = fig.add_subplot(gs[1, 0])
+    ax3 = fig.add_subplot(gs[1, 1])
+    # Metrica di ottimizzazione
+    lgb.plot_metric(model, metric='binary_logloss', ax=ax0)
+    # Probabilità
+    ax1.plot([0, 1], [0, 1], '--', color='gray') #ideale
+    fraction_of_positives, mean_predicted_value = calibration_curve(y_test, y_test_prob, n_bins=10)
+    ax1.plot(mean_predicted_value, fraction_of_positives, 's-', color='blue',label=' LightGBM')
+    ax1.set_title('Probabilità')
+    # Matrice di Confusione
+    cf = confusion_matrix(y_test, y_test_pred)
+    import seaborn as sns
+    sns.heatmap(cf, annot=True, cmap='Blues', fmt=".1f",ax=ax2)
+    ax2.set_title('Matrice di Confusione')
+    #disp = ConfusionMatrixDisplay(cf, display_labels=['0', '1'])
+    #disp.plot(ax=ax2)
+    # Roc Curve
+    fpr, tpr, thresholds = roc_curve(y_test, y_test_prob, pos_label = 1)
+    ax3.plot([0,1], [0,1], linestyle = '--')
+    ax3.plot(fpr, tpr, label=f'AUC: {round(roc_auc_score(y_test, y_test_prob)*100, 1)}%')
+    ax3.legend(loc='lower right')
+    ax3.set_title('Roc Curve')
+    plt.tight_layout(pad=5)
+    plt.show()
+    return
+
+def f1(y_true, y_pred):
+    y_pred = [1 if x>=.5 else 0 for x in y_pred]
+    return '1-F1', 1-f1_score(y_true, y_pred, labels=np.unique(y_pred)), False
+
+def get_schema(df):
+    schema = df.dtypes.apply(lambda x: x.name).to_dict()
+    dct2 = {}
+    for c, t in schema.items():
+        if t == 'object':
+            dct2[c] = 'category'
+        else:
+            dct2[c] = t
+    return dct2
+    
+def get_schema2(df):
+    schema = {}
+    for col in df.schema:
+        schema[col.name] = col.dataType
+
+    cols2 = []
+    for c, t in schema.items():
+        if str(t).startswith('Decimal'):
+            cols2.append(F.col(c).cast('Double'))
+        else:
+            cols2.append(F.col(c))
+    return df.select(cols2)
+'''
 
 
 
