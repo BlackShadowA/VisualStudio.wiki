@@ -8054,54 +8054,83 @@ def get_schema2(df):
 Come vaedi ROC_AUC_TEST più alto lo hanno LightGBM e Gradient_Boosting
 
 
-# Validazione Modello
+# Modello di Classificazione di Base
 
-Una volta scelto il modello o i modelli devi validarli.Verificare se il modello generalizza o meno.
-La convalida incrociata è uno dei modi efficaci per valutare un modello e il suo potere di generalizzazione utilizzando nella pratica un set di dati indipendente. Se le prestazioni del modello su diverse fold  sono coerenti, allora potremmo dire che il modello è robusto e performante.
-Lo scopo della cross-validation non è quello di elaborare il nostro modello finale. Non utilizziamo i 5 modelli per fare previsioni reali. Per questo vogliamo utilizzare tutti i dati che abbiamo per trovare il miglior modello possibile. Lo scopo della convalida incrociata è il controllo del modello, non la costruzione del modello.
-Ora, supponiamo di avere due modelli, diciamo un modello di regressione lineare e una rete neurale. Come possiamo dire quale modello è migliore? Possiamo eseguire la convalida incrociata K-fold e vedere quale si dimostra migliore nel prevedere i set point del test. Ma una volta che abbiamo utilizzato la convalida incrociata per selezionare il modello con le prestazioni migliori, addestriamo quel modello (che si tratti della regressione lineare o della rete neurale) su tutti i dati. Non utilizziamo le istanze del modello effettive che abbiamo addestrato durante la convalida incrociata per il nostro modello predittivo finale.
-La cross-validation è una potente misura preventiva contro l'overfitting.
+Sia per Classificazione che per  Regressione ho trovato una Classe che fa tutto, può essere un buon modo per fare il primo modello di base 
+Il git è qui: https://github.com/WillKoehrsen/feature-selector/blob/master/Feature%20Selector%20Usage.ipynb
+La classe è questa: https://github.com/WillKoehrsen/feature-selector/blob/master/feature_selector/feature_selector.py
 
-![image](https://user-images.githubusercontent.com/18244055/233327026-79c1af2b-c500-458d-b586-68fe2b434f47.png)
+![image](https://user-images.githubusercontent.com/18244055/233334606-75f569a9-3124-4ff6-883c-e0c6c686470d.png)
 
-Se ho ad esempio un dataset formato da 6 osservazioni
+Me la son salvata in classificazione
 
-[0.1, 0.2, 0.3, 0.4, 0.5, 0.6]
+![image](https://user-images.githubusercontent.com/18244055/233334693-422031aa-056c-4049-b804-72fe50cb7f4d.png)
 
-Il primo passaggio consiste nel selezionare un valore per k per determinare il numero di fold utilizzate per dividere i dati. Qui useremo un valore di k=3. Ciò significa che mescoleremo i dati e quindi li divideremo in 3 gruppi. Poiché abbiamo 6 osservazioni, ogni gruppo avrà un numero uguale di 2 osservazioni.
 
-Fold1: [0.5, 0.2]
-Fold2: [0.1, 0.3]
-Fold3: [0.4, 0.6]
+**Introduction: Feature Selector Usage**
+In questo blocco note analizzeremo l'utilizzo della classe FeatureSelector per selezionare le funzionalità da rimuovere da un set di dati. Questa classe ha cinque metodi per trovare le funzioni da rimuovere:
+* Trova le colonne con una frazione mancante maggiore di una soglia specificata
+* Trova funzionalità con un solo valore univoco
+* Trova le caratteristiche collineari identificate da un coefficiente di correlazione maggiore di un valore specificato
+* Trova funzionalità con importanza 0,0 da una macchina per aumentare il gradiente
+* Trova le funzioni che non contribuiscono a un'importanza cumulativa specificata della funzione dalla macchina per aumentare il gradiente
+Il FeatureSelector è in lavorazione! Qualsiasi contributo su GitHub è apprezzato.
 
-Verrano sviluppati 3 modelli in cui
-* Model1: Trained on Fold1 + Fold2, Tested on Fold3
-* Model2: Trained on Fold2 + Fold3, Tested on Fold1
-* Model3: Trained on Fold1 + Fold3, Tested on Fold2
+Sono Partito dal mio Car del modello compact
 
-Ecco praticamente:
+![image](https://user-images.githubusercontent.com/18244055/233351076-d94ecdae-7596-4659-be45-788b783c5a2f.png)
 
-Dato il mio dataset contenente le seguenti ossrvazioni:
-[0.1, 0.2, 0.3, 0.4, 0.5, 0.6]
+La prima cosa che faccio è eliminare le colonne con più di una certa soglia a missing e le variabili con un solo valore:
+
+* identify_missing
+* identify_single_unique
+
 
 ```
-kfold = KFold(3, True, 1)
-# enumerate splits
-for train, test in kfold.split(data):
-    print('train: %s, test: %s' % (data[train], data[test]))
+from sklearn.model_selection import train_test_split
+import lightgbm as lgb
+import numpy as np
+import matplotlib.pyplot as plt 
+   
+df = df.drop('modello_di_riferimento','customer_key','dt_riferimento').toPandas()
+    
+train_labels = df_['label']
+train = df_.drop('label', axis=1)
 
-train: [0.1 0.4 0.5 0.6], test: [0.2 0.3]
-train: [0.2 0.3 0.4 0.6], test: [0.1 0.5]
-train: [0.1 0.2 0.3 0.5], test: [0.4 0.6]
+fs = FeatureSelector(data = train, labels = train_labels)
+    
+# Identify_missing
+fs.identify_missing(missing_threshold=0.80)
+missing_features = fs.ops['missing']
+print(missing_features)
+
+# Single Unique Value
+fs.identify_single_unique()
+single_unique = fs.ops['single_unique']
+print(single_unique)
+
+# escluso le variabili con più dell’80 percento di missing e con valori univoci    
+df = df.drop(*list(dict.fromkeys(missing_features + single_unique )))
+return df
 ```
-In sklearn hai diversi metodi per creare le fold abbiamo visto kfold ma ci sono diversi metodi.
-Vedremo la Cross-validation con LightGBM ,Xgboost e Catbost
 
-**LightGBM**
+Nel log ti dice quante variabili sono state escluse  per missing
 
-In LightGBM hai due modi per fare la cross-validation 
-* lghtGBM.cv()
-* Usando sklearn
+![image](https://user-images.githubusercontent.com/18244055/233351717-c01d3137-de25-467f-acba-3a8c441b11ed.png)
 
-Lightgbm ci consente di eseguire la convalida incrociata utilizzando il metodo cv(). Accetta i parametri del modello come dizionario come il metodo train(). Possiamo quindi fornire un set di dati su cui eseguire la convalida incrociata. Per impostazione predefinita, esegue una convalida incrociata 5 volte. Possiamo cambiare il numero di pieghe impostando il parametro nfold. Accetta anche lo splitter di dati di sklearn come KFold, StratifiedKFold, ShuffleSplit e StratifiedShuffleSplit. Possiamo fornire questi divisori di dati al parametro folds del metodo.
-Il metodo cv() restituisce un dizionario che contiene informazioni sulla media e sulla deviazione standard della perdita per ogni ciclo di allenamento. Possiamo anche chiedere al metodo di restituire un'istanza di CVBooster impostando il parametro return_cvbooster su True. L'oggetto CVBooster contiene informazioni sulla convalida incrociata.
+Quante variabili per valori univoci
+
+![image](https://user-images.githubusercontent.com/18244055/233352005-4e088a89-1a93-452d-9128-8753d2ad8b2b.png)
+
+Con i due print vedi anche i nomi delle variabili.
+
+**Importante :**
+Ho dovuto crearmi una lista di dizionario
+
+```
+list(dict.fromkeys(missing_features + single_unique ))
+```
+
+
+
+
