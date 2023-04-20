@@ -7922,8 +7922,135 @@ plt.show()
 RFE con le importanza standard si rivela imprecisa nel nostro caso. Spesso seleziona i predittori casuali come rilevanti insieme a CustomerId. SHAP + RFE è decisamente meglio non selezionare le funzioni inutili ma concedendo allo stesso tempo alcune scelte sbagliate.
 
 
+# Primo Run Modelli di Classificazione
 
+Una prima cosa da fare è eseguire più tilogie di modelli come primo run per vedere quale modello funziona meglio
 
+```
+def many(complete_2019_distinct_df):
+    from sklearn.model_selection import train_test_split
+    import lightgbm as lgb
+    import numpy as np
+    import numpy as np
+    import pandas as pd
+    import matplotlib.pyplot as plt
+    import seaborn as sns
+    from sklearn.metrics import roc_auc_score
+    from sklearn.model_selection import train_test_split
+    from sklearn.preprocessing import LabelEncoder
+    import lightgbm as lgb
+    import shap
+    import math
+    import gc
+    import matplotlib.pyplot as plt
+    from sklearn import metrics, linear_model, tree, naive_bayes, neighbors, ensemble, \
+        neural_network, svm, decomposition, manifold
+    import lightgbm as lgb
+    from sklearn.pipeline import make_pipeline
+    from sklearn.preprocessing import PolynomialFeatures, StandardScaler
+    import warnings
 
+    from sklearn.metrics import roc_auc_score
+    df = complete_2019_distinct_df.fillna(0)
+    variabili_categoriche =[nome for nome, tipo in df.dtypes if tipo =='string']
+    df = df.drop(*variabili_categoriche)
+    df = get_schema2(df).drop('modello_di_riferimento','customer_key','dt_riferimento','privacy_profilazione')
+    
+    df = df.toPandas()
+    schema = get_schema(df)
+    df = df.astype(schema, copy=False)
+    y = df['label']
+    df = df.drop('label',axis=1)
+    print(df.info())
+    
+    rand =9
+    X_train, X_test, y_train, y_test = train_test_split(df, y, test_size=0.25, random_state=42, stratify = y)
+
+    params = {
+        'boosting_type': 'gbdt',
+        'objective': 'binary',
+        'metric': 'auc',
+        'num_leaves': 31,
+        'learning_rate': 0.05,
+        'feature_fraction': 0.9,
+        'bagging_fraction': 0.8,
+        'bagging_freq': 5,
+        'verbose': 0,
+        'max_cat_to_onehot': 4,
+        'lambda_l1': 1,
+        'lambda_l2': 1,
+        'seed': 100
+    }
+
+    class_models = {
+       #Generalized Linear Models (GLMs)
+        'logistic':{'model': linear_model.LogisticRegression()},
+        'ridge':{'model': linear_model.RidgeClassifierCV(cv=5, alphas=[1e-3, 1e-2, 1e-1, 1], \
+                                                        class_weight='balanced')},
+        'lightGbm': {'model': lgb.LGBMClassifier(n_estimators=100).set_params(**params)},
+        #Tree
+        'decision_tree':{'model': tree.DecisionTreeClassifier(max_depth=7, random_state=rand)},
+        'gradient_boosting':{'model':ensemble.GradientBoostingClassifier(n_estimators=210)},
+        'random_forest':{'model':ensemble.RandomForestClassifier(max_depth=11, \
+                                                                class_weight='balanced', random_state=rand)},
+    }
+
+    for model_name in class_models.keys():
+        if model_name == 'lightGbm':
+            fitted_model = class_models[model_name]['model'].fit(X_train, y_train,eval_set=(X_test, y_test), early_stopping_rounds=200)
+            y_train_pred = fitted_model.predict(X_train.values)
+        else:
+            fitted_model = class_models[model_name]['model'].fit(X_train, y_train)
+            y_train_pred = fitted_model.predict(X_train.values)
+        if model_name == 'ridge':
+            y_test_pred = fitted_model.predict(X_test.values)
+        else:
+            y_test_prob = fitted_model.predict_proba(X_test.values)[:,1]
+            y_test_pred = np.where(y_test_prob > 0.5, 1, 0)
+        class_models[model_name]['fitted'] = fitted_model
+        class_models[model_name]['probs'] = y_test_prob
+        class_models[model_name]['preds'] = y_test_pred
+        class_models[model_name]['Accuracy_train'] = metrics.accuracy_score(y_train, y_train_pred)
+        class_models[model_name]['Accuracy_test'] = metrics.accuracy_score(y_test, y_test_pred)
+        class_models[model_name]['Recall_train'] = metrics.recall_score(y_train, y_train_pred)
+        class_models[model_name]['Recall_test'] = metrics.recall_score(y_test, y_test_pred)
+        if model_name != 'ridge':
+            class_models[model_name]['ROC_AUC_test'] = metrics.roc_auc_score(y_test, y_test_prob)
+        else:
+            class_models[model_name]['ROC_AUC_test'] = 0
+        class_models[model_name]['F1_test'] = metrics.f1_score(y_test, y_test_pred)
+        class_models[model_name]['MCC_test'] = metrics.matthews_corrcoef(y_test, y_test_pred)
+    class_metrics = pd.DataFrame.from_dict(class_models, 'index')[['Accuracy_train', 'Accuracy_test', \
+                                                                'Recall_train', 'Recall_test', \
+                                                                'ROC_AUC_test', 'F1_test', 'MCC_test']]
+
+    print(class_metrics)
+
+    return spark.createDataFrame(class_metrics.reset_index())
+def get_schema(df):
+    schema = df.dtypes.apply(lambda x: x.name).to_dict()
+    dct2 = {}
+    for c, t in schema.items():
+        if t == 'object':
+            dct2[c] = 'category'
+        else:
+            dct2[c] = t
+    return dct2
+def get_schema2(df):
+    schema = {}
+    for col in df.schema:
+        schema[col.name] = col.dataType
+
+    cols2 = []
+    for c, t in schema.items():
+        if str(t).startswith('Decimal'):
+            cols2.append(F.col(c).cast('Double'))
+        else:
+            cols2.append(F.col(c))
+    return df.select(cols2)
+```
+![image](https://user-images.githubusercontent.com/18244055/233326073-6df16b88-0a4e-42e8-8a15-1b0e812df3ed.png)
+
+Come vaedi ROC_AUC_TEST più alto lo hanno LightGBM e Gradient_Boosting
 
 
