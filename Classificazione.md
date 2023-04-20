@@ -8054,3 +8054,54 @@ def get_schema2(df):
 Come vaedi ROC_AUC_TEST più alto lo hanno LightGBM e Gradient_Boosting
 
 
+# Validazione Modello
+
+Una volta scelto il modello o i modelli devi validarli.Verificare se il modello generalizza o meno.
+La convalida incrociata è uno dei modi efficaci per valutare un modello e il suo potere di generalizzazione utilizzando nella pratica un set di dati indipendente. Se le prestazioni del modello su diverse fold  sono coerenti, allora potremmo dire che il modello è robusto e performante.
+Lo scopo della cross-validation non è quello di elaborare il nostro modello finale. Non utilizziamo i 5 modelli per fare previsioni reali. Per questo vogliamo utilizzare tutti i dati che abbiamo per trovare il miglior modello possibile. Lo scopo della convalida incrociata è il controllo del modello, non la costruzione del modello.
+Ora, supponiamo di avere due modelli, diciamo un modello di regressione lineare e una rete neurale. Come possiamo dire quale modello è migliore? Possiamo eseguire la convalida incrociata K-fold e vedere quale si dimostra migliore nel prevedere i set point del test. Ma una volta che abbiamo utilizzato la convalida incrociata per selezionare il modello con le prestazioni migliori, addestriamo quel modello (che si tratti della regressione lineare o della rete neurale) su tutti i dati. Non utilizziamo le istanze del modello effettive che abbiamo addestrato durante la convalida incrociata per il nostro modello predittivo finale.
+La cross-validation è una potente misura preventiva contro l'overfitting.
+
+![image](https://user-images.githubusercontent.com/18244055/233327026-79c1af2b-c500-458d-b586-68fe2b434f47.png)
+
+Se ho ad esempio un dataset formato da 6 osservazioni
+
+[0.1, 0.2, 0.3, 0.4, 0.5, 0.6]
+
+Il primo passaggio consiste nel selezionare un valore per k per determinare il numero di fold utilizzate per dividere i dati. Qui useremo un valore di k=3. Ciò significa che mescoleremo i dati e quindi li divideremo in 3 gruppi. Poiché abbiamo 6 osservazioni, ogni gruppo avrà un numero uguale di 2 osservazioni.
+
+Fold1: [0.5, 0.2]
+Fold2: [0.1, 0.3]
+Fold3: [0.4, 0.6]
+
+Verrano sviluppati 3 modelli in cui
+* Model1: Trained on Fold1 + Fold2, Tested on Fold3
+* Model2: Trained on Fold2 + Fold3, Tested on Fold1
+* Model3: Trained on Fold1 + Fold3, Tested on Fold2
+
+Ecco praticamente:
+
+Dato il mio dataset contenente le seguenti ossrvazioni:
+[0.1, 0.2, 0.3, 0.4, 0.5, 0.6]
+
+```
+kfold = KFold(3, True, 1)
+# enumerate splits
+for train, test in kfold.split(data):
+    print('train: %s, test: %s' % (data[train], data[test]))
+
+train: [0.1 0.4 0.5 0.6], test: [0.2 0.3]
+train: [0.2 0.3 0.4 0.6], test: [0.1 0.5]
+train: [0.1 0.2 0.3 0.5], test: [0.4 0.6]
+```
+In sklearn hai diversi metodi per creare le fold abbiamo visto kfold ma ci sono diversi metodi.
+Vedremo la Cross-validation con LightGBM ,Xgboost e Catbost
+
+**LightGBM**
+
+In LightGBM hai due modi per fare la cross-validation 
+* lghtGBM.cv()
+* Usando sklearn
+
+Lightgbm ci consente di eseguire la convalida incrociata utilizzando il metodo cv(). Accetta i parametri del modello come dizionario come il metodo train(). Possiamo quindi fornire un set di dati su cui eseguire la convalida incrociata. Per impostazione predefinita, esegue una convalida incrociata 5 volte. Possiamo cambiare il numero di pieghe impostando il parametro nfold. Accetta anche lo splitter di dati di sklearn come KFold, StratifiedKFold, ShuffleSplit e StratifiedShuffleSplit. Possiamo fornire questi divisori di dati al parametro folds del metodo.
+Il metodo cv() restituisce un dizionario che contiene informazioni sulla media e sulla deviazione standard della perdita per ogni ciclo di allenamento. Possiamo anche chiedere al metodo di restituire un'istanza di CVBooster impostando il parametro return_cvbooster su True. L'oggetto CVBooster contiene informazioni sulla convalida incrociata.
