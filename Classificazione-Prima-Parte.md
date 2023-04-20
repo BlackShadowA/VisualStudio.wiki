@@ -10041,18 +10041,4 @@ X = df.drop(*['label','customer_key','hh_key','_partition'])
 variabili_categoriche =[nome for nome, tipo in X.dtypes if (tipo =='string' and nome !='customer_key')]
 
 
-PLUTO
-
-
-
-
-
-
-
-
-VVVV
-
-
-
-
-VV
+P
