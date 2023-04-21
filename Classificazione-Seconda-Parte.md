@@ -1807,6 +1807,1667 @@ def recall(y_true, y_pred):
  ``` 
 
 
+# Imbalanced variabile target
+
+Vedremo diversi metodi:
+
+* **Metodo che per adesso utilizzo** 
+* **Tecniche per afforntare problemi di imbalance variabile target**
+* **Imbalance variabile target ottimizzazione F1**
+* **Permutation Undersampling**
+* **LightGBM parametri Imbalanced variabile target**
+* **Imbalanced esempio logloss che cresce(hai utilizzo anche di sample_pos_weight)**
+
+
+**Metodo che per adesso utilizzo**
+In questo documento ho fatto e vedrai molti esempi di come cercare di trattare un metodo di classe sbilanciata.Per adesso utilizzo questo metodo 
+
+ ``` 
+class_weight='balanced'
+ ``` 
+
+L’ho usato nei miei modelli con LightGBM è il metodo di Manuel.
+Tuttavia questo finisce per far pendere la bilancia nell'altra direzione sbagliata: quasi tutte le frodi vengono rilevate, ma ci saranno  molti falsi negativi.
+Inoltre prima di fare qualsiasi valutazione di performance (AUC,F1 ed altro) nei casi di classi sbilanciate dovresti prima :
+* Calibrare la probabilità (vedrai nel documento 08_Calibrazioni_probabilita
+* Scegliere la migliore soglia (vedrai in 09_Migliore threshold per dati sbilanciati)
+
+**La distribuzione di classi fortemente asimmetrica presente nei compiti di classificazione sbilanciati può comportare una distorsione ancora maggiore nelle probabilità previste poiché favoriscono eccessivamente la previsione della classe maggioritaria.**
+ ``` 
+class_weight = 'balanced'
+ ``` 
+
+Quando hai un modello sbilanciato hai usato per migliorare la matrice di confusione class_weight = 'balanced'
+Se vedo gli output di un modello con **class_weight = 'balanced'**
+   
+![image](https://user-images.githubusercontent.com/18244055/233637345-2a8e6dcb-e99f-4caa-ba7b-1c7307bc32c3.png)
+
+Se invece non uso **class_weight = 'balanced'**
+ 
+![image](https://user-images.githubusercontent.com/18244055/233637424-ded3f272-2bc6-4de6-bab4-1e8856164e34.png)
+
+Se noti hai lo stesso AUC 73,4 la differenza è la matrice di confusione . Se adesso nel modello dove non ho usato class_weight = 'balanced' cambio la theshold.
+
+**thresh=0.1**
+ 
+![image](https://user-images.githubusercontent.com/18244055/233637540-3fcac1be-0381-497f-b7e3-582443f442c8.png)
+
+
+Come vedi l’AUC è sempre uguale la matrice di confusione migliora ,se adesso utilizzo un’altra threshold:
+
+**thresh=0.07**
+ 
+![image](https://user-images.githubusercontent.com/18244055/233637567-ba026eeb-c365-4914-a489-3049336e8bbb.png)
+
+
+La matrice di confusione è quasi identica a quella con il modello in cui ho usato class_weight = 'balanced'
+Ci sono diversi metodi per la scelta della theshold ottimale.
+Adesso faccio una cosa in più divido in percentili la probabilità del modello con class_weight = 'balanced' e quello senza:
+
+ ``` 
+from pyspark.sql.window import Window
+df = iperpar_auc
+
+w = Window.orderBy(df.prob)
+output = df.select('*', F.ceil(100 * F.percent_rank().over(w)).alias("Percentile"))
+
+output = output.withColumn('PERCENTILE_', F.when(F.col('Percentile') == 0,F.lit(0)).otherwise(F.col('Percentile') - 1))
+
+return output.groupby('PERCENTILE_').agg(F.count('*').alias('n'),F.sum('label').alias('positive'))
+ ``` 
+
+Ecco il confronto
+ 
+![image](https://user-images.githubusercontent.com/18244055/233637698-575a97d4-b932-44b6-b78a-5f3b4c2eac11.png)
+
+Come vedi I due modelli sono quasi identici,quindi puoi evitare di usare class_weight = 'balanced' 
+
+**Tecniche per afforntare problemi di imbalance variabile target**
+Vedremo i seguenti esempi che presentano alcuni metodi per frontare casi in cui la variabile target è sbilanciata:
+
+* **Imbalance variabile target ottimizzazione F1**
+* **Permutation Undersampling**
+
+**Imbalance variabile target ottimizzazione F1**
+Ho una varibile target sblanciata
+
+![image](https://user-images.githubusercontent.com/18244055/233637856-717df921-8250-40ce-bb11-03d114a471d7.png)
+ 
+Applico una regressione logistica e la valuto con la matrice di confusione
+
+``` 
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import confusion_matrix, classification_report
+from mlxtend.plotting import plot_decision_regions, plot_confusion_matrix
+from matplotlib import pyplot as plt
+
+lr = LogisticRegression()
+lr.fit(X_train, y_train)
+y_pred = lr.predict(X_test)
+# Evaluate the model
+print(classification_report(y_test, y_pred))
+plot_confusion_matrix(confusion_matrix(y_test, y_pred))
+``` 
+
+![image](https://user-images.githubusercontent.com/18244055/233638620-a3f81bed-d4d0-4662-96ab-ba7ad19e2e40.png)
+
+ 
+Una possibilità è dire alla regressione logistica che c'è uno squilibrio di classe e attribuire pesi agli errori proporzionali allo squilibrio di classe. Suggerimenti di documentazione che dovrebbero aiutare.**Tuttavia questo finisce per far pendere la bilancia nell'altra direzione sbagliata: quasi tutte le frodi vengono rilevate, ma ci saranno  molti falsi negativi.**
+
+``` 
+lr = LogisticRegression(class_weight='balanced')
+
+# Fit..
+lr.fit(X_train, y_train)
+
+# Predict..
+y_pred = lr.predict(X_test)
+
+# Evaluate the model
+print(classification_report(y_test, y_pred))
+plot_confusion_matrix(confusion_matrix(y_test, y_pred))
+``` 
+
+![image](https://user-images.githubusercontent.com/18244055/233639024-8ac60bdb-1f98-4703-b779-2ed9086da712.png)
+ 
+che è il caso che succede a me nei modelli .Quando metto in **LightGBM class_weight ='balanced'**
+Possiamo anche regolare manualmente i pesi delle classi per trovare un migliore compromesso tra falsi positivi, falsi negativi e casi di frode rilevati. Il punteggio F1 è una metrica che tenta di prendere quel compromesso.Di seguito esploriamo l'effetto della ponderazione sul punteggio F1 per capire l'optimum.
+
+```
+from sklearn.model_selection import GridSearchCV
+
+weights = np.linspace(0.05, 0.95, 20)
+
+gsc = GridSearchCV(
+    estimator=LogisticRegression(),
+    param_grid={
+        'class_weight': [{0: x, 1: 1.0-x} for x in weights]
+    },
+    scoring='f1',
+    cv=3
+)
+grid_result = gsc.fit(X, y)
+
+print("Best parameters : %s" % grid_result.best_params_)
+
+# Plot the weights vs f1 score
+dataz = pd.DataFrame({ 'score': grid_result.cv_results_['mean_test_score'],
+                       'weight': weights })
+dataz.plot(x='weight')
+```
+
+![image](https://user-images.githubusercontent.com/18244055/233639210-97d551d2-26fa-4f32-b945-1b6f5e2b34ee.png)
+
+
+Ora creiamo una regressione logistica con i parametri ottimali che abbiamo scoperto sopra e tracciamo nuovamente i risultati. Questa versione si traduce in un compromesso più equilibrato tra falsi positivi, falsi negativi e individuazione di casi di frode.
+
+```
+lr = LogisticRegression(**grid_result.best_params_)
+
+# Fit..
+lr.fit(X_train, y_train)
+
+# Predict..
+y_pred = lr.predict(X_test)
+
+# Evaluate the model
+print(classification_report(y_test, y_pred))
+plot_confusion_matrix(confusion_matrix(y_test, y_pred))
+```
+
+![image](https://user-images.githubusercontent.com/18244055/233639354-4970c325-1477-4d52-83e0-164b2db2e094.png)
+
+
+Come vedi è molto meglio hai pochi falsi positive è molti 1 meno di prima ma va bene.
+
+Un altro approccio consiste nel ricampionare i dati per bilanciare le classi positive/negative. Ciò dovrebbe risultare simile alla ponderazione. Vediamo cosa fa: 
+
+```
+from imblearn.over_sampling import SMOTE
+from imblearn.pipeline import make_pipeline
+
+pipe = make_pipeline(
+    SMOTE(),
+    LogisticRegression()
+)
+
+# Fit..
+pipe.fit(X_train, y_train)
+
+# Predict..
+y_pred = pipe.predict(X_test)
+
+# Evaluate the model
+print(classification_report(y_test, y_pred))
+plot_confusion_matrix(confusion_matrix(y_test, y_pred))
+```
+ 
+![image](https://user-images.githubusercontent.com/18244055/233639464-2bec23e6-5bf2-412b-8015-2562ccbefa81.png)
+
+
+Quindi l'approccio SMOTE soffre di un problema simile all'autobilanciamento dei pesi tramite sklearn LogisticRegression. Risulta in molte false segnalazioni di frode.
+Possiamo sintonizzare il ricampionamento SMOTE e ottenere un effetto simile...
+
+```
+import warnings
+warnings.filterwarnings("ignore", category=DeprecationWarning) 
+
+pipe = make_pipeline(
+    SMOTE(),
+    LogisticRegression()
+)
+
+weights = np.linspace(0.005, 0.05, 10)
+
+gsc = GridSearchCV(
+    estimator=pipe,
+    param_grid={
+        #'smote__ratio': [{0: int(num_neg), 1: int(num_neg * w) } for w in weights]
+        'smote__ratio': weights
+    },
+    scoring='f1',
+    cv=3
+)
+grid_result = gsc.fit(X, y)
+
+print("Best parameters : %s" % grid_result.best_params_)
+
+# Plot the weights vs f1 score
+dataz = pd.DataFrame({ 'score': grid_result.cv_results_['mean_test_score'],
+                       'weight': weights })
+dataz.plot(x='weight')
+```
+
+**Best parameters : {'smote__ratio': 0.015000000000000003}**
+
+![image](https://user-images.githubusercontent.com/18244055/233639565-11426a9a-787e-4b7f-8f42-8ba98c7c37a3.png)
+
+ 
+Formiamo adesso un modello con i parametri migliori scoperti e vediamo come funziona!
+```
+pipe = make_pipeline(
+    SMOTE(ratio=0.015),
+    LogisticRegression()
+)
+
+pipe.fit(X_train, y_train)
+# Predict..
+y_pred = pipe.predict(X_test)
+# Evaluate the model
+print(classification_report(y_test, y_pred))
+plot_confusion_matrix(confusion_matrix(y_test, y_pred))
+```
+
+![image](https://user-images.githubusercontent.com/18244055/233639658-7deea187-112e-458b-a7f5-f8cbd49a06fc.png)
+
+Per concludere questa indagine. È possibile rilevare una discreta quantità di casi di frode utilizzando il classificatore di regressione logistica. Il fatto è che devi affrontare lo squilibrio di classe (molte non frodi vs poche frodi). Ho mostrato due strategie di successo per affrontarlo e come regolarlo.
+
+**In Palantir ho applicato il primo metodo cercando il miglior valore di F!,usando un greadsearch,il seondo metodo oversampling lo trovi dopo nella parte dei parametri LightGBM per classi sbilanciate**
+
+```
+from __future__ import absolute_import, division, print_function, unicode_literals
+from foundry_ml import Model, Stage
+from sklearn.model_selection import RandomizedSearchCV
+from sklearn.metrics import f1_score
+from sklearn.model_selection import GridSearchCV
+
+def modello_base_2_1_1(complete_2019_distinct_df):
+    from sklearn.model_selection import train_test_split
+    import lightgbm as lgb
+    import numpy as np
+    import matplotlib.pyplot as plt 
+    from sklearn.metrics import roc_auc_score
+    df = get_schema2(complete_2019_distinct_df).drop('modello_di_riferimento','customer_key','dt_riferimento','privacy_profilazione')
+    
+    df = df.toPandas()
+    schema = get_schema(df)
+    df = df.astype(schema, copy=False)
+    y = df['label']
+    df = df.drop('label',axis=1)
+    print(df.info())
+    
+
+    X_train, X_test, y_train, y_test = train_test_split(df, y, test_size=0.25, random_state=42, stratify = y)
+
+    def f1(y_true, y_pred):
+        y_pred = [1 if x>=.5 else 0 for x in y_pred]
+        return '1-F1', 1-f1_score(y_true, y_pred, labels=np.unique(y_pred)), False
+
+    #questi paramtri li devi mettere qui perchè vanno nel metodo .fit
+    fit_params ={
+        'eval_set': (X_test, y_test),
+        'eval_metric':[lambda y_true, y_pred:[f1(y_true, y_pred)]],
+        'early_stopping_rounds':1000
+    }
+
+    #qui i paramteri da ricercare ,tutti i modelli che metti qui devono essere messi come lista []
+    gridParams = {
+        'scale_pos_weight': [1,2,3]
+
+    }
+
+    gsc = GridSearchCV(
+        estimator=lgb.LGBMClassifier(
+            boosting_type = 'gbdt',
+            n_estimators=500,
+            metric = ['1-F1'],
+            learning_rate =  0.05,
+            num_leaves =  16,
+            random_state = 501,
+            colsample_bytree = 0.65,
+            subsample = 0.7,
+            reg_alpha = 1,
+            reg_lambda = 1
+        ),
+        param_grid=gridParams,
+        scoring='f1',
+        cv=3
+    )
+    grid_result = gsc.fit(X_train, y_train,  **fit_params)
+
+    y_prob= grid_result.predict_proba(X_test)[:, 1]
+    y_pred = grid_result.predict(X_test)
+
+    print(grid_result.best_params_)
+    print(grid_result.best_score_)
+    print(grid_result.cv_results_)
+
+    dataz = pd.DataFrame({ 'score': grid_result.cv_results_['mean_test_score'],#è
+                           'weight': grid_result.cv_results_['param_scale_pos_weight']})
+    print(dataz)
+
+    from sklearn import metrics
+    auc = metrics.roc_auc_score(y_test, y_prob)
+    print(f'Auc test = {auc}')
+    cm = metrics.confusion_matrix(y_test, y_pred)
+    print(cm)
+    print(f"F1 score = {f1_score(y_test, y_pred)}")
+
+    y_train_prob = grid_result.predict_proba(X_train)[:, 1]
+    y_test_prob = grid_result.predict_proba(X_test)[:, 1]
+    y_test_pred = grid_result.predict(X_test)
+    
+    from sklearn.metrics import confusion_matrix
+    cm = confusion_matrix(y_test, y_test_pred)
+    print(cm)
+    
+    auc_train = roc_auc_score(y_train, y_train_prob)
+    auc_val = roc_auc_score(y_test, y_test_prob)
+    print(auc_train)
+    print(auc_val)
+    plot_metric(dataz,grid_result, y_test, y_test_prob, y_test_pred)
+
+    return None
+
+def plot_metric(dataz,model,y_test, y_test_prob, y_test_pred):
+    from sklearn.calibration import CalibratedClassifierCV, calibration_curve
+    from sklearn.metrics import accuracy_score, precision_score, roc_auc_score, f1_score, confusion_matrix, roc_curve, recall_score, precision_recall_curve, plot_precision_recall_curve, average_precision_score
+    plt.clf()
+    plt.cla()
+    plt.close()
+    fig = plt.figure(constrained_layout=False, figsize=(16, 10))
+    gs = gridspec.GridSpec(ncols=2, nrows=2, figure=fig)
+    ax0 = fig.add_subplot(gs[0, 0])
+    ax1 = fig.add_subplot(gs[0, 1])
+    ax2 = fig.add_subplot(gs[1, 0])
+    ax3 = fig.add_subplot(gs[1, 1])
+    # Metrica di ottimizzazione
+    dataz.plot(x='weight', ax=ax0)
+    # Probabilità
+    ax1.plot([0, 1], [0, 1], '--', color='gray') #ideale
+    fraction_of_positives, mean_predicted_value = calibration_curve(y_test, y_test_prob, n_bins=10)
+    ax1.plot(mean_predicted_value, fraction_of_positives, 's-', color='blue',label=' LightGBM')
+    # Matrice di Confusione
+    cf = confusion_matrix(y_test, y_test_pred)
+    import seaborn as sns
+    sns.heatmap(cf, annot=True, cmap='Blues', fmt=".1f",ax=ax2)
+    #disp = ConfusionMatrixDisplay(cf, display_labels=['0', '1'])
+    #disp.plot(ax=ax2)
+    # Roc Curve
+    fpr, tpr, thresholds = roc_curve(y_test, y_test_prob, pos_label = 1)
+    ax3.plot([0,1], [0,1], linestyle = '--')
+    ax3.plot(fpr, tpr, label=f'AUC: {round(roc_auc_score(y_test, y_test_prob)*100, 1)}%')
+    ax3.legend(loc='lower right')
+    plt.tight_layout(pad=5)
+    plt.show()
+    return
+
+def get_schema(df):
+    schema = df.dtypes.apply(lambda x: x.name).to_dict()
+    dct2 = {}
+    for c, t in schema.items():
+        if t == 'object':
+            dct2[c] = 'category'
+        else:
+            dct2[c] = t
+    return dct2
+    
+def get_schema2(df):
+    schema = {}
+    for col in df.schema:
+        schema[col.name] = col.dataType
+
+    cols2 = []
+    for c, t in schema.items():
+        if str(t).startswith('Decimal'):
+            cols2.append(F.col(c).cast('Double'))
+        else:
+            cols2.append(F.col(c))
+    return df.select(cols2)
+```
+
+![image](https://user-images.githubusercontent.com/18244055/233640055-52b41c80-1f71-44fd-8e5e-d3237380cd8f.png)
+
+ 
+Come vedi score e weight hai i valori di f1 per i tre valori del parametro f1 che avevo messo **'scale_pos_weight': [1,2,3]** è stato scelto
+
+```
+print(f'Migliore parametro={grid_result.best_params_}')
+print(f'Migliore valore del parametro= {grid_result.best_score_}')
+```
+![image](https://user-images.githubusercontent.com/18244055/233640251-be8f5695-89c9-4a8f-a6e9-9ebad2bf28df.png)
+
+![image](https://user-images.githubusercontent.com/18244055/233640276-d804d1df-b779-4a97-9ae1-d50f6f0ec89a.png)
+
+ 
+**Permutation Undersampling**
+
+Articolo:https://towardsdatascience.com/anomaly-detection-with-permutation-undersampling-and-time-dependency-5919e7c695d0
+github:https://github.com/cerlymarco/MEDIUM_NoteBook/blob/master/Anomaly_Detection_PermutationUndersampling/AnomalyDetectionPermutationUndersampling.ipynb
+In Anomaly Detection uno dei problemi più noiosi è affrontare lo squilibrio. Il nostro ruolo di Data Scientist è, nella prima fase, quello di rilevare i modelli responsabili di comportamenti anormali. In secondo luogo, sviluppare modelli ML ad hoc che sovrascrivono lo squilibrio di classe e cercano di restituire i risultati migliori.
+Quello che facciamo in questo post è sfruttare lo squilibrio. Attraverso la costruzione di una pipeline intelligente e alcuni trucchi, saremo in grado di aumentare le prestazioni del nostro modello ML.
+Nel dettaglio, analizziamo un problema di previsione delle conversioni ma il nostro approccio non è solo specializzato in questo compito. Un problema simile, di classificazione dello squilibrio, può essere il rilevamento delle frodi, la previsione dell'abbandono, la stima della vita residua, il rilevamento della tossicità e così via.
+Dobbiamo gestire 48.894 successi su 211.859 non successi (23,07% di successi). Come puoi vedere è un grande problema di squilibrio!
+Mi importo le libreire necessarie:
+
+```
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+import itertools
+
+from sklearn.decomposition import PCA
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import KFold, StratifiedKFold
+from sklearn.preprocessing import LabelEncoder, StandardScaler
+from sklearn.metrics import roc_auc_score, classification_report, confusion_matrix
+
+
+Mi costruisco una funzione per il calcolo della matrice di confusione in percentuali
+def plot_confusion_matrix(cm, classes, title='Confusion matrix', cmap=plt.cm.Blues):
+
+    cm = cm.astype('float') / cm.sum(axis=1)[:, np.newaxis]
+
+    plt.imshow(cm, interpolation='nearest', cmap=cmap)
+    plt.title(title, fontsize=25)
+    #plt.colorbar()
+    tick_marks = np.arange(len(classes))
+    plt.xticks(tick_marks, classes, rotation=90, fontsize=15)
+    plt.yticks(tick_marks, classes, fontsize=15)
+
+    fmt = '.2f'
+    thresh = cm.max() / 2.
+    for i, j in itertools.product(range(cm.shape[0]), range(cm.shape[1])):
+        plt.text(j, i, format(cm[i, j], fmt),
+                 horizontalalignment="center",
+                 color="white" if cm[i, j] > thresh else "black", fontsize = 14)
+
+    plt.ylabel('True label', fontsize=20)
+    plt.xlabel('Predicted label', fontsize=20)
+```
+
+Adesso mi carico il dataset:
+
+```
+### READ DATA ###
+df = pd.read_csv('QuoteConversion.csv.zip').drop('QuoteNumber', axis=1).sort_values('Original_Quote_Date')
+df['Original_Quote_Date'] = pd.to_datetime(df.Original_Quote_Date)
+print(df.shape)
+df.head()
+```
+![image](https://user-images.githubusercontent.com/18244055/233640414-11eeea88-59cb-4e43-9881-44dcd7a692af.png)
+ 
+Vedo graficamente la distribuzione della variabile target
+
+```
+### LABEL DISTRIBUTION ###
+df.QuoteConversion_Flag.value_counts().plot.pie(figsize=(6,6))
+```
+
+![image](https://user-images.githubusercontent.com/18244055/233640550-c9b85aaa-e50b-4ca3-a069-4b0110807ce8.png)
+
+ 
+Adesso viene fatta una piccola ingegneria delle variabili:
+
+```
+### CREATE FUNCTION FOR CATEGORICAL FEATURES ENCODING ###
+
+def encode_cat(df):
+    
+    cat_col = (df.select_dtypes(include='category').columns.tolist() + 
+               df.select_dtypes(include='object').columns.tolist())
+    
+    for f in cat_col:
+        lbl = LabelEncoder()
+        lbl.fit(list(df[f].values))
+        df[f] = lbl.transform(list(df[f].values))
+    
+    return df
+### ENCODE CATEGORICAL FEATURES AND FILL NAN VALUES ###
+df = encode_cat(df)
+df = df.fillna(-999)
+### GET FEATURES NAMES ###
+features = df.columns.tolist()
+features.remove('QuoteConversion_Flag')
+features.remove('Original_Quote_Date')
+
+len(features)
+```
+
+**THE VALIDATION STRATEGY**
+A mio avviso, di fronte a problemi di classificazione come questo, la prima cosa da fare è ragionare sulla presenza di dipendenze temporali. Qui la presenza di un pattern temporale è data dalla colonna 'Original_Quote_Date'. Tenere presente le caratteristiche temporali è importante per sviluppare uno schema di validazione solido, che rifletta nel migliore dei modi la realtà; cioè vogliamo sviluppare un modello che sia in grado di prevedere future possibili conversioni. Quindi, il modo migliore per sviluppare una soluzione forte e stabile è dividere i nostri dati in treno/test in base alla "data del preventivo". Detto questo, ho ordinato i dati originali in base al tempo e utilizzo il primo 70% (dal 2013–01–01 al 2014–08–25) come treno e l'ultimo 10% (dal 2015–03–09 al 2015– 05–18) come prova. Non utilizzo deliberatamente il 20% dei dati (dal 25-08-2014 al 09-03-2015) perché voglio creare una fuga di notizie e sono curioso di vedere quanto è buono il nostro modello per le previsioni future.
+Con una forte pipeline di validazione, siamo già a buon punto. Quello che vogliamo fare ora è confrontare due diverse architetture. Uno classico, composto da una semplice Regressione Logistica convalidata in modo incrociato e uno più sofisticato, costituito da più Regressioni Logistiche convalidate in modo incrociato, in cui operiamo un downsampling negativo. Campioniamo semplicemente in modo casuale una porzione di voci della classe maggioritaria in modo da renderla uguale a quella di minoranza (conversione).
+Vengono in funzione di quanto detto fatti due dataset uno di test e uno di training
+```
+### TEMPORAL TRAIN TEST SPLITTING ###
+
+X_train = df[df.Original_Quote_Date <= df.Original_Quote_Date.quantile(0.7)].reset_index(drop=True)
+y_train = df.QuoteConversion_Flag[df.Original_Quote_Date <= df.Original_Quote_Date.quantile(0.7)].values
+
+X_test = df[df.Original_Quote_Date > df.Original_Quote_Date.quantile(0.9)].reset_index(drop=True)
+y_test = df.QuoteConversion_Flag[df.Original_Quote_Date > df.Original_Quote_Date.quantile(0.9)].values
+### GET TIME REFERENCE FROM TRAIN ###
+
+Time_train = X_train['Original_Quote_Date'].values
+```
+
+**BENCHMARK + STRATIFIEDKFOLD**
+Ora abbiamo introdotto tutto ciò di cui abbiamo bisogno, facciamolo funzionare. Non mi concentro così tanto sull'ingegneria delle funzionalità e sulla selezione del modello; Preferisco illustrare un approccio generale personalizzabile in ogni suo aspetto.
+Per prima cosa implemento la struttura del nostro modello di base. È composto da uno schema di convalida incrociata in cui, in ogni piega, riduco la dimensione delle funzionalità originali con PCA ai primi 50 componenti e inserisco una LogisticRegression. Provo il criterio StratifiedCrossValidation per la sua capacità di curare lo squilibrio e la possibilità di generalizzare bene sui nostri dati. Allenamento con 5 pieghe Raggiungo una AUC media di 0,837 nelle divisioni out of fold e una AUC finale di 0,773 nel test, risultando in un chiaro overfitting sui dati di allenamento!
+
+```
+### INITIALIZE UTILITY OBJECT AND CROSSVALIDATION SCHEMA ###
+
+n_splits = 5
+
+yoof = np.zeros(len(X_train))
+pred = np.zeros(len(X_test))
+AUC = np.zeros(n_splits)
+
+skf = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=33)
+%%time
+### TRAIN MODEL ###
+
+for fold, (in_index, oof_index) in enumerate(skf.split(X_train, y_train)):
+    
+    print(fold+1, 'FOLD')
+    
+    scaler = StandardScaler()
+    pca = PCA(n_components=50, random_state=42)
+
+    y_in, y_oof = y_train[in_index], y_train[oof_index]
+    
+    X_in = X_train.loc[in_index, features].copy()
+    X_in = scaler.fit_transform(X_in)
+    X_in = pca.fit_transform(X_in)
+    X_oof = X_train.loc[oof_index, features].copy()
+    X_oof = scaler.transform(X_oof)
+    X_oof = pca.transform(X_oof)
+    
+    model = LogisticRegression(C=0.1, solver="lbfgs", max_iter=1000)
+    model.fit(X_in, y_in)
+    
+    yoof[oof_index] = model.predict_proba(X_oof)[:,1]
+    pred += model.predict_proba(
+        pca.transform(
+            scaler.transform(X_test[features])
+        ))[:,1]
+
+    print('AUC', roc_auc_score(y_oof, yoof[oof_index]))
+    AUC[fold] = roc_auc_score(y_oof, yoof[oof_index])  
+
+    del model; del pca; del scaler
+        
+pred = pred/n_splits
+```
+ 
+![image](https://user-images.githubusercontent.com/18244055/233641331-22204f97-4bff-41f0-b09c-0efcdb49eecf.png)
+
+```
+### OOF AUC ###
+AUC.mean()
+
+0.8382530861895091
+```
+```
+print(roc_auc_score(y_test, pred))
+print(classification_report(y_test, pred>0.5+0))
+```
+
+![image](https://user-images.githubusercontent.com/18244055/233641492-1eb541e6-824d-4fc3-b6f8-1a8cbfc4bb59.png)
+
+
+``` 
+cnf_matrix = confusion_matrix(y_test, pred>0.5+0)
+plt.figure(figsize=(7,7))
+plot_confusion_matrix(cnf_matrix, classes=np.unique(y_train), title="Confusion matrix")
+plt.show()
+```
+![image](https://user-images.githubusercontent.com/18244055/233641548-9e755785-0719-4f89-b4a4-8021d9f04ca9.png)
+ 
+Solo il 35% degli uno è stata presa
+
+**PERMUTATION UNDERSAMPLING + KFOLD NO SHUFFLE**
+La nostra seconda architettura si basa anche su uno schema di convalida incrociata, in cui opero come prima riduzione della dimensionalità e fit LogisticRegressions. Si differenzia, dal caso precedente, per questi aspetti:
+Scelgo una semplice procedura di convalida incrociata di Kfold senza shuffle;
+Prima del ciclo di convalida incrociata, riduco il set di dati del treno iniziale sottocampionando la classe di minoranza (la scelta delle voci selezionate è casuale);
+Quando l'intera procedura di convalida incrociata è terminata, memorizzo i risultati e ripeto tutto... non sono pazzo, ripeto tutto (per un determinato numero di volte) modificando le voci che costituiscono il campione della classe sottoposta a undersampling, cioè io cambiare il seme di campionamento;
+Alla fine, faccio la media di tutti i risultati, ottenuto semi di permutazione e calcolo le prestazioni (anche impilando bene le tute).
+
+### INITIALIZE UTILITY OBJECT AND CROSSVALIDATION SCHEMA ###
+
+n_splits = 5
+
+seeds = range(3)
+neg_istances = sum(y_train == 1)
+pos_istances = sum(y_train == 0)
+
+yoof = np.zeros((neg_istances*2, len(seeds)))
+pred = np.zeros((len(X_test), len(seeds)))
+AUC = np.zeros(len(seeds))
+
+skf = KFold(n_splits=n_splits, shuffle=False)
+%%time
+### TRAIN MODEL ###
+
+for s, seed in enumerate(seeds):
+    
+    train_pos = X_train.loc[y_train == 1, features].copy()
+    train_pos['QuoteConversion_Flag'] = [1]*neg_istances
+    train_pos['Original_Quote_Date'] = Time_train[y_train == 1]
+    train_neg = X_train.loc[y_train == 0, features].copy()
+    train_neg['QuoteConversion_Flag'] = [0]*pos_istances
+    train_neg['Original_Quote_Date'] = Time_train[y_train == 0]
+    train_neg = train_neg.sample(neg_istances, random_state=seed) #int(pos_istances*0.2)
+      
+    train = pd.concat([train_pos,train_neg]).sort_values('Original_Quote_Date')
+    y = train.QuoteConversion_Flag.values
+    train = train.drop(['Original_Quote_Date','QuoteConversion_Flag'], axis=1).reset_index(drop=True)
+    
+    for fold, (in_index, oof_index) in enumerate(skf.split(train, y)):
+        
+        print(fold+1, 'FOLD --- SEED', seed)
+        
+        scaler = StandardScaler()
+        pca = PCA(n_components=50, random_state=seed)
+        
+        y_in, y_oof = y[in_index], y[oof_index]
+        X_in = train.iloc[in_index, :]
+        X_in = scaler.fit_transform(X_in)
+        X_in = pca.fit_transform(X_in)
+        X_oof = train.iloc[oof_index, :]
+        X_oof = scaler.transform(X_oof)
+        X_oof = pca.transform(X_oof)
+        
+        model = LogisticRegression(C=0.1, solver="lbfgs", max_iter=1000)
+        model.fit(X_in, y_in)
+        
+        yoof[oof_index,s] = model.predict_proba(X_oof)[:,1]
+        pred[:,s] += model.predict_proba(
+                        pca.transform(
+                            scaler.transform(X_test[features])
+                        ))[:,1]
+        
+        print('AUC', roc_auc_score(y_oof, yoof[oof_index,s]))
+        AUC[s] += roc_auc_score(y_oof, yoof[oof_index,s])  
+        
+        del model; del pca; del scaler
+        
+pred = pred/n_splits
+AUC = AUC/n_splits
+
+
+
+ 
+### OOF AUC ###
+AUC.mean()
+0.8529880692232945
+
+
+print(roc_auc_score(y_test, pred.mean(axis=1)))
+print(classification_report(y_test, pred.mean(axis=1)>0.5+0))
+
+
+ 
+
+cnf_matrix = confusion_matrix(y_test, pred.mean(axis=1)>0.5+0)
+plt.figure(figsize=(7,7))
+plot_confusion_matrix(cnf_matrix, classes=np.unique(y_train), title="Confusion matrix")
+plt.show()
+
+ 
+Ciò significa che siamo stati in grado di migliorare le prestazioni e ridurre allo stesso tempo l'overfitting. Questi risultati sono possibili per due ragioni principali:
+Abbiamo approfittato della permutazione del downsampling perché abbiamo introdotto un po' di diversità nei nostri dati ogni volta che ho cambiato seed;
+Abbiamo scelto uno schema di convalida incrociata più realistico perché i nostri dati seguono uno schema temporale, rendendo il presente (treno) diverso dal futuro (test). K-fold senza shuffle è in grado di riprodurre questa dipendenza in allenamento, riducendo l'overfitting.
+Ho impostato su Foundry su esempio Compact :
+from __future__ import absolute_import, division, print_function, unicode_literals
+from foundry_ml import Model, Stage
+from sklearn.model_selection import RandomizedSearchCV
+from sklearn.metrics import f1_score
+from sklearn.model_selection import GridSearchCV
+
+def k_fold(complete_2019_distinct_df):
+    from sklearn.model_selection import train_test_split
+    import lightgbm as lgb
+    import numpy as np
+    import matplotlib.pyplot as plt 
+    from sklearn.metrics import roc_auc_score
+    from sklearn.model_selection import KFold, StratifiedKFold
+    df = get_schema2(complete_2019_distinct_df).drop('modello_di_riferimento','dt_riferimento','privacy_profilazione')
+    
+    df = df.toPandas()
+    schema = get_schema(df)
+    df = df.astype(schema, copy=False)
+    y = df['label']
+    df = df.drop('label',axis=1)
+    print(df.info())
+
+    
+    
+    X_train, X_test, y_train, y_test = train_test_split(df, y, test_size=0.25, random_state=42, stratify = y)
+    X_train['label'] = y_train
+    X_test['label'] = y_test
+    y_train = y_train.values
+    y_test = y_test.values
+    Time_train = X_train['customer_key'].values
+    features = X_train.drop(['customer_key','label'],axis =1).columns.tolist()
+
+    ### INITIALIZE UTILITY OBJECT AND CROSSVALIDATION SCHEMA ###
+    n_splits = 3 #numero di Folder
+    seeds = range(2) #numero sedd 
+    ensemble = [] #qui salvero i modelli
+    neg_istances = sum(y_train == 1)
+    pos_istances = sum(y_train == 0)
+    yoof = np.zeros((neg_istances*2, len(seeds)))
+    pred = np.zeros((len(X_test), len(seeds)))
+    AUC = np.zeros(len(seeds))
+    skf = KFold(n_splits=n_splits, shuffle=False)
+    
+    for s, seed in enumerate(seeds):
+    
+        train_pos = X_train.loc[y_train == 1, features].copy()
+        train_pos['label'] = [1]*neg_istances
+        train_pos['customer_key'] = Time_train[y_train == 1]
+        train_neg = X_train.loc[y_train == 0, features].copy()
+        train_neg['label'] = [0]*pos_istances
+        train_neg['customer_key'] = Time_train[y_train == 0]
+        train_neg = train_neg.sample(neg_istances, random_state=seed) #int(pos_istances*0.2)
+        
+        train = pd.concat([train_pos,train_neg]).sort_values('customer_key')
+        y = train.label.values
+        train = train.drop(['customer_key','label'], axis=1).reset_index(drop=True)
+    
+        for fold, (in_index, oof_index) in enumerate(skf.split(train, y)):
+            print(fold+1, 'FOLD --- SEED', seed)
+     
+            y_in, y_oof = y[in_index], y[oof_index]
+            X_in = train.iloc[in_index, :]
+            X_oof = train.iloc[oof_index, :]
+                # specify your configurations as a dict
+            params = {
+                'boosting_type': 'gbdt',
+                'objective': 'binary',
+                'class_weight' :'balanced', 
+                'metric': ['auc'],
+                'num_leaves': 31,
+                'learning_rate': 0.05,
+                'n_estimators' :99999,
+                'feature_fraction': 0.9,
+                'bagging_fraction': 0.8,
+                'bagging_freq': 5,
+                'verbose': 0,
+                'max_cat_to_onehot': 4,
+                'lambda_l1': 1,
+                'lambda_l2': 1,
+                'seed': 100
+            }
+            #prendo le stesse colonne di X_in
+            X_test =X_test[[c for c in X_in.columns]]
+            model = lgb.LGBMClassifier()
+            model.set_params(**params) 
+            model.fit(X_in, y_in,eval_set=[(X_test, y_test)], early_stopping_rounds=100)
+
+            y_train_prob = model.predict_proba(X_in)[:, 1]
+            y_train_pred = model.predict(X_in)
+
+            features = X_in.columns.tolist()
+  
+            y_test_prob = model.predict_proba(X_test)[:, 1]
+            y_test_pred = model.predict(X_test)
+
+            from sklearn import metrics
+            auc = metrics.roc_auc_score(y_test, y_test_prob)
+            print(f'Auc test = {auc}')
+            cm = metrics.confusion_matrix(y_test, y_test_pred)
+            print(cm)
+            print(f"F1 score = {f1_score(y_test, y_test_pred)}")
+            ensemble.append(model)
+                    
+            del model
+        
+    return None
+
+
+ 
+Funziona però per adesso non so molto ,non so come salvare il modello 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+LightGBM parametri Imbalanced variabile target
+Spesso mi trovo come esempio appena fatto a dover lavorare con variabili target sbilanciata come questo esempio in cui ho:
+
+ 
+Solo il 7% degli 1.
+Ho una serie di possibilità 
+•	Bilanciare nel modello
+•	Undersemplare o Oversamplare
+
+Bilanciare nel modello
+Ho fatto una serie di prove sul modello dei prestiti sul Compact.
+La prima cosa vedo la distribuzione della variabile target:
+def missing(complete_2019_distinct_df):
+    df = complete_2019_distinct_df.select("*", F.expr("CASE WHEN label is null THEN '999' ELSE label END as label_"))
+    df = df.groupby('label_').agg(F.count('*').alias('n'))
+    coun = complete_2019_distinct_df.count()
+    print(coun)
+    df = df.withColumn('%', (F.col('n')/F.lit(coun))*100)
+    return df
+
+ 
+Come vedi è una variabile fortemente sbilanciata, inoltre è un problema di classificazione.Per problemi di Classificazione il parametro objective di LightGBM deve essere impostato a 'binary'.Di default quando il paramtro objective ='binary' il modello ottimizza la logloss.
+
+
+Faccio girare un primo modello di base:
+    # specify your configurations as a dict
+    params = {
+        'boosting_type': 'gbdt',
+        'objective': 'binary',
+        'num_leaves': 31,
+        'learning_rate': 0.05,
+        'n_estimators' :10000,
+        'feature_fraction': 0.9,
+        'bagging_fraction': 0.8,
+        'bagging_freq': 5,
+        'verbose': 0,
+        'max_cat_to_onehot': 4,
+        'lambda_l1': 1,
+        'lambda_l2': 1,
+        'seed': 100
+    }
+    model = lgb.LGBMClassifier()
+    model.set_params(**params) 
+    model.fit(X_train, y_train,eval_set=(X_test, y_test), early_stopping_rounds=200)
+
+    pred_train = model.predict_proba(X_train)[:, 1]
+    pred_val = model.predict_proba(X_test)[:, 1]
+    y_train_pred = model.predict(X_test)
+    from sklearn.metrics import confusion_matrix
+    cm = confusion_matrix(y_test, y_train_pred)
+    print(cm)
+
+ 
+ 
+Come vedi la logloss è la metrica di ottimizzazione ed in questo caso in modo corretto diminuisce, inoltre ho printato la matrice di confusione e AUC del train e del test.
+Adesso plottiamo le probabiltà su test_set:
+from sklearn.calibration import CalibratedClassifierCV, calibration_curve
+df = base_model_1_1.toPandas()
+y_test = df.pop('y')
+prob =df.pop('y_hat')
+fig, ax = plt.subplots(1, figsize=(12, 6))
+plt.plot([0, 1], [0, 1], '--', color='gray') #ideale
+fraction_of_positives, mean_predicted_value = calibration_curve(y_test, prob, n_bins=10)
+plt.plot(mean_predicted_value, fraction_of_positives, 's-', color='blue',label=' LightGBM')
+plt.show()
+ 
+Faccio girare lo stesso modello con la metrica da ottimizzare che è l’AUC.
+    # specify your configurations as a dict
+    params = {
+        'boosting_type': 'gbdt',
+        'objective': 'binary',
+        'metric': ['auc'],
+        'num_leaves': 31,
+        'learning_rate': 0.05,
+        'n_estimators' :10000,
+        'feature_fraction': 0.9,
+        'bagging_fraction': 0.8,
+        'bagging_freq': 5,
+        'verbose': 0,
+        'max_cat_to_onehot': 4,
+        'lambda_l1': 1,
+        'lambda_l2': 1,
+        'seed': 100
+    }
+    model = lgb.LGBMClassifier()
+    model.set_params(**params) 
+    model.fit(X_train, y_train,eval_set=(X_test, y_test), early_stopping_rounds=200)
+
+    pred_train = model.predict_proba(X_train)[:, 1]
+    pred_val = model.predict_proba(X_test)[:, 1]
+    y_train_pred = model.predict(X_test)
+    
+    from sklearn.metrics import confusion_matrix
+    cm = confusion_matrix(y_test, y_train_pred)
+    print(cm)
+
+Come vedi ho messo nei parametri 'metric': ['auc'].Tenterà di ottimizzare AUC
+ 
+Come vedi ho ottenuto dei risultati molto simili.A tal proposito ho trovato diversi post su internet.
+Post: Ridurre al minimo logloss è coerente con la massimizzazione dell'AUC.
+Post: Log loss come metrica quando vuoi penalizzare le tue previsioni di probabilità dei tuoi modelli, specialmente quando è coinvolto un set di dati altamente sbilanciato! Quando hai un set di dati sbilanciato coinvolto e vuoi essere molto sicuro delle tue previsioni, utilizza la logloss.
+Come fatto prima per questo modello plotto le probabilità del test_set:
+from sklearn.calibration import CalibratedClassifierCV, calibration_curve
+df = base_model_1_1.toPandas()
+y_test = df.pop('y')
+prob =df.pop('y_hat')
+fig, ax = plt.subplots(1, figsize=(12, 6))
+plt.plot([0, 1], [0, 1], '--', color='gray') #ideale
+    #Regressione Logistica e LightGBm non calibrate
+fraction_of_positives, mean_predicted_value = calibration_curve(y_test, prob, n_bins=10)
+plt.plot(mean_predicted_value, fraction_of_positives, 's-', color='blue',label=' LightGBM')
+plt.show()
+
+ 
+Anche le probabilità previste sono uguali.
+Essendo la variabile target sbilanciata faccio quello che ho fatto prima i due esempi con logloss e auc.
+Hai diversi parametri di LightGBM che bilanciano la variabile target
+•	is_unbalace: True
+•	sample_pos_weight
+•	class_weight ='balanced'
+
+Manuel mi ha fatto utilizzare  class_weight='balanced'  nella documentazione di LightGBM e nei vari esempi che ho visto class_weight='balanced'   si usa per classificazioni multiclasse.Ho fatto diversi prove in cui ho visto che is_unbalance=True e sample_pos_weight sono la stessa cosa ,ma lo vedremo anche qui con alcuni esempi.
+ params = {
+        'boosting_type': 'gbdt',
+        'objective': 'binary',
+        'is_balance':True,
+        'num_leaves': 31,
+        'learning_rate': 0.05,
+        'n_estimators' :10000,
+        'feature_fraction': 0.9,
+        'bagging_fraction': 0.8,
+        'bagging_freq': 5,
+        'verbose': 0,
+        'max_cat_to_onehot': 4,
+        'lambda_l1': 1,
+        'lambda_l2': 1,
+        'seed': 100
+    }
+    model = lgb.LGBMClassifier()
+    model.set_params(**params) 
+    model.fit(X_train, y_train,eval_set=(X_test, y_test), early_stopping_rounds=200)
+
+ho utilizzato 'is_balance':True
+ 
+Anche qui le cose non cambiano,hai AUC e Matrice identici  all’esempio con la logloss.
+Anche la probabilità è uguale
+ 
+Adesso faccio esempio con AUC
+    params = {
+        'boosting_type': 'gbdt',
+        'objective': 'binary',
+        'is_balance':True,
+        'metric': ['auc'],
+        'num_leaves': 31,
+        'learning_rate': 0.05,
+        'n_estimators' :10000,
+        'feature_fraction': 0.9,
+        'bagging_fraction': 0.8,
+        'bagging_freq': 5,
+        'verbose': 0,
+        'max_cat_to_onehot': 4,
+        'lambda_l1': 1,
+        'lambda_l2': 1,
+        'seed': 100
+    }
+    model = lgb.LGBMClassifier()
+    model.set_params(**params) 
+    model.fit(X_train, y_train,eval_set=(X_test, y_test), early_stopping_rounds=200)
+
+ 
+E’ identico al caso di prima dell’AUC senza 'is_balance':True 
+ 
+Faccio adesso una prova con il metodo suggerito da Manuel class_weight ='balanced' anche se nella documentazione dice di utilizzarlo solo per Classificazioni multiclasse sbilanciate.
+Con logloss
+    # specify your configurations as a dict
+    params = {
+        'boosting_type': 'gbdt',
+        'objective': 'binary',
+        'class_weight':'balanced', 
+        'num_leaves': 31,
+        'learning_rate': 0.05,
+        'n_estimators' :10000,
+        'feature_fraction': 0.9,
+        'bagging_fraction': 0.8,
+        'bagging_freq': 5,
+        'verbose': 0,
+        'max_cat_to_onehot': 4,
+        'lambda_l1': 1,
+        'lambda_l2': 1,
+        'seed': 100
+    }
+    model = lgb.LGBMClassifier()
+    model.set_params(**params) 
+    model.fit(X_train, y_train,eval_set=(X_test, y_test), early_stopping_rounds=200)
+
+ 
+Ci ha messo tantissimo numero di iterazioni ben 12187, le cose sono molto diverse da prima, Auc del test è più basso però a preso più 1 e più falsi positivi.
+Vediamo la probabilità
+
+ 
+Anche la probabilità è diversa.
+Con metrica AUC adesso
+    params = {
+        'boosting_type': 'gbdt',
+        'objective': 'binary',
+        'class_weight' :'balanced', 
+        'metric': ['auc'],
+        'num_leaves': 31,
+        'learning_rate': 0.05,
+        'n_estimators' :10000,
+        'feature_fraction': 0.9,
+        'bagging_fraction': 0.8,
+        'bagging_freq': 5,
+        'verbose': 0,
+        'max_cat_to_onehot': 4,
+        'lambda_l1': 1,
+        'lambda_l2': 1,
+        'seed': 100
+    }
+    model = lgb.LGBMClassifier()
+    model.set_params(**params) 
+    model.fit(X_train, y_train,eval_set=(X_test, y_test), early_stopping_rounds=200)
+
+
+ 
+Qui le cose cambiamo non in termini di AUC ,ma di matrice di coonfusione come vedi becca più 1 ed ha molti più falsi positivi.Rispetto alla logloss ha usato solo 435 iterazioni
+ 
+Anche la probabilità è diversa rispetto ai casi di prima.
+Un caso di utilizzo sample_pos_weight lo vediamo dopo  in Imbalanced esempio logloss che cresce
+Ho letto n post in cui per dati sbilanciati si consiglia.Post :Il mio suggerimento è di utilizzare il oversampling assegnando alla classe inferiore i pesi più elevati e quindi utilizzare il punteggio F1 per confrontare i risultati:
+Per fare questo esempio mi sono costruito una funzione di ottimizzazione customizzata f1.Nella parte LightGBM custom metrics hai la spiegazione di come costruirti funzioni customizzate.Come detto se non viene inserito nulla la funzione di ottimizzazione di base di lightGBM è la logloss per problemi di classificazione. Visto che utilizzo il metodo .fit(di skelarn) la funzione di ottimizzazione f1:
+
+def f1(y_true, y_pred):
+    y_pred = [1 if x>=.5 else 0 for x in y_pred]
+    return '1-F1', 1-f1_score(y_true, y_pred, labels=np.unique(y_pred)), False
+
+
+e per usarla nel codice la devi mettere in due parti:
+•	'metric': ['1-F1']
+•	eval_metric=[lambda y_true, y_pred:[f1(y_true, y_pred)]]
+
+# specify your configurations as a dict
+    params = {
+        'boosting_type': 'gbdt',
+        'objective': 'binary',
+        'metric': ['1-F1'],
+        'num_leaves': 31,
+        'learning_rate': 0.05,
+        'n_estimators' :10000,
+        'feature_fraction': 0.9,
+        'bagging_fraction': 0.8,
+        'bagging_freq': 5,
+        'verbose': 0,
+        'max_cat_to_onehot': 4,
+        'lambda_l1': 1,
+        'lambda_l2': 1,
+        'seed': 100
+    }
+
+    model = lgb.LGBMClassifier()
+    model.set_params(**params) 
+    #valuto solo sul train che non è oversamplato
+    model.fit(X_train, y_train,eval_set=[(X_test, y_test)], eval_metric=[lambda y_true, y_pred:[f1(y_true, y_pred)]],early_stopping_rounds=100)
+
+Inoltre mi sono costruito una funzione che mi restituisce quattro grafici sintetici :
+ 
+
+
+
+def plot_metric(model,y_test, y_test_prob, y_test_pred):
+    from sklearn.calibration import CalibratedClassifierCV, calibration_curve
+    from sklearn.metrics import accuracy_score, precision_score, roc_auc_score, f1_score, confusion_matrix, roc_curve, recall_score, precision_recall_curve, plot_precision_recall_curve, average_precision_score
+    plt.clf()
+    plt.cla()
+    plt.close()
+    fig = plt.figure(constrained_layout=False, figsize=(16, 10))
+    gs = gridspec.GridSpec(ncols=2, nrows=2, figure=fig)
+    ax0 = fig.add_subplot(gs[0, 0])
+    ax1 = fig.add_subplot(gs[0, 1])
+    ax2 = fig.add_subplot(gs[1, 0])
+    ax3 = fig.add_subplot(gs[1, 1])
+    # Metrica di ottimizzazione
+    lgb.plot_metric(model, metric=’1-F1’, ax=ax0)
+    # Probabilità
+    ax1.plot([0, 1], [0, 1], ‘—', color=’gray’) #ideale
+    fraction_of_positives, mean_predicted_value = calibration_curve(y_test, y_test_prob, n_bins=10)
+    ax1.plot(mean_predicted_value, fraction_of_positives, ‘s-‘, color=’blue’,label=’ LightGBM’)
+    sns.despine(left=True, bottom=True)
+    plt.gca().xaxis.set_ticks_position(‘none’) #tolgo gli assi delle x
+    plt.gca().yaxis.set_ticks_position(‘none’) #tolgo gli assi delle y
+    plt.gca().legend() #metto la legenda
+    plt.title(“Distribuzioni Probabilita Modelli lightGBM”, fontsize=15); pass
+
+    # Matrice di Confusione
+    cf = confusion_matrix(y_test, y_test_pred)
+    import seaborn as sns
+    sns.heatmap(cf, annot=True, cmap=’Blues’, fmt=”.1f”,ax=ax2)
+    #disp = ConfusionMatrixDisplay(cf, display_labels=[‘0’, ‘1’])
+    #disp.plot(ax=ax2)
+    # Roc Curve
+    fpr, tpr, thresholds = roc_curve(y_test, y_test_prob, pos_label = 1)
+    ax3.plot([0,1], [0,1], linestyle = ‘—')
+    ax3.plot(fpr, tpr, label=f’AUC: {round(roc_auc_score(y_test, y_test_prob)*100, 1)}%’)
+    ax3.legend(loc=’lower right’)
+    plt.tight_layout(pad=5)
+    plt.show()
+    return
+
+Importante :Avendo utilizzato come funzione di ottimizzazione 1-f1 devi mettere qui  lgb.plot_metric(model, metric=’1-F1’, ax=ax0) se utilizzi la logloss metti
+lgb.plot_metric(model, metric='binary_logloss', ax=ax0)
+Per richiamare la funzione 
+y_test_prob = model.predict_proba(X_test)[:, 1] #probabilità
+y_test_pred = model.predict(X_test) #predizione
+ 
+plot_metric(model, y_test, y_test_prob, y_test_pred)
+
+model è il modello ed y_test è la variabile target del campione di test.
+
+
+
+
+Per fare Oversampling ho usato la libreria  
+X_train, X_test, y_train, y_test = train_test_split(df, y, test_size=0.25, random_state=42, stratify = y)
+from imblearn.over_sampling import RandomOverSampler
+ros = RandomOverSampler(random_state=42)
+X_train, y_train = ros.fit_resample(X_train, y_train)
+from collections import Counter
+print('Resampled dataset shape %s' % Counter(y_train))
+
+ 
+Come vedi adesso hai un numero di 1 pari agli 0 .Non ho oversemplato il test ,perché su questo faccio le verifiche.
+Ecco i risultati
+ 
+La prima è la matrice di confusione sul training e la seconda sul test  cosi come glu AUC.Come vedi sul test non ho avuto un miglioramento.
+Ecco i grafici riassuntivi:
+
+ 
+
+Ho fatto una prova con la logloss
+   # specify your configurations as a dict
+    params = {
+        'boosting_type': 'gbdt',
+        'objective': 'binary',
+        'num_leaves': 31,
+        'learning_rate': 0.05,
+        'n_estimators' :10000,
+        'feature_fraction': 0.9,
+        'bagging_fraction': 0.8,
+        'bagging_freq': 5,
+        'verbose': 0,
+        'max_cat_to_onehot': 4,
+        'lambda_l1': 1,
+        'lambda_l2': 1,
+        'seed': 100
+    }
+    model = lgb.LGBMClassifier()
+    model.set_params(**params) 
+    #valuto solo sul train che non è oversamplato
+    model.fit(X_train, y_train,eval_set=[(X_test, y_test)],early_stopping_rounds=100)
+
+e nella parte dei grafici ho messo 
+lgb.plot_metric(model, metric='binary_logloss', ax=ax0)
+ecco I risultati:
+ 
+E’ meno preciso dell F! ,F! è andato meglio ,ed ecco i grafici:
+
+ 
+Ho fatto una prova anche 'class_weight' :'balanced' che fino ad adesso aveva dato i migliori risultati
+  # specify your configurations as a dict
+    params = {
+        'boosting_type': 'gbdt',
+        'objective': 'binary',
+        'class_weight' :'balanced', 
+        'num_leaves': 31,
+        'learning_rate': 0.05,
+        'n_estimators' :10000,
+        'feature_fraction': 0.9,
+        'bagging_fraction': 0.8,
+        'bagging_freq': 5,
+        'verbose': 0,
+        'max_cat_to_onehot': 4,
+        'lambda_l1': 1,
+        'lambda_l2': 1,
+        'seed': 100
+    }
+    model = lgb.LGBMClassifier()
+    model.set_params(**params) 
+    #valuto solo sul train che non è oversamplato
+    model.fit(X_train, y_train,eval_set=[(X_test, y_test)],early_stopping_rounds=100)
+
+Ecco l’output:
+ 
+Non ha dato un gran risultato in termini di AUC ,Ecco i grafci:
+ 
+Un’ultima prova che potevo fare era con 'class_weight' :'balanced' e F1 come metrica.
+Undersemplare 
+Una parte fatta nell’hidden affluent un undersampling degli 0.
+Ti devi carcare la libreria, customizzando l’enviroment:
+ 
+from imblearn.under_sampling import RandomUnderSampler
+
+def undersampling(train):
+
+    df = train
+
+    X = df
+    y = X.pop('TARGET')
+
+    rus = RandomUnderSampler(random_state=42, sampling_strategy=0.5)
+    X_rus, y_rus = rus.fit_resample(X, y)
+    print('Resampled dataset shape %s' % Counter(y_rus))
+
+    X_imputed_df = pd.DataFrame(X_rus, columns = X.columns).astype(X.dtypes.to_dict())
+    y_imputed_df = pd.DataFrame(y_rus, columns = ['TARGET'])
+
+    df = X_imputed_df
+    df['TARGET'] = y_imputed_df
+
+    return spark.createDataFrame(df)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Imbalanced esempio logloss che cresce
+Ho fatto un esempio a casa e visto anche una situazione simile riportata su diversi post su Internet.
+Su Apple ho lavorato su :
+ 
+la prima cosa vedo la distribuzione della variabile target in Pandas:
+def summary(x):
+    result ={
+        'n' : x['default payment next month'].count()
+    }
+    return pd.Series(result).round(0)
+
+ff = df.groupby(['default payment next month']).apply(summary)
+ff["%"] = ff.apply(lambda x:  100*x / x.sum())
+ff = ff.reset_index()
+print(ff)
+
+ 
+è una variabile target sbilanciata.
+Adesso faccio alcuni esempio utilizzando i due parametri per il controllo dello sbilanciamento:
+•	is_balance = True
+•	sample_pos_weight
+•	class_weight (in questo esempio non lo vedo)
+
+Importante: Il parametro  objective='binary' che si utilizza per la classificazione, utilizza come metrica di ottimizzazione di default la logloss.
+
+
+
+
+
+
+
+Is_balance = True
+ #lightGBm balanced
+gbm2 = lgb.LGBMClassifier(
+    is_unbalance = True,
+    objective='binary',
+    num_leaves=24,
+    max_depth=3,
+    learning_rate=0.1,
+    seed=2018,
+    colsample_bytree=0.3,
+    subsample=0.8,
+    n_jobs=-1,
+    n_estimators=2000
+)
+print('fitting...')
+gbm2.fit(X_train, y_train, eval_set=[(X_test, y_test)], early_stopping_rounds=10)
+prob2= gbm2.predict_proba(X_test)[:, 1]
+y_pred2 = gbm2.predict(X_test)
+
+Non avendo messo nessuna metrica di valutazione, utilizzerà di default la logloss.
+la logloss aumenta invece di diminuire aumenta
+ 
+la matrice di confusione mi da 
+
+cm2 = confusion_matrix(y_test, y_pred2)
+print(cm2)
+
+
+ 
+Inoltre le probabilità restituite sono tutte minori di  <0.5
+
+
+   
+max_value = X_test['probability_lightGBM_balanced'].max()
+min_value = X_test['probability_lightGBM_balanced'].min()
+print(f'LightGBM  Probabilita lightGBM_balanced: Max probabilita = {max_value} :  Min valore ={min_value}')
+
+ 
+Provo con  sample_pos_weight 
+im_check = df['default payment next month'].value_counts()
+print(im_check)
+print(im_check[1]) # mi da i valori della variabili tearget = 1
+print(im_check[0]) # mi da i valori della variabili tearget = 0
+
+sample_pos_weight = numero dei casi negativi/ numero casi positivi
+scale_pos_weight = im_check[0]/im_check[1]
+
+#lightGBm balanced
+gbm3 = lgb.LGBMClassifier(
+    scale_pos_weight = im_check[0]/im_check[1],
+    #scale_pos_weight = pos,
+    objective='binary',
+    num_leaves=24,
+    max_depth=3,
+    learning_rate=0.1,
+    seed=2018,
+    colsample_bytree=0.3,
+    subsample=0.8,
+    n_jobs=-1,
+    n_estimators=2000
+)
+
+gbm3.fit(X_train, y_train, eval_set=[(X_test, y_test)], early_stopping_rounds=10)
+prob3= gbm3.predict_proba(X_test)[:, 1]
+y_pred3 = gbm3.predict(X_test)
+
+ 
+Anche in questo caso la logloss aumenta.La cosa strana sta che le probabilità come prima è sotto lo 0.5
+ 
+
+ed anche la matrice di confusione di conseguenza 
+ 
+Una risposta al fenomeno la trovo in questo post https://github.com/Microsoft/LightGBM/issues/925:
+Post:Eseguo una classificazione binaria Grid Search CV con sklearn wrapper e le probabilità di previsione del miglior stimatore sono davvero vicine a 0,5 invece che alle due estremità di 0 e 1. Ho usato i seguenti parametri:
+gbm = lgb.LGBMClassifier(objective='binary', 
+                          n_jobs=-1, 
+                          is_unbalance=True, 
+                          num_threads=8, 
+                          two_round=True,
+                          bagging_fraction=0.9,
+                          bagging_freq=1,
+                          boosting_type='gbdt',
+                          feature_fraction=0.9,
+                          learning_rate=0.01,
+                          min_child_samples=10,
+                          min_child_weight=5,
+                          min_data_in_leaf=20,
+                          min_split_gain=0.0,
+                          n_estimators=10,
+                          num_leaves=21,
+                          reg_alpha=0.0,
+                          reg_lambda=0.0,
+                          subsample=1.0)
+
+Come vedi hai is_unbalanced=True
+Post continua:Credo che sia stato causato da alcuni iperparametri, perché l'uso di uno stimatore arbitrario non mostra risultati simili. per esempio. using gbm2 = lgb.LGBMClassifier(boosting_type='gbdt', num_leaves=31, n_estimators=20, Objective='binary', n_jobs=-1, is_unbalance=True) fornisce l'istogramma della probabilità di previsione come questo, che è quello che mi aspettavo :
+
+ 
+Il problema però non è  is_balance_true e nello stesso  sample_pos_weight
+
+Rispsota:Ecco il problema è il leraning_rate e  Stai usando un tasso di apprendimento(learning_rate non troppo basso) di 0,1 questo è un comportamento previsto.
+Adesso per entrambi i casi abbasso il learning_rate lo porto a 0.05
+Metodo is_unbalance = True
+#lightGBm balanced
+gbm2 = lgb.LGBMClassifier(
+    is_unbalance = True,
+    objective='binary',
+    num_leaves=24,
+    max_depth=3,
+    learning_rate=0.05,
+    seed=2018,
+    colsample_bytree=0.3,
+    subsample=0.8,
+    n_jobs=-1,
+    n_estimators=2000
+)
+
+print('fitting...')
+gbm2.fit(X_train, y_train, eval_set=[(X_test, y_test)], early_stopping_rounds=10)
+prob2= gbm2.predict_proba(X_test)[:, 1]
+y_pred2 = gbm2.predict(X_test)
+
+Metodo scale_pos_weight
+
+#lightGBm balanced
+gbm3 = lgb.LGBMClassifier(
+    scale_pos_weight = im_check[0]/im_check[1],
+    #scale_pos_weight = pos,
+    objective='binary',
+    num_leaves=24,
+    max_depth=3,
+    learning_rate=0.05,
+    seed=2018,
+    colsample_bytree=0.3,
+    subsample=0.8,
+    n_jobs=-1,
+    n_estimators=2000
+)
+
+print('fitting...')
+
+gbm3.fit(X_train, y_train, eval_set=[(X_test, y_test)], early_stopping_rounds=10)
+prob3= gbm3.predict_proba(X_test)[:, 1]
+y_pred3 = gbm3.predict(X_test)
+
+
+
+
+
+
+Se vedi adesso per entrambi la log-loss diminuisce
+ 
+Adesso le probabilità sono salite un pò oltre lo 0.50 ma di poco 
+ 
+Se vedi sono identiche per is_balance e sample_pos_weight
+Anche la matrice di confusione è uguale:
+ 
+Però il modello non è un buon modello, ho provato con altri valori del learning_rate ma non adava bene.
+Provato con il metodo di manuel,mettendo class_weight="balanced"
+#lightGBm balanced
+gbm3 = lgb.LGBMClassifier(
+    class_weight="balanced",
+    objective='binary',
+    num_leaves=24,
+    max_depth=3,
+    learning_rate=0.05,
+    seed=2018,
+    colsample_bytree=0.3,
+    subsample=0.8,
+    n_jobs=-1,
+    n_estimators=2000
+)
+
+print('fitting...')
+
+gbm3.fit(X_train, y_train, eval_set=[(X_test, y_test)], early_stopping_rounds=10)
+prob3= gbm3.predict_proba(X_test)[:, 1]
+y_pred3 = gbm3.predict(X_test)
+
+
+Ecco la matrice di confusione
+ 
+le probabilità sono buone:
+ 
+Nota: nella matrice di confusione come puoi vedere hai degli alti falsi positive come hai sui miei modelli Se provo a fare un mobello senza nessun tipo di bilanciamento
+
+gbm = lgb.LGBMClassifier(
+    objective='binary',
+    num_leaves=24,
+    max_depth=3,
+    learning_rate=0.05,
+    seed=2018,
+    colsample_bytree=0.3,
+    subsample=0.8,
+    n_jobs=-1,
+    n_estimators=2000
+)
+
+print('fitting...')
+gbm.fit(X_train, y_train, eval_set=[(X_test, y_test)], early_stopping_rounds=10)
+prob= gbm.predict_proba(X_test)[:, 1]
+y_pred = gbm.predict(X_test)
+
+ecco la matrice di confusione:
+ 
+e se metto a confronto di due AUC
+Di quest’ultimo modello hai come AUC:
+ 
+Del modello con class_weight="balanced" è   più alto.
+Ho visto però qui devo capire che is_balance e sample_pos_weight sono usati in lightGBM quando ho un dataset sbilanciato ,devo capire come migliorare.Importante le metriche AUC e le altre sono influenzate dal fatto che la variabile target è sbilanciata.
+Quello che devi fare è cambiare la funzione di perdita da binary-log-loss a auc.Per eliminare questa funzione devi mettere nei parametri. Cosi togli al binary-log loss
+metrics ='auc'
+
+
+
+Faccio i due esempi 
+•	is_balance = True
+•	sample_pos_weight
+
+print("Accuracy Modello Base", accuracy_score(y_test, y_pred))
+#lightGBm balanced
+gbm2 = lgb.LGBMClassifier(
+    is_unbalance = True,
+    objective='binary',
+    num_leaves=24,
+    max_depth=3,
+    learning_rate=0.05,
+    seed=2018,
+    colsample_bytree=0.3,
+    subsample=0.8,
+    n_jobs=-1,
+    n_estimators=2000,
+    metrics ='auc'
+)
+
+print('fitting...')
+gbm2.fit(X_train, y_train, eval_set=[(X_test, y_test)], early_stopping_rounds=10)
+prob2= gbm2.predict_proba(X_test)[:, 1]
+y_pred2 = gbm2.predict(X_test)
+
+print("Accuracy Modello is_balanced", accuracy_score(y_test, y_pred2))
+
+#lightGBm balanced
+gbm3 = lgb.LGBMClassifier(
+    scale_pos_weight = im_check[0]/im_check[1],
+    #scale_pos_weight = pos,
+    #class_weight="balanced",
+    objective='binary',
+    num_leaves=24,
+    max_depth=3,
+    learning_rate=0.05,
+    seed=2018,
+    colsample_bytree=0.3,
+    subsample=0.8,
+    n_jobs=-1,
+    n_estimators=2000,
+    metrics ='auc'
+)
+
+print('fitting...')
+
+gbm3.fit(X_train, y_train, eval_set=[(X_test, y_test)], early_stopping_rounds=10)
+prob3= gbm3.predict_proba(X_test)[:, 1]
+y_pred3 = gbm3.predict(X_test)
+
+se vedi adesso I log non hai più binary-log-loss 
+ 
+
+Ecco le due matrici di confusione e AUC
+ 
+come vedi sono identici in più le probabilità adesso sono buone
+ 
+vanno da 0.05 a 0.95
+Quando ho usato class_weight="balanced" avevo ottentu come Matrice di confusione ed Auc
+ 
+Una differenza per ottenere questi risultati non ho dovuto con class_weight="balanced" cambiare metrica auc al posto di binary-log-loss.
+Plotto le probabilita di un modello di base uno con  is_unbalance = True  e uno con  class_weight="balanced" ,non uso sample_pos_weight perché è uguale, ottieni stessi risultati di is_unbalance = True
+#lightGBm base
+gbm = lgb.LGBMClassifier(
+    objective='binary',
+    num_leaves=24,
+    max_depth=3,
+    learning_rate=0.05,
+    seed=2018,
+    colsample_bytree=0.3,
+    subsample=0.8,
+    n_jobs=-1,
+    n_estimators=2000,
+    metrics ='auc'
+)
+
+print('fitting...')
+gbm.fit(X_train, y_train, eval_set=[(X_test, y_test)], early_stopping_rounds=10)
+prob= gbm.predict_proba(X_test)[:, 1]
+y_pred = gbm.predict(X_test)
+
+print("Accuracy Modello Base", accuracy_score(y_test, y_pred))
+#lightGBm balanced
+gbm2 = lgb.LGBMClassifier(
+    is_unbalance = True,
+    objective='binary',
+    num_leaves=24,
+    max_depth=3,
+    learning_rate=0.05,
+    seed=2018,
+    colsample_bytree=0.3,
+    subsample=0.8,
+    n_jobs=-1,
+    n_estimators=2000,
+    metrics ='auc'
+)
+
+print('fitting...')
+gbm2.fit(X_train, y_train, eval_set=[(X_test, y_test)], early_stopping_rounds=10)
+prob2= gbm2.predict_proba(X_test)[:, 1]
+y_pred2 = gbm2.predict(X_test)
+
+print("Accuracy Modello is_balanced", accuracy_score(y_test, y_pred2))
+
+#lightGBm balanced
+gbm3 = lgb.LGBMClassifier(
+    #scale_pos_weight = im_check[0]/im_check[1],
+    #scale_pos_weight = pos,
+    class_weight="balanced",
+    objective='binary',
+    num_leaves=24,
+    max_depth=3,
+    learning_rate=0.05,
+    seed=2018,
+    colsample_bytree=0.3,
+    subsample=0.8,
+    n_jobs=-1,
+    n_estimators=2000,
+    #metrics ='auc'
+)
+
+print('fitting...')
+
+gbm3.fit(X_train, y_train, eval_set=[(X_test, y_test)], early_stopping_rounds=10)
+prob3= gbm3.predict_proba(X_test)[:, 1]
+y_pred3 = gbm3.predict(X_test)
+
+print("Accuracy Modello is_balanced", accuracy_score(y_test, y_pred3))
+
+Adesso plotto le probabilità
+
+from sklearn.calibration import CalibratedClassifierCV, calibration_curve
+fig, ax = plt.subplots(1, figsize=(12, 6))
+plt.plot([0, 1], [0, 1], '--', color='gray') #ideale
+#Regressione Logistica e LightGBm non calibrate
+fraction_of_positives, mean_predicted_value = calibration_curve(y_test, prob, n_bins=10)
+plt.plot(mean_predicted_value, fraction_of_positives, 's-', color='red',label=' LightGBM')
+fraction_of_positives, mean_predicted_value = calibration_curve(y_test, prob2, n_bins=10)
+plt.plot(mean_predicted_value, fraction_of_positives, 's-', color='olive',label=' LightGBM is is balance=True’ )
+fraction_of_positives, mean_predicted_value = calibration_curve(y_test, prob3, n_bins=10)
+plt.plot(mean_predicted_value, fraction_of_positives, 's-', color='blue',label=' LightGBM class_weight' )
+
+
+ 
+La base sembra la migliore però come vedi is_balance_True e class_weight sono simili.Fai delle prove ma nel caso di classi sbilanciate usa  is_balance_True.Adesso per avere una probabilità migliore puoi usare delle trasformazioni:
+
+
+
+
+
+
 
 
 
