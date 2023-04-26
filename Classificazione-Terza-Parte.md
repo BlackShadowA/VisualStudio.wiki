@@ -19,3 +19,9 @@ Mi sono creato il seguente esempio in :
 
 ![image](https://user-images.githubusercontent.com/18244055/234573513-5d4951e8-17dd-4a09-bee4-d5467449586f.png)
 
+Ho l’esempio del modello di **Compact**.
+
+La prima cosa da fare è vedere l’incidenza della variabile Target:
+
+
+df = SplitTrainTest.agg(F.mean('label_2m').alias('snap_ratio'))
