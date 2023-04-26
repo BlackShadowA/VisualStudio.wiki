@@ -155,5 +155,61 @@ def calib(y, x, nb, tit_cal):
 
 ![image](https://user-images.githubusercontent.com/18244055/234574884-c706e165-6310-432b-887e-edde54c5d53b.png)
 
+Come vedi la probabilità adesso la probabilità è sulla retta ottimale.
+
+Ecco l’output:
+
+![image](https://user-images.githubusercontent.com/18244055/234578970-d9538871-6f91-4729-b1e8-c29b9804be0e.png)
+
+Se adesso vedo incidenza della probabilità:
+
+```
+df = unnamed_2_1.agg(F.mean('label').alias('means_label'), 
+                        F.mean('y_true').alias('y_true'), 
+                        F.mean('y_true_calibr').alias('y_true_calibr'))
+```
+
+![image](https://user-images.githubusercontent.com/18244055/234579175-eadc37e6-c525-4bc0-a330-4e5a7ca51e18.png)
+
+Come vedi adesso l’incidenza della probabilità calibrata è uguale a quella della variabile target.
+
+Adesso devi usare **y_true non la probabilità calibrata** per definire i percentili,mentre la probabilità calibrata per calcolara le probabilità medie dei percentili.
+
+```
+df = unnamed_2_1.select('*', (F.percent_rank().over(Window.partitionBy().orderBy(F.col('y_true')))).alias('percent_rank'))\
+    .withColumn('percentile', (F.col('percent_rank')*100).cast('integer'))\
+    .withColumn('percentile', F.when(F.col('percentile') == 100, F.lit(99)).otherwise(F.col('percentile')))\
+    .groupby('percentile').agg(F.mean('y_true').alias('y_true'),F.mean('y_true_calibr').alias('prob_media'),F.mean('label').alias('label'))
+
+```
+
+![image](https://user-images.githubusercontent.com/18244055/234579354-7f34e30b-faee-4c7f-b746-948b887512cf.png)
+
+Come vedi le probabilità calibrate medie e le probabilità vere sono molto simili,mentre quella di output è completamente diversa.
+
+Puoi dire che il 99 percentile ha una probabilità media del 35%,cioè becco 35 clienti su cento che fanno il prestito.Se ti chiedono le probabilità per percentili sono queste.
+
+
+## Calibrazione delle Probabilità se nel training set hai fatto un undersamplig o oversampling
+
+Mi sono creato il seguente esempio in :
+
+![image](https://user-images.githubusercontent.com/18244055/234584198-2cadd1d0-65c6-4fe1-8c90-51081730c21a.png)
+
+![image](https://user-images.githubusercontent.com/18244055/234584236-a625d865-d48f-4945-a3b5-361fd85ea24b.png)
+
+La prima cosa che faccio è vedere incidenza variabile target:
+
+```
+
+df = rownull.agg(F.count("*").alias('n'),F.mean('label').alias('snap_ratio'))
+
+```
+
+![image](https://user-images.githubusercontent.com/18244055/234584795-66c23536-c5af-4749-a337-2b2de31903bc.png)
+
+
+Come vedi incidenza è bassa 0,02%. Faccio un **undersampling** ,mantengo tutti gli 1 e riduco gli zeri:
+
 
 
