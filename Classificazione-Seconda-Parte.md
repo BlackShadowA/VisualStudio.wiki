@@ -2424,6 +2424,7 @@ Prima del ciclo di convalida incrociata, riduco il set di dati del treno inizial
 Quando l'intera procedura di convalida incrociata è terminata, memorizzo i risultati e ripeto tutto... non sono pazzo, ripeto tutto (per un determinato numero di volte) modificando le voci che costituiscono il campione della classe sottoposta a undersampling, cioè io cambiare il seme di campionamento;
 Alla fine, faccio la media di tutti i risultati, ottenuto semi di permutazione e calcolo le prestazioni (anche impilando bene le tute).
 
+```
 ### INITIALIZE UTILITY OBJECT AND CROSSVALIDATION SCHEMA ###
 
 n_splits = 5
@@ -2485,31 +2486,39 @@ for s, seed in enumerate(seeds):
         
 pred = pred/n_splits
 AUC = AUC/n_splits
+```
+![image](https://user-images.githubusercontent.com/18244055/234496380-89e80d1c-4621-4d81-8805-b69b8bee58b2.png)
 
 
-
- 
+```
 ### OOF AUC ###
 AUC.mean()
 0.8529880692232945
+```
 
 
+```
 print(roc_auc_score(y_test, pred.mean(axis=1)))
 print(classification_report(y_test, pred.mean(axis=1)>0.5+0))
+```
 
-
+![image](https://user-images.githubusercontent.com/18244055/234496532-b7d41539-e359-41bd-885e-0a8f8d958612.png)
  
-
+```
 cnf_matrix = confusion_matrix(y_test, pred.mean(axis=1)>0.5+0)
 plt.figure(figsize=(7,7))
 plot_confusion_matrix(cnf_matrix, classes=np.unique(y_train), title="Confusion matrix")
 plt.show()
+```
+![image](https://user-images.githubusercontent.com/18244055/234496702-d017b5cf-0573-491d-bc65-7281bbc39e78.png)
 
  
 Ciò significa che siamo stati in grado di migliorare le prestazioni e ridurre allo stesso tempo l'overfitting. Questi risultati sono possibili per due ragioni principali:
 Abbiamo approfittato della permutazione del downsampling perché abbiamo introdotto un po' di diversità nei nostri dati ogni volta che ho cambiato seed;
 Abbiamo scelto uno schema di convalida incrociata più realistico perché i nostri dati seguono uno schema temporale, rendendo il presente (treno) diverso dal futuro (test). K-fold senza shuffle è in grado di riprodurre questa dipendenza in allenamento, riducendo l'overfitting.
 Ho impostato su Foundry su esempio Compact :
+
+```
 from __future__ import absolute_import, division, print_function, unicode_literals
 from foundry_ml import Model, Stage
 from sklearn.model_selection import RandomizedSearchCV
@@ -2616,39 +2625,29 @@ def k_fold(complete_2019_distinct_df):
             del model
         
     return None
+```
 
+![image](https://user-images.githubusercontent.com/18244055/234496932-f4349478-986f-4bb5-bdea-1a2b280d74d1.png)
 
  
 Funziona però per adesso non so molto ,non so come salvare il modello 
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-LightGBM parametri Imbalanced variabile target
+**LightGBM parametri Imbalanced variabile target**
 Spesso mi trovo come esempio appena fatto a dover lavorare con variabili target sbilanciata come questo esempio in cui ho:
 
+![image](https://user-images.githubusercontent.com/18244055/234497149-4aba32cd-3816-4d58-a082-621c9c2dbf8e.png)
  
 Solo il 7% degli 1.
 Ho una serie di possibilità 
-•	Bilanciare nel modello
-•	Undersemplare o Oversamplare
+* Bilanciare nel modello
+* Undersemplare o Oversamplare
 
-Bilanciare nel modello
+**Bilanciare nel modello**
 Ho fatto una serie di prove sul modello dei prestiti sul Compact.
 La prima cosa vedo la distribuzione della variabile target:
+
+```
 def missing(complete_2019_distinct_df):
     df = complete_2019_distinct_df.select("*", F.expr("CASE WHEN label is null THEN '999' ELSE label END as label_"))
     df = df.groupby('label_').agg(F.count('*').alias('n'))
@@ -2656,12 +2655,16 @@ def missing(complete_2019_distinct_df):
     print(coun)
     df = df.withColumn('%', (F.col('n')/F.lit(coun))*100)
     return df
+```
+
+![image](https://user-images.githubusercontent.com/18244055/234497727-fa0ec7a0-28d5-4f93-83e5-420d8f63291f.png)
 
  
-Come vedi è una variabile fortemente sbilanciata, inoltre è un problema di classificazione.Per problemi di Classificazione il parametro objective di LightGBM deve essere impostato a 'binary'.Di default quando il paramtro objective ='binary' il modello ottimizza la logloss.
+Come vedi è una variabile fortemente **sbilanciata**, inoltre è un problema di classificazione.Per problemi di Classificazione il parametro objective di LightGBM deve essere impostato a 'binary'.Di default quando il paramtro **objective ='binary'** il modello ottimizza la logloss.
 
 
 Faccio girare un primo modello di base:
+```
     # specify your configurations as a dict
     params = {
         'boosting_type': 'gbdt',
@@ -2688,11 +2691,18 @@ Faccio girare un primo modello di base:
     from sklearn.metrics import confusion_matrix
     cm = confusion_matrix(y_test, y_train_pred)
     print(cm)
+```
+
+![image](https://user-images.githubusercontent.com/18244055/234497999-456e68cf-78b5-4ea0-bf62-dc196dbf3538.png)
+
+![image](https://user-images.githubusercontent.com/18244055/234498023-77f2b753-e6a6-48c3-846d-08b7e8659f70.png)
 
  
  
-Come vedi la logloss è la metrica di ottimizzazione ed in questo caso in modo corretto diminuisce, inoltre ho printato la matrice di confusione e AUC del train e del test.
+Come vedi la **logloss** è la metrica di ottimizzazione ed in questo caso in modo corretto diminuisce, inoltre ho printato la matrice di confusione e AUC del train e del test.
 Adesso plottiamo le probabiltà su test_set:
+
+```
 from sklearn.calibration import CalibratedClassifierCV, calibration_curve
 df = base_model_1_1.toPandas()
 y_test = df.pop('y')
@@ -2702,8 +2712,14 @@ plt.plot([0, 1], [0, 1], '--', color='gray') #ideale
 fraction_of_positives, mean_predicted_value = calibration_curve(y_test, prob, n_bins=10)
 plt.plot(mean_predicted_value, fraction_of_positives, 's-', color='blue',label=' LightGBM')
 plt.show()
+```
+
+![image](https://user-images.githubusercontent.com/18244055/234498190-6488f621-5e77-45b8-86bd-bf0a56319a30.png)
+
  
 Faccio girare lo stesso modello con la metrica da ottimizzare che è l’AUC.
+
+```
     # specify your configurations as a dict
     params = {
         'boosting_type': 'gbdt',
@@ -2732,13 +2748,18 @@ Faccio girare lo stesso modello con la metrica da ottimizzare che è l’AUC.
     from sklearn.metrics import confusion_matrix
     cm = confusion_matrix(y_test, y_train_pred)
     print(cm)
+```
 
-Come vedi ho messo nei parametri 'metric': ['auc'].Tenterà di ottimizzare AUC
+Come vedi ho messo nei parametri **'metric': ['auc']**.Tenterà di ottimizzare AUC
+
+![image](https://user-images.githubusercontent.com/18244055/234498631-fbd5450f-44c7-4ed5-ade6-f16022d89c72.png)
  
 Come vedi ho ottenuto dei risultati molto simili.A tal proposito ho trovato diversi post su internet.
 Post: Ridurre al minimo logloss è coerente con la massimizzazione dell'AUC.
 Post: Log loss come metrica quando vuoi penalizzare le tue previsioni di probabilità dei tuoi modelli, specialmente quando è coinvolto un set di dati altamente sbilanciato! Quando hai un set di dati sbilanciato coinvolto e vuoi essere molto sicuro delle tue previsioni, utilizza la logloss.
 Come fatto prima per questo modello plotto le probabilità del test_set:
+
+```
 from sklearn.calibration import CalibratedClassifierCV, calibration_curve
 df = base_model_1_1.toPandas()
 y_test = df.pop('y')
@@ -2749,16 +2770,21 @@ plt.plot([0, 1], [0, 1], '--', color='gray') #ideale
 fraction_of_positives, mean_predicted_value = calibration_curve(y_test, prob, n_bins=10)
 plt.plot(mean_predicted_value, fraction_of_positives, 's-', color='blue',label=' LightGBM')
 plt.show()
+```
+
+![image](https://user-images.githubusercontent.com/18244055/234498926-6588c3df-ba5b-44ad-bad1-85d4a37ce77b.png)
 
  
 Anche le probabilità previste sono uguali.
 Essendo la variabile target sbilanciata faccio quello che ho fatto prima i due esempi con logloss e auc.
 Hai diversi parametri di LightGBM che bilanciano la variabile target
-•	is_unbalace: True
-•	sample_pos_weight
-•	class_weight ='balanced'
+* **is_unbalace: True**
+* **sample_pos_weight**
+* **class_weight ='balanced'**
 
-Manuel mi ha fatto utilizzare  class_weight='balanced'  nella documentazione di LightGBM e nei vari esempi che ho visto class_weight='balanced'   si usa per classificazioni multiclasse.Ho fatto diversi prove in cui ho visto che is_unbalance=True e sample_pos_weight sono la stessa cosa ,ma lo vedremo anche qui con alcuni esempi.
+Manuel mi ha fatto utilizzare  **class_weight='balanced'**  nella documentazione di LightGBM e nei vari esempi che ho visto class_weight='balanced'   si usa per classificazioni multiclasse.Ho fatto diversi prove in cui ho visto che is_unbalance=True e sample_pos_weight sono la stessa cosa ,ma lo vedremo anche qui con alcuni esempi.
+
+```
  params = {
         'boosting_type': 'gbdt',
         'objective': 'binary',
@@ -2778,13 +2804,21 @@ Manuel mi ha fatto utilizzare  class_weight='balanced'  nella documentazione di 
     model = lgb.LGBMClassifier()
     model.set_params(**params) 
     model.fit(X_train, y_train,eval_set=(X_test, y_test), early_stopping_rounds=200)
+```
 
-ho utilizzato 'is_balance':True
- 
+ho utilizzato **'is_balance':True**
+
+![image](https://user-images.githubusercontent.com/18244055/234499311-999b177e-fcd5-4857-99dc-022b20cb76f6.png)
+
 Anche qui le cose non cambiano,hai AUC e Matrice identici  all’esempio con la logloss.
 Anche la probabilità è uguale
+
+![image](https://user-images.githubusercontent.com/18244055/234499358-527e6d65-e0f7-4e2b-a4e4-22d9c98c4843.png)
+
  
 Adesso faccio esempio con AUC
+
+```
     params = {
         'boosting_type': 'gbdt',
         'objective': 'binary',
@@ -2805,12 +2839,19 @@ Adesso faccio esempio con AUC
     model = lgb.LGBMClassifier()
     model.set_params(**params) 
     model.fit(X_train, y_train,eval_set=(X_test, y_test), early_stopping_rounds=200)
+```
+ 
+![image](https://user-images.githubusercontent.com/18244055/234499473-111a60b0-99ab-4deb-8ae7-ceb1eca830f3.png)
 
- 
-E’ identico al caso di prima dell’AUC senza 'is_balance':True 
- 
-Faccio adesso una prova con il metodo suggerito da Manuel class_weight ='balanced' anche se nella documentazione dice di utilizzarlo solo per Classificazioni multiclasse sbilanciate.
+
+E’ identico al caso di prima dell’AUC senza **'is_balance':True**
+
+![image](https://user-images.githubusercontent.com/18244055/234499558-f611a596-7710-46c9-8c64-48177dcb3e47.png)
+
+
+Faccio adesso una prova con il metodo suggerito da Manuel **class_weight ='balanced'** anche se nella documentazione dice di utilizzarlo solo per Classificazioni multiclasse sbilanciate.
 Con logloss
+```
     # specify your configurations as a dict
     params = {
         'boosting_type': 'gbdt',
@@ -2831,14 +2872,17 @@ Con logloss
     model = lgb.LGBMClassifier()
     model.set_params(**params) 
     model.fit(X_train, y_train,eval_set=(X_test, y_test), early_stopping_rounds=200)
-
+```
+![image](https://user-images.githubusercontent.com/18244055/234499855-ba33f697-0339-4823-9460-3272a3a1c77f.png)
  
 Ci ha messo tantissimo numero di iterazioni ben 12187, le cose sono molto diverse da prima, Auc del test è più basso però a preso più 1 e più falsi positivi.
 Vediamo la probabilità
 
+![image](https://user-images.githubusercontent.com/18244055/234499975-6b76dbbe-f611-4e78-add8-cb50233545ef.png)
  
 Anche la probabilità è diversa.
 Con metrica AUC adesso
+```
     params = {
         'boosting_type': 'gbdt',
         'objective': 'binary',
@@ -2859,25 +2903,34 @@ Con metrica AUC adesso
     model = lgb.LGBMClassifier()
     model.set_params(**params) 
     model.fit(X_train, y_train,eval_set=(X_test, y_test), early_stopping_rounds=200)
+```
 
+![image](https://user-images.githubusercontent.com/18244055/234500059-4809b170-79df-4ed8-afe6-8bc4c7d6fca8.png)
 
  
 Qui le cose cambiamo non in termini di AUC ,ma di matrice di coonfusione come vedi becca più 1 ed ha molti più falsi positivi.Rispetto alla logloss ha usato solo 435 iterazioni
+
+![image](https://user-images.githubusercontent.com/18244055/234500270-2a0ac88b-4d93-4687-b653-7f74204c402d.png)
+
  
 Anche la probabilità è diversa rispetto ai casi di prima.
-Un caso di utilizzo sample_pos_weight lo vediamo dopo  in Imbalanced esempio logloss che cresce
+Un caso di utilizzo **sample_pos_weight** lo vediamo dopo  in Imbalanced esempio logloss che cresce
 Ho letto n post in cui per dati sbilanciati si consiglia.Post :Il mio suggerimento è di utilizzare il oversampling assegnando alla classe inferiore i pesi più elevati e quindi utilizzare il punteggio F1 per confrontare i risultati:
 Per fare questo esempio mi sono costruito una funzione di ottimizzazione customizzata f1.Nella parte LightGBM custom metrics hai la spiegazione di come costruirti funzioni customizzate.Come detto se non viene inserito nulla la funzione di ottimizzazione di base di lightGBM è la logloss per problemi di classificazione. Visto che utilizzo il metodo .fit(di skelarn) la funzione di ottimizzazione f1:
 
+```
 def f1(y_true, y_pred):
     y_pred = [1 if x>=.5 else 0 for x in y_pred]
     return '1-F1', 1-f1_score(y_true, y_pred, labels=np.unique(y_pred)), False
 
+```
 
 e per usarla nel codice la devi mettere in due parti:
-•	'metric': ['1-F1']
-•	eval_metric=[lambda y_true, y_pred:[f1(y_true, y_pred)]]
 
+* **'metric': ['1-F1']**
+* **eval_metric=[lambda y_true, y_pred:[f1(y_true, y_pred)]]**
+
+```
 # specify your configurations as a dict
     params = {
         'boosting_type': 'gbdt',
@@ -2900,12 +2953,14 @@ e per usarla nel codice la devi mettere in due parti:
     model.set_params(**params) 
     #valuto solo sul train che non è oversamplato
     model.fit(X_train, y_train,eval_set=[(X_test, y_test)], eval_metric=[lambda y_true, y_pred:[f1(y_true, y_pred)]],early_stopping_rounds=100)
+```
 
 Inoltre mi sono costruito una funzione che mi restituisce quattro grafici sintetici :
+
+![image](https://user-images.githubusercontent.com/18244055/234500720-1fa9d3d9-c6cb-4826-84b7-7ad16e403d2d.png)
  
 
-
-
+```
 def plot_metric(model,y_test, y_test_prob, y_test_pred):
     from sklearn.calibration import CalibratedClassifierCV, calibration_curve
     from sklearn.metrics import accuracy_score, precision_score, roc_auc_score, f1_score, confusion_matrix, roc_curve, recall_score, precision_recall_curve, plot_precision_recall_curve, average_precision_score
@@ -2944,38 +2999,50 @@ def plot_metric(model,y_test, y_test_prob, y_test_pred):
     plt.tight_layout(pad=5)
     plt.show()
     return
+```
 
-Importante :Avendo utilizzato come funzione di ottimizzazione 1-f1 devi mettere qui  lgb.plot_metric(model, metric=’1-F1’, ax=ax0) se utilizzi la logloss metti
+Importante :Avendo utilizzato come funzione di ottimizzazione 1-f1 devi mettere qui  lgb.plot_metric(model, metric=’1-F1’, ax=ax0) se utilizzi la logloss metti:
+```
 lgb.plot_metric(model, metric='binary_logloss', ax=ax0)
+```
+
 Per richiamare la funzione 
+```
 y_test_prob = model.predict_proba(X_test)[:, 1] #probabilità
 y_test_pred = model.predict(X_test) #predizione
  
 plot_metric(model, y_test, y_test_prob, y_test_pred)
-
+```
 model è il modello ed y_test è la variabile target del campione di test.
 
+Per fare Oversampling ho usato la libreria  ![image](https://user-images.githubusercontent.com/18244055/234500977-43554b1b-9131-46c6-be04-2ccaef6be1b0.png)
 
-
-
-Per fare Oversampling ho usato la libreria  
+```
 X_train, X_test, y_train, y_test = train_test_split(df, y, test_size=0.25, random_state=42, stratify = y)
 from imblearn.over_sampling import RandomOverSampler
 ros = RandomOverSampler(random_state=42)
 X_train, y_train = ros.fit_resample(X_train, y_train)
 from collections import Counter
 print('Resampled dataset shape %s' % Counter(y_train))
+```
+![image](https://user-images.githubusercontent.com/18244055/234501111-4f44a9bc-2680-423d-bf2f-c9903989a541.png)
 
  
 Come vedi adesso hai un numero di 1 pari agli 0 .Non ho oversemplato il test ,perché su questo faccio le verifiche.
 Ecco i risultati
- 
+
+![image](https://user-images.githubusercontent.com/18244055/234501205-37ea618f-1065-4bd2-9082-7a08f3346e1e.png)
+
 La prima è la matrice di confusione sul training e la seconda sul test  cosi come glu AUC.Come vedi sul test non ho avuto un miglioramento.
 Ecco i grafici riassuntivi:
 
  
+![image](https://user-images.githubusercontent.com/18244055/234501383-bb1f01a7-d79c-491e-86e0-aded8f85334f.png)
+
 
 Ho fatto una prova con la logloss
+
+```
    # specify your configurations as a dict
     params = {
         'boosting_type': 'gbdt',
@@ -2996,15 +3063,25 @@ Ho fatto una prova con la logloss
     model.set_params(**params) 
     #valuto solo sul train che non è oversamplato
     model.fit(X_train, y_train,eval_set=[(X_test, y_test)],early_stopping_rounds=100)
+```
 
-e nella parte dei grafici ho messo 
+e nella parte dei grafici ho messo : 
+
+```
 lgb.plot_metric(model, metric='binary_logloss', ax=ax0)
-ecco I risultati:
- 
-E’ meno preciso dell F! ,F! è andato meglio ,ed ecco i grafici:
+```
 
+ecco i risultati:
+
+![image](https://user-images.githubusercontent.com/18244055/234501520-b70f9776-0f38-4698-89f2-fa6c10acc879.png)
  
-Ho fatto una prova anche 'class_weight' :'balanced' che fino ad adesso aveva dato i migliori risultati
+E’ meno preciso dell F1 ,F1 è andato meglio ,ed ecco i grafici:
+
+![image](https://user-images.githubusercontent.com/18244055/234501671-ec906ea7-4b61-4f8f-ba27-7ad61e2b1b28.png)
+ 
+Ho fatto una prova anche **'class_weight' :'balanced'** che fino ad adesso aveva dato i migliori risultati
+
+```
   # specify your configurations as a dict
     params = {
         'boosting_type': 'gbdt',
@@ -3026,8 +3103,11 @@ Ho fatto una prova anche 'class_weight' :'balanced' che fino ad adesso aveva dat
     model.set_params(**params) 
     #valuto solo sul train che non è oversamplato
     model.fit(X_train, y_train,eval_set=[(X_test, y_test)],early_stopping_rounds=100)
+```
 
 Ecco l’output:
+
+![image](https://user-images.githubusercontent.com/18244055/234501791-db88bd51-48f3-421b-99aa-8b5722e757e9.png)
  
 Non ha dato un gran risultato in termini di AUC ,Ecco i grafci:
  
