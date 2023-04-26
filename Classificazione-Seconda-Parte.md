@@ -3110,12 +3110,18 @@ Ecco l’output:
 ![image](https://user-images.githubusercontent.com/18244055/234501791-db88bd51-48f3-421b-99aa-8b5722e757e9.png)
  
 Non ha dato un gran risultato in termini di AUC ,Ecco i grafci:
+
+![image](https://user-images.githubusercontent.com/18244055/234504629-fd87407c-13d2-4c55-ae87-b9f20a26f17c.png)
  
-Un’ultima prova che potevo fare era con 'class_weight' :'balanced' e F1 come metrica.
-Undersemplare 
+Un’ultima prova che potevo fare era con **'class_weight' :'balanced'** e **F1** come metrica.
+
+**Undersemplare** 
 Una parte fatta nell’hidden affluent un undersampling degli 0.
 Ti devi carcare la libreria, customizzando l’enviroment:
  
+![image](https://user-images.githubusercontent.com/18244055/234521867-3a6f2956-17ab-48f8-8fb3-db5b8dcdf94f.png)
+
+```
 from imblearn.under_sampling import RandomUnderSampler
 
 def undersampling(train):
@@ -3136,26 +3142,18 @@ def undersampling(train):
     df['TARGET'] = y_imputed_df
 
     return spark.createDataFrame(df)
+```
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-Imbalanced esempio logloss che cresce
+**Imbalanced esempio logloss che cresce**
 Ho fatto un esempio a casa e visto anche una situazione simile riportata su diversi post su Internet.
 Su Apple ho lavorato su :
+
+![image](https://user-images.githubusercontent.com/18244055/234522134-695d5a73-94f4-48ec-ae68-5793d8b1d63c.png)
+
  
 la prima cosa vedo la distribuzione della variabile target in Pandas:
+
+```
 def summary(x):
     result ={
         'n' : x['default payment next month'].count()
@@ -3166,22 +3164,19 @@ ff = df.groupby(['default payment next month']).apply(summary)
 ff["%"] = ff.apply(lambda x:  100*x / x.sum())
 ff = ff.reset_index()
 print(ff)
+```
 
+![image](https://user-images.githubusercontent.com/18244055/234522217-b17b90ee-46d7-49b1-9297-924b826a5a8c.png)
  
 è una variabile target sbilanciata.
 Adesso faccio alcuni esempio utilizzando i due parametri per il controllo dello sbilanciamento:
-•	is_balance = True
-•	sample_pos_weight
-•	class_weight (in questo esempio non lo vedo)
+* **is_balance = True**
+* **sample_pos_weight**
+* **class_weight (in questo esempio non lo vedo)**
 
-Importante: Il parametro  objective='binary' che si utilizza per la classificazione, utilizza come metrica di ottimizzazione di default la logloss.
+**Importante**: Il parametro  **objective='binary'** che si utilizza per la classificazione, utilizza come metrica di ottimizzazione di default la logloss.
 
-
-
-
-
-
-
+```
 Is_balance = True
  #lightGBm balanced
 gbm2 = lgb.LGBMClassifier(
@@ -3200,33 +3195,43 @@ print('fitting...')
 gbm2.fit(X_train, y_train, eval_set=[(X_test, y_test)], early_stopping_rounds=10)
 prob2= gbm2.predict_proba(X_test)[:, 1]
 y_pred2 = gbm2.predict(X_test)
+```
 
 Non avendo messo nessuna metrica di valutazione, utilizzerà di default la logloss.
-la logloss aumenta invece di diminuire aumenta
+
+**la logloss aumenta invece di diminuire aumenta**
+
+![image](https://user-images.githubusercontent.com/18244055/234522962-08fae0ad-f8c8-4bbc-a319-6847754157ae.png)
  
 la matrice di confusione mi da 
 
+```
 cm2 = confusion_matrix(y_test, y_pred2)
 print(cm2)
-
+```
+![image](https://user-images.githubusercontent.com/18244055/234523056-1cdc17c9-ff2a-4b70-a792-0210fc452ea3.png)
 
  
-Inoltre le probabilità restituite sono tutte minori di  <0.5
+**Inoltre le probabilità restituite sono tutte minori di  <0.5**
 
-
-   
+```   
 max_value = X_test['probability_lightGBM_balanced'].max()
 min_value = X_test['probability_lightGBM_balanced'].min()
 print(f'LightGBM  Probabilita lightGBM_balanced: Max probabilita = {max_value} :  Min valore ={min_value}')
-
+```
  
-Provo con  sample_pos_weight 
+Provo con  **sample_pos_weight**
+
+```
 im_check = df['default payment next month'].value_counts()
 print(im_check)
 print(im_check[1]) # mi da i valori della variabili tearget = 1
 print(im_check[0]) # mi da i valori della variabili tearget = 0
+```
 
-sample_pos_weight = numero dei casi negativi/ numero casi positivi
+**sample_pos_weight = numero dei casi negativi/ numero casi positivi**
+
+```
 scale_pos_weight = im_check[0]/im_check[1]
 
 #lightGBm balanced
@@ -3247,15 +3252,21 @@ gbm3 = lgb.LGBMClassifier(
 gbm3.fit(X_train, y_train, eval_set=[(X_test, y_test)], early_stopping_rounds=10)
 prob3= gbm3.predict_proba(X_test)[:, 1]
 y_pred3 = gbm3.predict(X_test)
-
+```
+![image](https://user-images.githubusercontent.com/18244055/234523863-9177f0f7-a270-4d26-8d0e-2d717277b66b.png)
  
 Anche in questo caso la logloss aumenta.La cosa strana sta che le probabilità come prima è sotto lo 0.5
  
+![image](https://user-images.githubusercontent.com/18244055/234524100-7cbe426d-3ac0-42e3-8a30-90e13b837156.png)
 
 ed anche la matrice di confusione di conseguenza 
+
+![image](https://user-images.githubusercontent.com/18244055/234526452-a31f4e72-cf17-4667-a228-58113b7cf6e4.png)
  
 Una risposta al fenomeno la trovo in questo post https://github.com/Microsoft/LightGBM/issues/925:
 Post:Eseguo una classificazione binaria Grid Search CV con sklearn wrapper e le probabilità di previsione del miglior stimatore sono davvero vicine a 0,5 invece che alle due estremità di 0 e 1. Ho usato i seguenti parametri:
+
+```
 gbm = lgb.LGBMClassifier(objective='binary', 
                           n_jobs=-1, 
                           is_unbalance=True, 
@@ -3275,16 +3286,20 @@ gbm = lgb.LGBMClassifier(objective='binary',
                           reg_alpha=0.0,
                           reg_lambda=0.0,
                           subsample=1.0)
+```
 
-Come vedi hai is_unbalanced=True
+Come vedi hai **is_unbalanced=True**
 Post continua:Credo che sia stato causato da alcuni iperparametri, perché l'uso di uno stimatore arbitrario non mostra risultati simili. per esempio. using gbm2 = lgb.LGBMClassifier(boosting_type='gbdt', num_leaves=31, n_estimators=20, Objective='binary', n_jobs=-1, is_unbalance=True) fornisce l'istogramma della probabilità di previsione come questo, che è quello che mi aspettavo :
 
- 
-Il problema però non è  is_balance_true e nello stesso  sample_pos_weight
+![image](https://user-images.githubusercontent.com/18244055/234527868-4f832700-0805-4bd3-bf79-45474a952f76.png)
+
+Il problema però non è  **is_balance_true** e nello stesso  **sample_pos_weight**
 
 Rispsota:Ecco il problema è il leraning_rate e  Stai usando un tasso di apprendimento(learning_rate non troppo basso) di 0,1 questo è un comportamento previsto.
 Adesso per entrambi i casi abbasso il learning_rate lo porto a 0.05
-Metodo is_unbalance = True
+Metodo **is_unbalance = True**
+
+```
 #lightGBm balanced
 gbm2 = lgb.LGBMClassifier(
     is_unbalance = True,
@@ -3303,9 +3318,11 @@ print('fitting...')
 gbm2.fit(X_train, y_train, eval_set=[(X_test, y_test)], early_stopping_rounds=10)
 prob2= gbm2.predict_proba(X_test)[:, 1]
 y_pred2 = gbm2.predict(X_test)
+```
 
-Metodo scale_pos_weight
+Metodo **scale_pos_weight**
 
+```
 #lightGBm balanced
 gbm3 = lgb.LGBMClassifier(
     scale_pos_weight = im_check[0]/im_check[1],
@@ -3326,21 +3343,28 @@ print('fitting...')
 gbm3.fit(X_train, y_train, eval_set=[(X_test, y_test)], early_stopping_rounds=10)
 prob3= gbm3.predict_proba(X_test)[:, 1]
 y_pred3 = gbm3.predict(X_test)
+```
 
+Se vedi adesso per entrambi la log-loss diminuisce:
 
+![image](https://user-images.githubusercontent.com/18244055/234528761-148f02f0-0896-4141-b0c3-17662ea1b5b2.png)
 
-
-
-
-Se vedi adesso per entrambi la log-loss diminuisce
  
-Adesso le probabilità sono salite un pò oltre lo 0.50 ma di poco 
+Adesso le probabilità sono salite un pò oltre lo 0.50 ma di poco :
+
+![image](https://user-images.githubusercontent.com/18244055/234528795-f10e80df-d34f-4d3f-8b11-bf568c3e4fcc.png)
+
  
-Se vedi sono identiche per is_balance e sample_pos_weight
+Se vedi sono identiche per **is_balance** e **sample_pos_weight**
 Anche la matrice di confusione è uguale:
+
+![image](https://user-images.githubusercontent.com/18244055/234528906-93475139-d056-4f4f-bdea-1b88c56ad5fc.png)
+
  
 Però il modello non è un buon modello, ho provato con altri valori del learning_rate ma non adava bene.
-Provato con il metodo di manuel,mettendo class_weight="balanced"
+Provato con il metodo di manuel,mettendo **class_weight="balanced"**
+
+```
 #lightGBm balanced
 gbm3 = lgb.LGBMClassifier(
     class_weight="balanced",
@@ -3360,14 +3384,19 @@ print('fitting...')
 gbm3.fit(X_train, y_train, eval_set=[(X_test, y_test)], early_stopping_rounds=10)
 prob3= gbm3.predict_proba(X_test)[:, 1]
 y_pred3 = gbm3.predict(X_test)
-
+```
 
 Ecco la matrice di confusione
- 
+
+![image](https://user-images.githubusercontent.com/18244055/234529190-0c2e2ca1-220e-464a-9710-966bd5917965.png)
+
 le probabilità sono buone:
+
+![image](https://user-images.githubusercontent.com/18244055/234529229-21d834a5-cb42-4537-9cb4-050fbd4e49be.png)
  
 Nota: nella matrice di confusione come puoi vedere hai degli alti falsi positive come hai sui miei modelli Se provo a fare un mobello senza nessun tipo di bilanciamento
 
+```
 gbm = lgb.LGBMClassifier(
     objective='binary',
     num_leaves=24,
@@ -3384,23 +3413,28 @@ print('fitting...')
 gbm.fit(X_train, y_train, eval_set=[(X_test, y_test)], early_stopping_rounds=10)
 prob= gbm.predict_proba(X_test)[:, 1]
 y_pred = gbm.predict(X_test)
-
+```
 ecco la matrice di confusione:
+
+![image](https://user-images.githubusercontent.com/18244055/234529399-4ac72272-3a16-4be3-a22c-3bd796006e7a.png)
  
 e se metto a confronto di due AUC
 Di quest’ultimo modello hai come AUC:
  
-Del modello con class_weight="balanced" è   più alto.
+![image](https://user-images.githubusercontent.com/18244055/234529612-3ba62ed5-619e-4b37-b099-bbde62a9e8e3.png)
+
+Del modello con class_weight="balanced" è  ![image](https://user-images.githubusercontent.com/18244055/234529694-3a697d73-5650-41d7-9d83-a83b1229115f.png) più alto.
+
 Ho visto però qui devo capire che is_balance e sample_pos_weight sono usati in lightGBM quando ho un dataset sbilanciato ,devo capire come migliorare.Importante le metriche AUC e le altre sono influenzate dal fatto che la variabile target è sbilanciata.
 Quello che devi fare è cambiare la funzione di perdita da binary-log-loss a auc.Per eliminare questa funzione devi mettere nei parametri. Cosi togli al binary-log loss
-metrics ='auc'
 
-
+**metrics ='auc'**
 
 Faccio i due esempi 
-•	is_balance = True
-•	sample_pos_weight
+* **is_balance = True**
+* **sample_pos_weight**
 
+```
 print("Accuracy Modello Base", accuracy_score(y_test, y_pred))
 #lightGBm balanced
 gbm2 = lgb.LGBMClassifier(
@@ -3446,19 +3480,26 @@ print('fitting...')
 gbm3.fit(X_train, y_train, eval_set=[(X_test, y_test)], early_stopping_rounds=10)
 prob3= gbm3.predict_proba(X_test)[:, 1]
 y_pred3 = gbm3.predict(X_test)
+```
 
 se vedi adesso I log non hai più binary-log-loss 
- 
+
+![image](https://user-images.githubusercontent.com/18244055/234530222-d5763858-c2c7-42d8-961c-4d77b8e963ed.png)
 
 Ecco le due matrici di confusione e AUC
+![image](https://user-images.githubusercontent.com/18244055/234530651-31b592ae-f57a-4b44-b6e8-e6f6483102b1.png)
  
 come vedi sono identici in più le probabilità adesso sono buone
- 
+
+![image](https://user-images.githubusercontent.com/18244055/234530608-a6fa9fc6-23a2-4e5b-babe-d6bba36a38d6.png)
+
 vanno da 0.05 a 0.95
 Quando ho usato class_weight="balanced" avevo ottentu come Matrice di confusione ed Auc
  
-Una differenza per ottenere questi risultati non ho dovuto con class_weight="balanced" cambiare metrica auc al posto di binary-log-loss.
-Plotto le probabilita di un modello di base uno con  is_unbalance = True  e uno con  class_weight="balanced" ,non uso sample_pos_weight perché è uguale, ottieni stessi risultati di is_unbalance = True
+Una differenza per ottenere questi risultati non ho dovuto con **class_weight="balanced"** cambiare metrica auc al posto di **binary-log-loss**.
+Plotto le probabilita di un modello di base uno con  **is_unbalance = True**  e uno con  **class_weight="balanced"**,non uso **sample_pos_weight** perché è uguale, ottieni stessi risultati di **is_unbalance = True**
+
+```
 #lightGBm base
 gbm = lgb.LGBMClassifier(
     objective='binary',
@@ -3525,9 +3566,11 @@ prob3= gbm3.predict_proba(X_test)[:, 1]
 y_pred3 = gbm3.predict(X_test)
 
 print("Accuracy Modello is_balanced", accuracy_score(y_test, y_pred3))
+```
 
 Adesso plotto le probabilità
 
+```
 from sklearn.calibration import CalibratedClassifierCV, calibration_curve
 fig, ax = plt.subplots(1, figsize=(12, 6))
 plt.plot([0, 1], [0, 1], '--', color='gray') #ideale
@@ -3538,10 +3581,11 @@ fraction_of_positives, mean_predicted_value = calibration_curve(y_test, prob2, n
 plt.plot(mean_predicted_value, fraction_of_positives, 's-', color='olive',label=' LightGBM is is balance=True’ )
 fraction_of_positives, mean_predicted_value = calibration_curve(y_test, prob3, n_bins=10)
 plt.plot(mean_predicted_value, fraction_of_positives, 's-', color='blue',label=' LightGBM class_weight' )
-
+```
+![image](https://user-images.githubusercontent.com/18244055/234531049-2d611a14-bf2d-4ceb-92c9-9bdf0b9a3c60.png)
 
  
-La base sembra la migliore però come vedi is_balance_True e class_weight sono simili.Fai delle prove ma nel caso di classi sbilanciate usa  is_balance_True.Adesso per avere una probabilità migliore puoi usare delle trasformazioni:
+La base sembra la migliore però come vedi **is_balance_True** e **class_weight** sono simili.Fai delle prove ma nel caso di classi sbilanciate usa  is_balance_True.Adesso per avere una probabilità migliore puoi usare delle trasformazioni.
 
 
 
