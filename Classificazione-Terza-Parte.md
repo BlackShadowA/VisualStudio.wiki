@@ -23,5 +23,63 @@ Ho l’esempio del modello di **Compact**.
 
 La prima cosa da fare è vedere l’incidenza della variabile Target:
 
-
+```
 df = SplitTrainTest.agg(F.mean('label_2m').alias('snap_ratio'))
+
+```
+
+![image](https://user-images.githubusercontent.com/18244055/234573966-a21eea8a-96eb-4e9a-bee1-e7d9ced6d5c5.png)
+
+Hai un’incidenza dell’ **8%.**
+
+Adesso treno il modello e lo applico e mi plotto la probabilità che mi restituisce il modello:
+
+```
+from sklearn.metrics import confusion_matrix,accuracy_score, roc_curve, auc
+import matplotlib.pyplot as plt 
+import numpy as np 
+import matplotlib.lines as mlines
+
+def unnamed_2( SplitTrainTest, model):
+    models = model[0].model
+    df =SplitTrainTest.filter(F.col('train') == 0).drop('train')
+    LABEL ='label_2m'
+    testData = df.toPandas().set_index('customer_key')
+    schema = get_schema(testData)
+    df_test = testData.astype(schema, copy=False)
+    X_test = df_test
+    y_test = X_test.pop(LABEL)
+    lgbm_prob = models.predict_proba(X_test)[:, 1]
+    probs = lgbm_prob
+    from sklearn.calibration import calibration_curve
+    import matplotlib.pyplot as plt
+    fig, ax = plt.subplots()
+    prob_true, prob_pred = calibration_curve(y_test, probs, n_bins=100)
+    plt.plot(prob_true, prob_pred, marker='o', linewidth=1, label='lr')
+    line = mlines.Line2D([0, 1], [0, 1], color='black')
+    transform = ax.transAxes
+    line.set_transform(transform)
+    ax.add_line(line)
+    fig.suptitle('Calibration plot for Telecom data')
+    ax.set_xlabel('Predicted probability')
+    ax.set_ylabel('True probability in each bin')
+    plt.legend(); plt.show()
+    df_test['y_true'] = lgbm_prob
+    df_test['label'] = y_test 
+    df = df_test[['y_true', 'label' ]]
+    return spark.createDataFrame(df)
+
+def get_schema(df):
+    schema = df.dtypes.apply(lambda x: x.name).to_dict()
+    dct2 = {}
+    for c, t in schema.items():
+        if t == 'object':
+            dct2[c] = 'category'
+        else:
+            dct2[c] = t
+    return dct2
+```
+
+![image](https://user-images.githubusercontent.com/18244055/234574204-7adfda05-74a0-46ed-8a3e-13f911ca01b9.png)
+
+
