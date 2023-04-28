@@ -1,1 +1,412 @@
-qq
+# Overfitting
+In generale la prima cosa da fare è lavorare su alcuni parametri che riduco overfitting:
+ 
+![image](https://user-images.githubusercontent.com/18244055/235181925-07aee76d-8979-4be0-8fa5-5b2451266c18.png)
+
+
+Per ridurre overfitting da molti articoli che delle tecnice per ridurlo sono:
+* **CatBoost riduce overfitting** 
+* **Ridurre i numeri di n_estimators(numero di alberi) grazie a early_stopping**
+* **Potresti avere molti dati nel train e pochi nel test**
+* **Migliori parametri (se vedi anche nei parametri di LightGBM ci sono dei parametri per ridurlo)**
+* **Selezionare le features(ridurre le feature) (lo vedi nella sezione selezione migliori features)**
+
+**CatBoost riduce overfiitting**
+Se si verifica un overfitting, CatBoost può interrompere l'allenamento prima di quanto dettato dai parametri dell'allenamento. Ad esempio, può essere interrotto prima che venga costruito il numero di alberi specificato. Questa opzione è impostata nei parametri di partenza.
+
+**Overfitting Detector**
+Un'altra caratteristica interessante di CatBoost è il rilevatore di overfitting integrato. CatBoost può interrompere l'allenamento prima del numero di iterazioni che abbiamo impostato, se rileva un overfitting. ci sono due rilevatori di overfitting implementati in CatBoost
+* Old_type possibili valori
+* * IncToDec
+* * Iter
+
+* Iter è l'equivalente dell'arresto anticipato in cui l'algoritmo attende n iterazioni poiché un miglioramento del valore di perdita di convalida prima di interrompere le iterazioni.
+* Per 'Iter': smette di creare un nuovo albero quando la differenza tra il numero di iterazione corrente e l'ultimo numero di iterazione ottimale è stata maggiore della soglia, puoi impostare la soglia usando il parametro 'od_wait' come od_wait=40.
+
+* IncToDec è più leggermente coinvolto. Prende un percorso leggermente complicato tenendo traccia del miglioramento dell'iterazione della metrica dopo l'iterazione e anche uniforma la progressione utilizzando un approccio simile al livellamento esponenziale e imposta una soglia per interrompere l'allenamento ogni volta che il valore livellato scende al di sotto di esso.
+* Per 'IncToDec': interrompe la creazione di un nuovo albero quando la modifica della metrica di perdita è inferiore a una soglia, puoi specificare la soglia utilizzando il parametro 'od_pval' come od_pval=0.01.
+
+  
+   
+   params = {'loss_function':'Logloss', # objective function
+            'eval_metric':'AUC', # metric
+            'verbose': 10, # output to stdout info about training process every 200 iterations
+            'random_seed': SEED,
+    #'early_stopping_rounds': 200,
+            'cat_features': cat_features,
+            'od_type':'Iter', # overfit detector
+            'od_wait': 40
+            }
+    cbc_1 = CatBoostClassifier(**params)
+    cbc_1.fit(X_train, y_train, 
+              eval_set=[(X_test, y_test)],
+            use_best_model=True, 
+            plot=True)
+
+
+Ho messo 'od_wait': 40
+ 
+Se vedi il log è arrivato fino a 363 Iterazioni ,anche se vedi 360,ben 40 iterazioni dopo che Auc sul test non migliora 323
+Se mettevo 'od_wait': 50
+ 
+Se vedi il log è arrivato fino a 487 Iterazioni,anche se vedi 480,ben 50 iterazioni dopo che Auc sul test non migliora 437.
+Ho notato che se metto 'n_estimators':99999 o 'iterations': 99999 sono uguali in catboost con gli stessi parametri di prima
+
+ 
+
+Crescono tanto i numero di alberi ma dal punto di vista delle performance non migliora molto da 0.731 a 0.734 . Inoltre la creazione dell’albero ci ha messo molto più tempo.
+
+Se printo AUC test e Train
+
+ 
+
+Ho un po’ di overfitting ma contentu.
+
+Se non metti questi parametri ma fai un modello normale
+
+    params = {'loss_function':'Logloss', # objective function
+            'eval_metric':'AUC', # metric
+            'verbose': 200, # output to stdout info about training process every 200 iterations
+            'random_seed': SEED,
+            'cat_features': cat_features,
+            'iterations' : 99999,
+            'early_stopping_rounds':100
+            }
+    cbc_1 = CatBoostClassifier(**params)
+    cbc_1.fit(X_train, y_train, 
+              eval_set=[(X_test, y_test)],
+            use_best_model=True, 
+            plot=True
+            )
+
+Sul log ti da in detector dell’overfitting
+ 
+Questo però non ha stoppato la creazione di nuove iterazioni ma ti dice che hai avuto un overfitting.
+Infatti se faccio auc train e test ho:
+ 
+
+
+
+
+
+Posso utilizzare in CatBoost anche early_stopping
+params = {'loss_function':'Logloss', # objective function
+        'eval_metric':'AUC', # metric
+        'verbose': 10, # output to stdout info about training process every 200 iterations
+        'random_seed': SEED,
+        'early_stopping_rounds': 40,
+        'cat_features': cat_features,
+        }
+cbc_1 = CatBoostClassifier(**params)
+cbc_1.fit(X_train, y_train, # data to train on (required parameters, unless we provide X as a pool object, will be shown below)
+        eval_set=[(X_test, y_test)],
+        use_best_model=True, # True if we don't want to save trees created after iteration with the best validation score
+        plot=True, # True for visualization of the training process (it is not shown in a published kernel - try executing this code)
+
+        )
+
+Ho messo 40 vuol dire che stoppa la crescita dell’albero se sul test set non aumentano le prestazione dopo 40 iterazioni
+ 
+Come vedi la migliore iterazione è la 323 si è fermato dopo 40 iterazioni in cui non è migliorato AUC sul test set
+
+Questo si legge:
+ 
+Ho dalla 320 alla 330 iterazione la migliore è la 323.
+
+
+
+
+
+
+
+
+
+
+Ridurre i numeri di n_estimators(numero di alberi) grazie a early_stopping
+L’early_stopping è un approccio per addestrare modelli complessi di machine learning per evitare l'overfitting.Funziona monitorando le prestazioni del modello in fase di training su un set di dati di test separato e interrompendo la procedura di training una volta che le prestazioni sul set di dati di test non sono migliorate dopo un numero fisso di iterazioni di training.
+Evita l'overfitting tentando di selezionare automaticamente il punto di flesso in cui le prestazioni sul set di dati di test iniziano a diminuire mentre le prestazioni sul set di dati di addestramento continuano a migliorare quando il modello inizia a overfittare.
+La misura della performance può essere la funzione di perdita che viene ottimizzata per addestrare il modello (come la perdita logaritmica) o una metrica esterna di interesse per il problema in generale (come l'accuratezza della classificazione).
+" early_stopping " si riferisce all'arresto del processo di addestramento se le prestazioni del modello su un determinato set di convalida non migliorano per diverse iterazioni consecutive, mettento early_stopping_rounds=100 se per 100 iterazioni consecutive la metrica sul validation set non migliora si stoppa la costruzione di ulteriori alberi
+
+ciò vuol dire che se non aumenta la performance della metrica che hai messo nel validation set dopo ulteriori 100 alberi si ferma 
+ 
+In effetti se vedi il log la mifgliore performace l’ho avurto alla 5.169 iterazione è andato avanti per altre 100 iterazioni, non si è migliorato è si è stoppato.
+Come vedi anche dal grafico 
+ 
+Si è fermato a 5.169.
+
+
+
+
+
+Potresti avere molti dati nel train e pochi nel test
+Di solito quell oche faccio è prendere il train set l’75% dei dati e il test set il 25%
+X_train, X_test, y_train, y_test = train_test_split(df, y, test_size=0.25, random_state=42, stratify = y)
+
+ 
+Ho avuto un AUC del 70.3%
+Ho provatoa fare 50 e 50 percento training set e test set
+X_train, X_test, y_train, y_test = train_test_split(df, y, test_size=0.50, random_state=42, stratify = y)
+
+Ho ottenuto come AUC :73.6% sul test set
+ 
+
+
+
+
+
+
+
+Migliori parametri 
+Vediamo un esempio in cui utilizzi iperopt e si elimina overfitting .E’ un esempio completo di Classificazione con lightGBM:
+qui hai il git:https://github.com/Rakeshsuku/Medium-Blog/blob/master/Tree_SHAP_UCI_Credit_Card_Default.ipynb
+La prima cosa che faccio è caricare il Dataset ,importante carica già i tipi delle colonne:
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+import seaborn as sns
+from hyper opt import hp, fmin, tpe, rand, pyll, STATUS_OK, STATUS_FAIL, Trials, space_eval
+from sklearn.metrics import roc_auc_score
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import LabelEncoder
+import lightgbm as lgb
+import shap
+import math
+import gc
+import matplotlib.pyplot as plt
+import warnings
+warnings.filterwarnings('ignore')
+
+cat_vars = ['SEX', 'EDUCATION', 'MARRIAGE'] + ['PAY_'+str(x) for x in [0, 2, 3, 4, 5, 6]]
+int_vars = ['AGE','default payment next month']
+float_vars = ['LIMIT_BAL'] + ['BILL_AMT'+str(x) for x in range(1, 7)] + ['PAY_AMT'+str(x) for x in range(1, 7)]
+dtypes = {col : 'category' for col in cat_vars}
+for col in int_vars:
+    dtypes[col] = 'int32'
+for col in float_vars:
+    dtypes[col] = 'float32'
+
+df = pd.read_excel('/Users/GaetanoMauro/Downloads/default of credit card clients.xls', header=[1], index_col=None, dtype=dtypes)
+df.drop(columns= ['ID'], inplace= True)
+
+ 
+Prima cosa plotto la variabile target
+# Distribution of the Target variable.
+sns.countplot(df['default payment next month'])
+plt.savefig("target.png")
+plt.show()
+
+ 
+Vedo se ci sono variabili con missing:
+
+print(df.info())
+
+
+ 
+
+Non ci sono missing.Importante come vedi mette le variabili categoriche come tipo category per lightGBM
+Adesso plottiamo prima le variabili categoriche vs la variabile target
+def trim_axs(axs, N):
+    """little helper to massage the axs list to have correct length..."""
+    axs = axs.flat
+    for ax in axs[N:]:
+        ax.remove()
+    return axs[:N]
+
+cat_vars = [var for var in cat_vars if var !=  'default payment next month']
+ncols = 3
+nrows = int(math.ceil(len(cat_vars)/ncols))
+f, axs = plt.subplots(nrows, ncols, figsize=(15, 4*nrows), constrained_layout=True)
+axs = trim_axs(axs, len(cat_vars))
+f.suptitle('Catagorical Variables')
+for ax, var in zip(axs, cat_vars):
+    sns.countplot(df['default payment next month'], hue=df[var], ax=ax)
+    ax.set_title(var)
+plt.savefig("category.png")
+plt.show()
+
+
+ 
+
+Importante come vedi hai delle variabili categoriche le PAY_O ,PAY_” eccetera che assumono valori negativi
+In base alla documentazione di LightGBM nel collegamento sottostante, il parametro categorical_feature (per le funzionalità categoriche) afferma che "Tutti i valori negativi nelle funzionalità categoriche verranno trattati come valori mancanti".
+Una cosa importe Vediamo che le colonne PAY_* hanno valori che vanno da -2 a 8. Poiché lightgbm considera tutti i valori negativi come valori mancanti, aggiungiamo 3 a questi valori per rendere l'intervallo da 1 a 11.
+for col in ['PAY_'+str(x) for x in [0, 2, 3, 4, 5, 6]]:
+    df[col] = (df[col].astype('int') + 3).astype('category')
+df.head()
+
+e adesso riplotto ,cioè alla fine ho sommato +3 ai valori delle variabili
+def trim_axs(axs, N):
+    """little helper to massage the axs list to have correct length..."""
+    axs = axs.flat
+    for ax in axs[N:]:
+        ax.remove()
+    return axs[:N]
+
+cat_vars = [var for var in cat_vars if var !=  'default payment next month']
+ncols = 3
+nrows = int(math.ceil(len(cat_vars)/ncols))
+f, axs = plt.subplots(nrows, ncols, figsize=(15, 4*nrows), constrained_layout=True)
+axs = trim_axs(axs, len(cat_vars))
+f.suptitle('Catagorical Variables')
+for ax, var in zip(axs, cat_vars):
+    sns.countplot(df['default payment next month'], hue=df[var], ax=ax)
+    ax.set_title(var)
+plt.savefig("category2.png")
+plt.show()
+
+ 
+come vedi adesso per la variabili PAY_0 ecc non ho valori negative.
+Se avessi voluto rimappare le varibili categoriche con dei valori si usa map
+X_test_disp = X_test.copy()
+X_test_disp.SEX = X_test_disp.SEX.map({1: 'M', 2: 'F'})
+X_test_disp.EDUCATION = X_test_disp.EDUCATION.map({1: 'Grad School', 2: 'University', 3: 'High School', 4: 'Others', 5: 'Unk_5', 6: 'Unk_6', 0: 'Unk_0'})
+X_test_disp.MARRIAGE = X_test_disp.MARRIAGE.map({1: 'Married', 2: 'Single', 3: 'Others', 0: 'Unk_0'})
+for var in ['PAY_'+str(x) for x in [0, 2, 3, 4, 5, 6]]:
+    X_test_disp[var] = X_test_disp[var].map({2: 'Paid', 4: '1 mnth', 5: '2 mnths', 6: '3 mnths', 7: '4 mnths', 8: '5 mnths', 9: '6 mnths',
+                                             10: '7 mnths', 11: '8 mnths', 3: 'Unk_0', 1: 'Unk_-1', 2: 'Unk_-2'})
+
+Adesso vediamo le variabili continue:
+def trim_axs(axs, N):
+    """little helper to massage the axs list to have correct length..."""
+    axs = axs.flat
+    for ax in axs[N:]:
+        ax.remove()
+    return axs[:N]
+num_vars = int_vars + float_vars
+
+ncols = 3
+nrows = int(math.ceil(len(num_vars)/ncols))
+f, axs = plt.subplots(nrows, ncols, figsize=(15, 3*nrows), constrained_layout=True)
+axs = trim_axs(axs, len(num_vars))
+f.suptitle('Numerical Variables')
+for ax, var in zip(axs, num_vars):
+    for val in df['default payment next month'].unique():
+        sns.kdeplot(df.loc[df['default payment next month'] == val, var], shade=True, ax=ax, label=val);
+    ax.set_title(var)
+plt.savefig("numeriche.png")
+plt.show()
+
+ 
+
+
+Adesso si fa prima un modello lightGBM di base.Dividiamo in train e test
+y = df['default payment next month']
+df = df.drop('default payment next month',axis=1)
+X_train, X_test, y_train, y_test = train_test_split(df, y, test_size=0.25, random_state=42, stratify = y)
+dtrain = lgb.Dataset(X_train, label=y_train, categorical_feature='auto')
+dtest = lgb.Dataset(X_test, label=y_test, categorical_feature='auto')
+# specify your configurations as a dict
+params = {
+    'boosting_type': 'gbdt',
+    'objective': 'binary',
+    'metric': 'auc',
+    'num_leaves': 31,
+    'learning_rate': 0.05,
+    'feature_fraction': 0.9,
+    'bagging_fraction': 0.8,
+    'bagging_freq': 5,
+    'verbose': 0,
+    'lambda_l1': 1,
+    'lambda_l2': 1,
+    'seed': 100
+}
+gbm = lgb.train(params,
+                dtrain,
+                num_boost_round=100,
+                verbose_eval=100,
+                valid_sets=[dtest, dtrain],  # eval training data
+                )
+
+y_pred = gbm.predict(X_test)
+print(f'AUC ROC for the baseline model: {roc_auc_score(y_test, y_pred)}')
+Importante come vedi forse è più veloce nell’esecuzione mette il train ed il test in un format lightGbm.
+ 
+Come vedi c’è un po’ di overfitting.
+Adesso vediamo le vriabili più importanti:
+f, axs = plt.subplots(1, 2, figsize=(18, 5))
+lgb.plot_importance(gbm, importance_type='gain', title='Feature Importance(gain)', ax=axs[0])
+lgb.plot_importance(gbm, importance_type='split', title='Feature Importance(split)', ax=axs[1])
+plt.savefig("variabili_piu_importanti.png")
+plt.show()
+
+ 
+
+
+Adesso applichiamo hiperopt per scegliere i migliori parametri
+Ecco la parte degli iperopt e dopo il migliori paramtri vengono applicati al modello lgtgbm
+
+space4lgb = {
+    'learning_rate': hp.uniform('learning_rate', 0.0001, 0.5),
+    'num_leaves': pyll.scope.int(pyll.scope.maximum(hp.qlognormal('num_leaves', 4.5, 1, 1), 2)),
+    'bagging_fraction': hp.uniform('bagging_fraction', 0.5, 1),
+    'feature_fraction': hp.uniform('feature_fraction', 0.5, 1),
+    'feature_fraction_bynode': hp.uniform('feature_fraction_bynode', 0.5, 1),
+    'min_data_in_leaf': pyll.scope.int(pyll.scope.maximum(hp.qlognormal('min_data_in_leaf', 4.5, 1, 1), 3)),
+    'max_cat_to_onehot': pyll.scope.int(hp.quniform('max_cat_to_onehot', 4, 10, 1)),
+    'lambda_l1': hp.lognormal('lambda_l1', 3, 2),
+    'lambda_l2': hp.lognormal('lambda_l2', 3, 2),
+    'max_bin': pyll.scope.int(pyll.scope.maximum(hp.qlognormal('max_bin', 6.5, 1, 1), 10)),
+}
+pyll.stochastic.sample(space4lgb)
+
+default_params = {'boosting_type': 'gbdt',
+                  'objective': 'binary',
+                  'num_boost_round': 100,
+                  'metric': 'auc',
+                  'categorical_feature': 'auto',
+                  'valid_sets': None,
+                  'bagging_seed': 100,
+                  'verbose': 0,
+                  'seed': 100
+                  }
+
+def hyperopt_lgb_train(params):
+    params = {**default_params, **params}
+    num_boost_round = params.pop('num_boost_round')
+    valid_sets = params.pop('valid_sets')
+    bst = lgb.train(params, dtrain, num_boost_round, valid_sets = valid_sets)
+    return_dict = {'loss': -roc_auc_score(y_test, bst.predict(X_test)),
+                   'status': STATUS_OK
+                   }
+    print(return_dict)
+    return return_dict
+
+hyperopt_lgb_train(pyll.stochastic.sample(space4lgb))
+
+trials = Trials()
+best = fmin(hyperopt_lgb_train, space4lgb, algo=tpe.suggest, max_evals=3000, trials=trials)
+
+# applico i migliori parametri ad un modello lightgbm
+# i paramtri di default non cambiano
+
+default_params = {'boosting_type': 'gbdt',
+                  'objective': 'binary',
+                  'num_boost_round': 100,
+                  'metric': 'auc',
+                  'categorical_feature': 'auto',
+                  'valid_sets': None,
+                  'bagging_seed': 100,
+                  'verbose': 0,
+                  'seed': 100
+                  }
+params = {**default_params, **space_eval(space4lgb, best)}
+del params['valid_sets'], params['num_boost_round']
+print(params)
+## Retraining the lgb model with best parameters:
+gbm = lgb.train(params,
+                dtrain,
+                num_boost_round=1000,
+                verbose_eval=10,
+                valid_names=['eval', 'train'],
+                valid_sets=[dtest, dtrain],  # eval training data
+                early_stopping_rounds = 50
+                )
+
+y_pred = gbm.predict(X_test)
+print(f'AUC ROC for the baseline model: {roc_auc_score(y_test, y_pred)}')
+
+Questi sono i migliori parametri scelti più quelli base
+ 
+ 
+Come vedi si è abbassato AUC del train e alzato un pochino quello del Test da 0.77 a 0.78
