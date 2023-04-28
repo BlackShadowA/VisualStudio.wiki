@@ -27,7 +27,7 @@ Un'altra caratteristica interessante di CatBoost è il rilevatore di overfitting
 * Per 'IncToDec': interrompe la creazione di un nuovo albero quando la modifica della metrica di perdita è inferiore a una soglia, puoi specificare la soglia utilizzando il parametro 'od_pval' come od_pval=0.01.
 
   
-   
+``` 
    params = {'loss_function':'Logloss', # objective function
             'eval_metric':'AUC', # metric
             'verbose': 10, # output to stdout info about training process every 200 iterations
@@ -42,25 +42,31 @@ Un'altra caratteristica interessante di CatBoost è il rilevatore di overfitting
               eval_set=[(X_test, y_test)],
             use_best_model=True, 
             plot=True)
-
+```
 
 Ho messo 'od_wait': 40
  
+![image](https://user-images.githubusercontent.com/18244055/235183158-2b356b5f-00a4-471c-95a4-b17ddd46bc99.png)
+
 Se vedi il log è arrivato fino a 363 Iterazioni ,anche se vedi 360,ben 40 iterazioni dopo che Auc sul test non migliora 323
 Se mettevo 'od_wait': 50
+
+![image](https://user-images.githubusercontent.com/18244055/235183202-d1ec6397-84da-4c5e-9210-ddbe4b3260c8.png)
  
 Se vedi il log è arrivato fino a 487 Iterazioni,anche se vedi 480,ben 50 iterazioni dopo che Auc sul test non migliora 437.
 Ho notato che se metto 'n_estimators':99999 o 'iterations': 99999 sono uguali in catboost con gli stessi parametri di prima
 
+![image](https://user-images.githubusercontent.com/18244055/235183256-6bbfd851-df24-401e-adcd-183a5ebc6951.png)
  
 
 Crescono tanto i numero di alberi ma dal punto di vista delle performance non migliora molto da 0.731 a 0.734 . Inoltre la creazione dell’albero ci ha messo molto più tempo.
 
 Se printo AUC test e Train
 
- 
+![image](https://user-images.githubusercontent.com/18244055/235183303-e6c9aa29-af90-4179-b292-7c88b133aa12.png)
 
-Ho un po’ di overfitting ma contentu.
+
+Ho un po’ di overfitting ma contento.
 
 Se non metti questi parametri ma fai un modello normale
 
