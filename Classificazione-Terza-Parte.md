@@ -303,4 +303,57 @@ def correzione(prob, incidenza_2):
 
 Come prima mi sono fatto restituire per ogni record la probabilità corretta:
 
+![image](https://user-images.githubusercontent.com/18244055/235070413-bb75322f-09e2-4e17-82b7-e25c99126734.png)
+
+Se faccio la media della **'lgb_proba_cali'**
+
+![image](https://user-images.githubusercontent.com/18244055/235071476-0e092ef4-11c8-45f1-b192-66f0c04158a6.png)
+
+È più bassa della probabilità vera.
+
+Adesso Applico la **calibrazione isotomica**
+
+```
+from sklearn.metrics import confusion_matrix,accuracy_score, roc_curve, auc
+import matplotlib.pyplot as plt 
+import numpy as np 
+import matplotlib.lines as mlines
+from sklearn.isotonic import    IsotonicRegression as IR
+from sklearn.calibration import calibration_curve
+
+def unnamed_2_1_1( correzione):
+    LABEL ='label'
+    df = correzione.toPandas()
+    y_test = df.pop(LABEL)
+    lgbm_prob = df.pop('lgb_proba_cali')
+    ir = IR( out_of_bounds = 'clip' )
+    ir.fit( lgbm_prob, y_test )
+    p_calib = ir.transform( lgbm_prob)
+    # plot calibrazione
+    calib(y_test, p_calib, 1000, "Plot Probability calibrated")
+    plt.show()
+    df['y_true'] = lgbm_prob
+    df['y_true_calibr'] = p_calib
+    df['label'] = y_test 
+    df_test_last = df[['y_true','y_true_calibr','label']]
+```
+
+Se guardi il grafico 
+
+![image](https://user-images.githubusercontent.com/18244055/235071728-4854efb0-2df3-4192-a79d-66c57cc555a8.png)
+
+Non è perfettamente sulla riga ottimale. Ma se cacolo l’incidenza:
+
+```
+df = unnamed_2_1_1.agg(F.mean('label').alias('means_label'), 
+                        F.mean('y_true').alias('y_true'), 
+                        F.mean('y_true_calibr').alias('y_true_calibr'))
+
+```
+![image](https://user-images.githubusercontent.com/18244055/235072086-95a79cbd-69ec-4754-b870-f895ba8f836c.png)
+
+Come vedi è uguale.
+
+## Calibrazione della probabilità per classi sbilanciate.
+
 
