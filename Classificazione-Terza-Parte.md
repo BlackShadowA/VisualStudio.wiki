@@ -465,6 +465,113 @@ df_submission['is_duplicate'] = df_submission['is_duplicate'].map(recalibrate_pr
 Qui hai una libreria per la calibtrazione:
 https://pythonrepo.com/repo/uncertainty-toolbox-uncertainty-toolbox-python-deep-learning
 
+**Prediction & Calibration Techniques to Optimize Performance of Machine Learning Models**
+https://towardsdatascience.com/calibration-techniques-of-machine-learning-models-d4f1a9c7a9cf
+Calibrazione è una tecnica di post-elaborazione per migliorare la distribuzione degli errori di un modello predittivo.
+La valutazione dei modelli di machine learning (ML) è un passaggio cruciale prima della distribuzione. Pertanto, è essenziale passare attraverso un'analisi comportamentale di un modello ML. In molte applicazioni della vita reale, oltre all'errore medio del modello, è anche importante sapere come viene distribuito questo errore e quanto bene vengono effettuate le stime di probabilità. In base alla mia esperienza, molte tecniche ML attuali sono buone nei risultati complessivi ma hanno una cattiva valutazione della distribuzione dell'errore. Discuterò le tecniche di calibrazione comuni e le misure di calibrazione utilizzando la classificazione.
+Dal contesto scientifico, l'obiettivo principale dei metodi ML è costruire un'ipotesi (modello) da un dato set di dati. Dopo il processo di apprendimento, la qualità dell'ipotesi deve essere valutata nel modo più preciso possibile.
+Le misure comuni sono l'accuratezza (l'inverso dell'errore), la misura f o la media macro per il modello basato sulla classificazione. Nella classificazione probabilistica, oltre alla percentuale di istanze correttamente classificate, vengono utilizzate altre misure come logloss, errore quadratico medio (MSE) (o punteggio di Brier) o area sotto la curva ROC (AUROC). Se le uscite non sono binarie ma sono numeri mobili compresi tra 0 e 1, i punteggi possono essere utilizzati per la classifica. Ma i numeri fluttuanti tra 0 e 1 portano a probabilità, e come facciamo a sapere se possiamo fidarci di loro come probabilità?
+Perché abbiamo bisogno del classificatore calibrata:
+Vogliamo un buon classificatore per identificare tra veri positivi e veri negativi. Tratteremo qui i dati dei clienti delle telecomunicazioni; quindi nell'analisi "Churn" ci aspetteremmo che il classificatore attivi un flag tra "Churn" e "NoChurn", che ci consente di calibrare la sensibilità di questo modello regolando la soglia. Ciò significa che, se il classificatore è in grado di rilevare il 90% di possibilità di "abbandono", le aziende dovrebbero vederlo come una vera etichetta. Inoltre, la maggior parte dei dati relativi alla classificazione è fortemente sbilanciata laddove il numero di "Churn" è molto inferiore a "NoChurn". Quindi, potremmo voler ricampionare i dati per bilanciarli, e in questo modo potremmo indurre qualche distorsione al nostro modello rendendolo troppo aggressivo.
+
+
+**Binary Classification**
+
+Quando abbiamo a che fare con due problemi di classificazione delle classi possiamo sempre etichettare una classe come positiva e l'altra come classe negativa. Il test set è composto da P positivi e N esempi negativi. Un classificatore assegna una classe a ciascuno di essi, ma alcuni dei compiti sono sbagliati. Per valutare i risultati della classificazione contiamo il numero di veri positivi (TP), veri negativi (TN), falsi positivi (FP) (in realtà negativi, ma classificati come positivi) e falsi negativi (FN) (in realtà positivi, ma classificati come negativi ) esempi. Tieni conto:
+
+![image](https://user-images.githubusercontent.com/18244055/235122906-3ac3e6fd-4091-4d2a-bd15-8a3e71fb44ba.png)
+
+
+Il classificatore ha assegnato gli esempi TP + FP alla classe positiva e gli esempi TN + FN alla classe negativa. Definiamo alcune misure ben note e ampiamente utilizzate:
+
+![image](https://user-images.githubusercontent.com/18244055/235122974-7d0b2b71-dcfb-4575-b4c6-afd7536e1bd1.png)
+
+Precision e Accuracy sono spesso utilizzate per misurare la qualità di classificazione dei classificatori binari. Si possono definire anche diverse altre misure utilizzate per scopi speciali. Li descriviamo nelle sezioni seguenti
+Probabilistic classifiers:
+Un classificatore probabilistico è una funzione f : X → [0, 1] che mappa ogni esempio x su un numero reale f(x). Normalmente si seleziona una soglia t per la quale gli esempi in cui f(x) ≥ t sono considerati positivi e gli altri sono considerati negativi. Ciò implica che ogni coppia di classificatore probabilistico e soglia t definisce un classificatore binario. Le misure definite nel paragrafo precedente possono quindi essere utilizzate anche per i classificatori probabilistici, ma sono sempre una funzione della soglia t. Si noti che TP(t) e FP(t) sono sempre funzioni discendenti monotone. Per un insieme di esempi finito, sono graduali, non continui. Variando t otteniamo una famiglia di classificatori binari.
+
+**Logistic Regression**
+
+L'utilizzo dell'algoritmo ML e della variabile dipendente qui churn 1 o churn 0 è categorico. Il modello addestrato può essere utilizzato per prevedere se un cliente ha abbandonato o meno sul set di dati di test. I risultati vengono salvati in "prediction_test" e successivamente il punteggio di precisione viene misurato e stampato.
+
+```
+lr_model = LogisticRegression(solver='lbfgs').fit(X_train, y_train)
+lr_prediction = lr_model.predict_proba(X_test)
+prediction_test = lr_model.predict(X_test)
+lr_pred = lr_model.predict(X_test)
+print(classification_report(y_test, prediction_test))
+```
+
+![image](https://user-images.githubusercontent.com/18244055/235123171-6d6a05d3-ee09-4e98-9e06-db8c821c8762.png)
+
+* Su 557 punti della prima classe (NoChurn) il modello è riuscito ad identificare correttamente 502
+* Su 147 punti nella classe 1, il modello ne prevedeva 77 correttamente
+* Su 704 totali, il modello ne prevedeva 579 correttamente.
+
+![image](https://user-images.githubusercontent.com/18244055/235123280-938bdb75-de69-453c-b41a-8b65d08f15ef.png)
+
+
+L’accuracy è dell'82% (precisamente 82,24%). Tuttavia, potrebbe non essere la misura **giusta considerando che i dati sono distorti e la classe target non è bilanciata.** Quindi, esaminiamo la  **Precision, Recall, F-score.**
+La matrice di confusione mostra chiaramente le prestazioni del modello suddivise in veri positivi, veri negativi, falsi positivi e falsi negativi.
+* La **precision** è la capacità di un classificatore di non etichettare un'istanza positiva che in realtà è negativa. Per ogni classe, è definito come il rapporto tra i veri positivi e la somma di veri e falsi positivi.
+* La **recall** è la capacità di un classificatore di trovare tutte le istanze positive. Per ogni classe, è definito come il rapporto tra i veri positivi e la somma dei veri positivi e dei falsi negativi.
+* **F1-score** è una media armonica ponderata di precisione e richiamo tale che il punteggio migliore è 1,0 e il peggiore è 0,0.
+
+```
+y_scores=lr_prediction
+prec, rec, tre = precision_recall_curve(y_test, y_scores[:,1], )
+def plot_prec_recall_vs_tresh(precisions, recalls, thresholds):
+ fig, ax = plt.subplots(figsize=(10,6))
+ plt.plot(thresholds, precisions[:-1], “r — “, label=”Precisions”)
+ plt.plot(thresholds, recalls[:-1], “#424242”, label=”Recalls”)
+ plt.ylabel(“Level of Precision and Recall”, fontsize=12)
+ plt.title(“Precision and Recall Scores as a function of the decision threshold”, fontsize=12)
+ plt.xlabel(‘Thresholds’, fontsize=12)
+ plt.legend(loc=”best”, fontsize=12)
+ plt.ylim([0,1])
+ plt.axvline(x=0.47, linewidth=3, color=”#0B3861")
+ 
+plot_prec_recall_vs_tresh(prec, rec, tre)
+plt.show()
+```
+
+![image](https://user-images.githubusercontent.com/18244055/235125972-8e7bdae9-fe20-484d-841a-24707e2f1449.png)
+
+La precision (58%) e il recall (52%) per le previsioni nella classe positiva ("Churn") sono relativamente basse. L'area sopra il punto di intersezione è l'area di buone prestazioni. L'altra area sottostante è l'area di scarso rendimento. In linea di principio, questo tipo di calibrazione potrebbe produrre più errori. Infatti, di solito è il caso in cui si vuole ottenere un modello utile per problemi con distribuzione di classi molto sbilanciata, cioè la classe minoritaria ha pochissimi esempi.
+
+
+**AUROC curve:**
+
+Un modo più visivo per misurare le prestazioni di un classificatore binario è l'area sotto la curva della caratteristica operativa del ricevitore (AUROC). Racconta quanto il modello è in grado di distinguere tra Churn e NoChurn.
+
+```
+lr_prediction = lr_model.predict_proba(X_test)
+skplt.metrics.plot_roc(y_test, lr_prediction)
+```
+
+![image](https://user-images.githubusercontent.com/18244055/235127064-7d2e325b-1a73-4d99-a796-347fe0ad9f88.png)
+
+La media macro calcola la metrica in modo indipendente per ciascuna classe e quindi prende la media (quindi trattando tutte le classi allo stesso modo), mentre una media micro aggrega i contributi di tutte le classi per calcolare la metrica media. Se vogliamo sapere come si comporta complessivamente il sistema in tutti i set di dati, consideriamo la macro media. Non dovremmo prendere alcuna decisione specifica con questa media. D'altra parte, la micro-media è una misura utile quando il nostro set di dati varia in termini di dimensioni.
+Quindi, vediamo qui che le curve ROC non mostrano esplicitamente la differenza tra casi bilanciati e sbilanciati. Inoltre, i punteggi AUROC sono inadeguati per valutare le prestazioni di recupero precoce soprattutto quando le curve si incrociano.
+Verificheremo con RandomForest Classifier; tuttavia, non entreremo di nuovo nei dettagli. Un insieme simile di processi come la regressione logistica può essere eseguito per confrontare.
+
+**Random Forest Classifier:**
+
+Allo stesso modo, addestra un modello di random forest e prevede sul set di convalida.
+
+```
+rf_model = RandomForestClassifier(random_state=101, n_estimators=100).fit(X_train, y_train)
+rf_prediction = rf_model.predict_proba(X_test)
+rf_model.score(X_test, y_test)
+
+0.7798295454545454
+```
+
+**Probabilistic Calibration (PC):**
+
+Il PC accompagna ogni previsione con una stima di probabilità. Se prevediamo di essere sicuri al 99%, e se abbiamo ragione solo il 50% delle volte, questo non è calibrato perché la nostra stima era troppo ottimistica. Allo stesso modo, se prevediamo che siamo sicuri solo al 60% e abbiamo ragione l'80% delle volte, questo non è calibrato perché la nostra stima era troppo pessimistica. In entrambi i casi, il valore atteso del numero o della proporzione di ipotesi corrette (in questo caso la probabilità o la valutazione di confidenza) non corrisponde al valore effettivo. La calibrazione è quindi definita come il grado di approssimazione delle probabilità previste rispetto alle probabilità effettive. Precision e calibrazione, sebbene dipendenti, sono cose molto diverse.
+Qui abbiamo le probabilità di classe e le etichette per calcolare i bin per il grafico di calibrazione.
+
 
 
 
