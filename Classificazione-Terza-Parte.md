@@ -679,6 +679,93 @@ def unnamed(modelnoloans):
 ![image](https://user-images.githubusercontent.com/18244055/235131645-ea43fe2d-3e0b-4f38-97db-e8dc62d1e5c0.png) 
 ![image](https://user-images.githubusercontent.com/18244055/235131680-380f7bdb-718a-4770-95e7-798c142b162e.png)
 
+La nuova probabilità tranne 1 caso non va da 0 a 100 
+
+![image](https://user-images.githubusercontent.com/18244055/235140049-4e7340be-79d3-497d-a462-d63d748baf1a.png)
+
+Adesso su questa fai i percentili è puoi dire
+
+![image](https://user-images.githubusercontent.com/18244055/235140095-f2350383-dcac-41c6-ae23-28767102b65b.png)
+
+0.33 andrà nel percentile 99 che hai una probabilita del 33% di fare un prestito.
+
+**Devi fare cosi fai i percentili e poi fare la media per ogni percentile**
+
+![image](https://user-images.githubusercontent.com/18244055/235140196-82f2160e-3e30-4c6a-ad10-3e9fc8b051ce.png)
+
+Il 99 percentile ti dice che mediamente hai 1% ,se chiami 100 persone fai 1 prestito.
+
+Qui hai tutto il codice di Renzo:
+
+```
+from sklearn.metrics import confusion_matrix,accuracy_score, roc_curve, auc, precision_recall_curve, f1_score
+import matplotlib.pyplot as plt 
+import numpy as np 
+import pandas as pd
+import seaborn as sns
+sns.set_style("white")
+from sklearn.isotonic import    IsotonicRegression as IR
+from matplotlib import pyplot
+import matplotlib.lines as mlines
+from sklearn.calibration import calibration_curve
+
+def probabilita(TrainModel, Splittraintest):
+    models = TrainModel[0].model
+    df =Splittraintest.filter(F.col('train') == 0).drop('train')
+    LABEL ='label'
+
+    testData = df.toPandas().set_index('customer_key')
+    schema = get_schema(testData)
+    df_test = testData.astype(schema, copy=False)
+    X_test = df_test
+    y_test = X_test.pop(LABEL)
+    lgbm_prob = models.predict_proba(X_test)[:, 1]
+    # Calibrazione
+    ir = IR( out_of_bounds = 'clip' )
+    ir.fit( lgbm_prob, y_test )
+    p_calib = ir.transform( lgbm_prob )
+    # plot calibrazione
+    calib(y_test, p_calib, 1000, "Plot Unc. Prob.")
+    plt.show()
+    df_test['y_true'] = lgbm_prob
+    df_test['y_true_calibr'] = p_calib
+    df_test['label'] = y_test 
+    df_test_last = df_test[['y_true','y_true_calibr','label']]
+
+   
+    return spark.createDataFrame(df_test_last.reset_index())
+
+def get_schema(df):
+    schema = df.dtypes.apply(lambda x: x.name).to_dict()
+    dct2 = {}
+    for c, t in schema.items():
+        if t == 'object':
+            dct2[c] = 'category'
+        else:
+            dct2[c] = t
+    return dct2
+
+def calib(y, x, nb, tit_cal):
+
+     fig, ax = pyplot.subplots()
+     # reference line, legends, and axis labels
+     line = mlines.Line2D([0, 1], [0, 1], color='black')
+     transform = ax.transAxes
+     line.set_transform(transform)
+     ax.add_line(line)
+     fig.suptitle(tit_cal)
+     ax.set_xlabel('Predicted probability')
+     ax.set_ylabel('True probability in each bin')
+
+     obs, pred=calibration_curve(y,x, normalize=False, n_bins=nb)
+     pyplot.plot(pred, obs, linewidth=0, marker='.')
+     pyplot.show()
+     pyplot.legend()
+```
+
+
+
+
 
 
 
