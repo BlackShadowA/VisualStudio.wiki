@@ -243,6 +243,7 @@ for col in ['PAY_'+str(x) for x in [0, 2, 3, 4, 5, 6]]:
 df.head()
 ```
 e adesso riplotto ,cioè alla fine ho sommato +3 ai valori delle variabili
+
 ```
 def trim_axs(axs, N):
     """little helper to massage the axs list to have correct length..."""
@@ -299,9 +300,11 @@ for ax, var in zip(axs, num_vars):
 plt.savefig("numeriche.png")
 plt.show()
 ```
+
 ![image](https://user-images.githubusercontent.com/18244055/235188842-10b1717d-c12d-4128-86de-efb3eecb05e6.png)
  
-Adesso si fa prima un modello lightGBM di base.Dividiamo in train e test
+Adesso si fa prima un modello lightGBM di base.Dividiamo in train e test:
+
 ```
 y = df['default payment next month']
 df = df.drop('default payment next month',axis=1)
@@ -353,6 +356,7 @@ plt.show()
 
 Adesso applichiamo hiperopt per scegliere i migliori parametri
 Ecco la parte degli iperopt e dopo il migliori paramtri vengono applicati al modello lgtgbm
+
 ```
 space4lgb = {
     'learning_rate': hp.uniform('learning_rate', 0.0001, 0.5),
