@@ -1725,3 +1725,186 @@ Non ha sempre importanza, queste trasformazioni non cambiano l'ordine di rango d
 
 # Trasformazione Probabilità output di un modello Boosting in probabilità 
 
+## Calibrazione delle Probabilità di Modelli Boosting
+
+Un modello boosting non restituisce delle probabilità vedremo come trasformare l’output delle probabilità restituita in **probabilità vera**.
+
+Mi sono creato il seguente esempio in :
+
+![image](https://user-images.githubusercontent.com/18244055/235153735-d2121237-0918-4f39-a3a8-1414710b2af3.png)
+ 
+![image](https://user-images.githubusercontent.com/18244055/235153932-6f0120bc-7753-427f-9a3c-3060db0a9fd1.png)
+ 
+
+Ho l’esempio del modello di **Compact**.
+
+La prima cosa da fare è vedere l’incidenza della variabile Target:
+
+```
+df = SplitTrainTest.agg(F.mean('label_2m').alias('snap_ratio'))
+```
+
+![image](https://user-images.githubusercontent.com/18244055/235154091-c32a6a8a-62cf-442b-adc1-8f74a7008394.png)
+ 
+
+Hai un’incidenza dell’ **8%**.
+Adesso treno il modello e lo applico e mi plotto la probabilità che mi restituisce il modello
+
+```
+from sklearn.metrics import confusion_matrix,accuracy_score, roc_curve, auc
+import matplotlib.pyplot as plt 
+import numpy as np 
+import matplotlib.lines as mlines
+
+def unnamed_2( SplitTrainTest, model):
+    models = model[0].model
+    df =SplitTrainTest.filter(F.col('train') == 0).drop('train')
+    LABEL ='label_2m'
+    testData = df.toPandas().set_index('customer_key')
+    schema = get_schema(testData)
+    df_test = testData.astype(schema, copy=False)
+    X_test = df_test
+    y_test = X_test.pop(LABEL)
+    lgbm_prob = models.predict_proba(X_test)[:, 1]
+    probs = lgbm_prob
+    from sklearn.calibration import calibration_curve
+    import matplotlib.pyplot as plt
+    fig, ax = plt.subplots()
+    prob_true, prob_pred = calibration_curve(y_test, probs, n_bins=100)
+    plt.plot(prob_true, prob_pred, marker='o', linewidth=1, label='lr')
+    line = mlines.Line2D([0, 1], [0, 1], color='black')
+    transform = ax.transAxes
+    line.set_transform(transform)
+    ax.add_line(line)
+    fig.suptitle('Calibration plot for Telecom data')
+    ax.set_xlabel('Predicted probability')
+    ax.set_ylabel('True probability in each bin')
+    plt.legend(); plt.show()
+    df_test['y_true'] = lgbm_prob
+    df_test['label'] = y_test 
+    df = df_test[['y_true', 'label' ]]
+
+    return spark.createDataFrame(df)
+
+def get_schema(df):
+    schema = df.dtypes.apply(lambda x: x.name).to_dict()
+    dct2 = {}
+    for c, t in schema.items():
+        if t == 'object':
+            dct2[c] = 'category'
+        else:
+            dct2[c] = t
+    return dct2
+```
+
+![image](https://user-images.githubusercontent.com/18244055/235154283-7a5a69ec-1cf0-49f9-95a4-87f656fa22cc.png)
+ 
+Come vedi ha una forma strana
+
+Adesso mi calcolo la probabilità media data dal modello verso l’incidenza vera:
+
+```
+df = unnamed_2.agg(F.mean('label').alias('means_label'), 
+                        F.mean('y_true').alias('y_true'))
+
+```
+![image](https://user-images.githubusercontent.com/18244055/235154377-11abc03d-d782-4f19-9410-1cde6a5b492c.png)
+ 
+
+Come vedi ho un’incidenza del 44% ,quando effettivamente il fenomeno ha un’incidenza del 8%.
+
+Applico una **calibrazione isotomica(hai diversi tipi di calibrazione) della probabilità del modello **
+
+```
+from sklearn.metrics import confusion_matrix,accuracy_score, roc_curve, auc
+import matplotlib.pyplot as plt 
+import numpy as np 
+import matplotlib.lines as mlines
+from sklearn.isotonic import    IsotonicRegression as IR
+from sklearn.calibration import calibration_curve
+
+def unnamed_2_1( SplitTrainTest, model):
+    models = model[0].model
+    df =SplitTrainTest.filter(F.col('train') == 0).drop('train')
+    LABEL ='label_2m'
+    #mpl.style.use('seaborn') #in questo modo il grafico ha lo stile seaborn
+
+    testData = df.toPandas().set_index('customer_key')
+    schema = get_schema(testData)
+    df_test = testData.astype(schema, copy=False)
+    X_test = df_test
+    y_test = X_test.pop(LABEL)
+    lgbm_prob = models.predict_proba(X_test)[:, 1]
+
+    ir = IR( out_of_bounds = 'clip' )
+    ir.fit( lgbm_prob, y_test )
+    p_calib = ir.transform( lgbm_prob)
+    # plot calibrazione
+    calib(y_test, p_calib, 1000, "Plot Unc. Prob.")
+    plt.show()
+    df_test['y_true'] = lgbm_prob
+    df_test['y_true_calibr'] = p_calib
+    df_test['label'] = y_test 
+    df_test_last = df_test[['y_true','y_true_calibr','label']]
+
+   
+    return spark.createDataFrame(df_test_last.reset_index())
+    
+import matplotlib.pyplot as plt
+from matplotlib import pyplot
+def calib(y, x, nb, tit_cal):
+
+     fig, ax = pyplot.subplots()
+     # reference line, legends, and axis labels
+     line = mlines.Line2D([0, 1], [0, 1], color='black')
+     transform = ax.transAxes
+     line.set_transform(transform)
+     ax.add_line(line)
+     fig.suptitle(tit_cal)
+     ax.set_xlabel('Predicted probability')
+     ax.set_ylabel('True probability in each bin')
+
+     obs, pred=calibration_curve(y,x, normalize=False, n_bins=nb)
+     pyplot.plot(pred, obs, linewidth=0, marker='.')
+     pyplot.show()
+     pyplot.legend()
+```
+![image](https://user-images.githubusercontent.com/18244055/235154510-af684c84-135f-43d4-adae-e2e09074d3a3.png)
+ 
+
+Come vedi la probabilità adesso la probabilità è sulla retta ottimale.
+
+Ecco l’output:
+
+![image](https://user-images.githubusercontent.com/18244055/235154824-821f28cc-d3e1-4310-88dd-909f9ff26227.png)
+ 
+
+Se adesso vedo incidenza della probabilità:
+
+```
+df = unnamed_2_1.agg(F.mean('label').alias('means_label'), 
+                        F.mean('y_true').alias('y_true'), 
+                        F.mean('y_true_calibr').alias('y_true_calibr'))
+
+```
+
+![image](https://user-images.githubusercontent.com/18244055/235155010-5430f62b-b85d-4c04-b7e9-58937b7c6875.png)
+
+Come vedi adesso l’incidenza della probabilità calibrata è uguale a quella della variabile target.
+
+Adesso devi usare **y_true non la probabilità calibrata** per definire i percentili.
+
+```
+df = unnamed_2_1.select('*', (F.percent_rank().over(Window.partitionBy().orderBy(F.col('y_true')))).alias('percent_rank'))\
+    .withColumn('percentile', (F.col('percent_rank')*100).cast('integer'))\
+    .withColumn('percentile', F.when(F.col('percentile') == 100, F.lit(99)).otherwise(F.col('percentile')))\
+    .groupby('percentile').agg(F.mean('y_true').alias('y_true'),F.mean('y_true_calibr').alias('prob_media'),F.mean('label').alias('label'))
+```
+![image](https://user-images.githubusercontent.com/18244055/235155107-95f0255a-0d16-461f-bc13-02285fc0c466.png)
+
+
+Come vedi le probabilità calibrate medie e le probabilità vere sono molto simili,mentre quella di output è completamente diversa.
+
+Puoi dire che il 99 percentile ha una probabilità media del 35%,cioè becco 35 clienti su cento che fanno il prestito.Se ti chiedono le probabilità per percentili sono queste.
+
+
