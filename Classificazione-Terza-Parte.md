@@ -209,7 +209,98 @@ df = rownull.agg(F.count("*").alias('n'),F.mean('label').alias('snap_ratio'))
 ![image](https://user-images.githubusercontent.com/18244055/234584795-66c23536-c5af-4749-a337-2b2de31903bc.png)
 
 
-Come vedi incidenza è bassa 0,02%. Faccio un **undersampling** ,mantengo tutti gli 1 e riduco gli zeri:
+Come vedi incidenza è bassa 0,02%. Faccio un **undersampling**, mantengo tutti gli 1 e riduco gli zeri:
 
+```
+trainingData = df.sampleBy('label', fractions={0: 0.015, 1: 1}, seed=0) 
+```
+
+Ho preso solo 1,5% degli 0 e tutti gli 1.Ecco la nuova incidenza della variabile Target
+
+![image](https://user-images.githubusercontent.com/18244055/235068950-0c96f69b-8389-4b0f-a09e-a99191642949.png)
+
+Quasi lo 0,2%.
+
+Adesso treno il modello sul dataset **undersampling** e lo applico al dataset iniziale con 700K di record e mi plotto la probabilità che mi restituisce il modello:
+
+```
+from sklearn.metrics import confusion_matrix,accuracy_score, roc_curve, auc
+import matplotlib.pyplot as plt 
+import numpy as np 
+import matplotlib.lines as mlines
+
+def prob( rownull, model_1):
+    models = model_1[0].model
+    df = splitting.drop(*['gruppo_test','relation_account'])
+    df = cast_decimal_to_double(df)
+    LABEL ='label'
+    testData = df.toPandas()
+    schema = get_schema(testData)
+    df_test = testData.astype(schema, copy=False)
+    X_test = df_test
+    y_test = X_test.pop(LABEL)
+    lgbm_prob = models.predict_proba(X_test)[:, 1]
+    probs = lgbm_prob
+    from sklearn.calibration import calibration_curve
+    import matplotlib.pyplot as plt
+    fig, ax = plt.subplots()
+    prob_true, prob_pred = calibration_curve(y_test, probs, n_bins=100)
+    plt.plot(prob_true, prob_pred, marker='o', linewidth=1, label='lr')
+    line = mlines.Line2D([0, 1], [0, 1], color='black')
+    transform = ax.transAxes
+    line.set_transform(transform)
+    ax.add_line(line)
+    fig.suptitle('Probability output model')
+    ax.set_xlabel('Predicted probability')
+    ax.set_ylabel('True probability in each bin')
+    plt.legend(); plt.show()
+    df_test['y_true'] = lgbm_prob
+    df_test['label'] = y_test 
+    df = df_test[['y_true', 'label' ]]
+    return spark.createDataFrame(df)
+```
+
+![image](https://user-images.githubusercontent.com/18244055/235069099-f751ef9a-5a61-4629-b1b7-942ce530e24c.png)
+
+Come vedi ha una forma strana.Adesso mi calcolo la probabilità media data dal modello 
+
+```
+df = prob.agg(F.mean('y_true').alias('y_true'))
+```
+
+![image](https://user-images.githubusercontent.com/18244055/235069196-28baace7-83f0-4029-abae-1807e8dab092.png)
+
+Il 23%.
+
+La prima cosa che devo fare è ricalibare la probabilità in funzione dell’**undersampling** che ho fatto:
+
+```
+def correzione(prob, incidenza_2):
+    from pyspark.sql.functions import pandas_udf, PandasUDFType
+    from pyspark.sql.types import StructType, StructField, FloatType
+
+    beta = incidenza_2.select('snap_ratio').collect()[0][0]
+
+    df = prob.withColumn('partition_id', F.spark_partition_id())
+    schema = StructType(
+        df.schema.fields +
+        [
+            StructField('lgb_proba_cali', FloatType(), True)
+        ]
+    )
+    @pandas_udf(schema, PandasUDFType.GROUPED_MAP)
+    def proba(group):
+        group['lgb_proba_cali'] = group['y_true'].apply(lambda x: beta * x/((beta-1) * x + 1))
+        return group
+
+    df = df.groupby('partition_id').apply(proba)
+    return df
+```
+
+**beta** è il valore iniziale dell’incidenza della variabile target:
+
+![image](https://user-images.githubusercontent.com/18244055/235070056-bc9d09e0-813f-476d-9ed0-7d1ccaa18a55.png)
+
+Come prima mi sono fatto restituire per ogni record la probabilità corretta:
 
 
