@@ -1907,4 +1907,456 @@ Come vedi le probabilità calibrate medie e le probabilità vere sono molto simi
 
 Puoi dire che il 99 percentile ha una probabilità media del 35%,cioè becco 35 clienti su cento che fanno il prestito.Se ti chiedono le probabilità per percentili sono queste.
 
+# Valutazione Modello classi sbilanciate
+
+Mi sono creato un workbook nella mia utenza:
+
+![image](https://user-images.githubusercontent.com/18244055/235158198-26469416-714d-44aa-8803-c6ab66c11194.png)
+ 
+Mi sono importato il solito dataframes del modello compact:
+
+![image](https://user-images.githubusercontent.com/18244055/235158233-b1c5234e-5333-4923-bfb0-f55604b046ab.png)
+ 
+La prima cosa che faccio è vedere la distribuzione della variabile Target:
+
+```
+import seaborn as sns
+import matplotlib.pyplot as plt
+import matplotlib.ticker as ticker
+
+def plt_target(complete_2019_distinct_df):
+    df = complete_2019_distinct_df.select('label').toPandas()
+    ncount = len(df)
+    plt.figure(figsize=(12,8))
+    ax = sns.countplot(x="label", data=df,order=[0,1],palette=('steelblue', 'darkred'))
+    plt.title('Distribution of label')
+    ax2=ax.twinx()
+    ax2.yaxis.tick_left()
+    ax.yaxis.tick_right()
+    # Also switch the labels over
+    ax.yaxis.set_label_position('right')
+    ax2.yaxis.set_label_position('left')
+    ax2.set_ylabel('Frequency [%]')
+    for p in ax.patches:
+        x=p.get_bbox().get_points()[:,0]
+        y=p.get_bbox().get_points()[1,1]
+        ax.annotate('{:.1f}%'.format(100.*y/ncount), (x.mean(), y), 
+                ha='center', va='bottom') 
+    ax2.yaxis.set_major_locator(ticker.MultipleLocator(10))
+    ax2.grid(None)
+    plt.show()
+    return None
+```
+
+![image](https://user-images.githubusercontent.com/18244055/235158318-8483b627-462a-44b4-b499-38123be68251.png)
+
+Come vedi l’incidenza della variabile target è solo del **6,8%**. Simao difronte ad una classe sbilanciata.
+Che cosa significa "bilanciati" per i dati di classificazione binaria? Significa semplicemente che la proporzione di ciascuna classe è uguale. Nella classificazione binaria, i dati sono costituiti da due classi, positiva e negativa.
+Prendiamo ad esempio 1000 campioni, una classe è 500 e l'altra è 500 in dati bilanciati. Il 50% dei dati è di classe positiva e viceversa. Una volta spostata verso una classe, la distribuzione diventa distorta e viene chiamata dati sbilanciati.
+
+I dati **sbilanciati** sono comuni nella vita reale, come nel caso del rilevamento delle frodi, del cancro e della conversione dei clienti. Tuttavia, non viene spesso menzionato nei corsi di teoria dell'apprendimento automatico, in base alle mie esperienze di apprendimento. Ecco alcune note utili riassunte dalle mie esperienze personali sui dati reali, che ritengo valga la pena condividere con tutti.
+
+Fino a che punto una distribuzione spostata è considerata sbilanciata? Non esiste una risposta certa. Fortunatamente esistono alcune regole empiriche da seguire: Nel corso online di Google, si considera il 20-40% di classe minoritaria come leggermente sbilanciata, l'1-20% come moderatamente sbilanciata e <1% come estremamente sbilanciata. (Nel video di h2o sulle 10 principali insidie dell'apprendimento automatico, si suggerisce di prendere in considerazione rimedi per i modelli quando la classe di minoranza rappresenta meno del 10% dei dati.
+
+![image](https://user-images.githubusercontent.com/18244055/235158456-fa10c836-1221-48c5-909c-dd74f6010ea8.png)
+ 
+**Perché questo sarebbe problematico? Con un numero così basso di esempi positivi rispetto a quelli negativi, il modello di addestramento passerà la maggior parte del tempo sugli esempi negativi e non imparerà abbastanza da quelli positivi. Ad esempio, se la dimensione del batch è di 128, molti batch non avranno esempi positivi, quindi i gradienti saranno meno informativi.**
+Se si dispone di un set di dati sbilanciato, provare prima ad allenarsi sulla distribuzione reale. Se il modello funziona bene e generalizza, il gioco è fatto! In caso contrario, si può provare la seguente tecnica di downsampling e upweighting.
+Inoltre, il corso online di Google suggerisce di addestrare il modello sulla distribuzione reale prima di prendere in considerazione eventuali rimedi. Se il modello funziona e si generalizza, siete pronti a partire! In caso contrario, è necessario prendere in considerazione altre strategie per migliorare il modello. Non potrei essere più d'accordo quando ho letto per la prima volta queste linee guida. In base alla mia esperienza personale, il modello funziona solo a volte quando viene adattato alla distribuzione reale - 20%~40% di classe di minoranza - senza ulteriori trattamenti. Tuttavia, sarebbe bello avere un modello adattato alla distribuzione reale, come benchmark per il futuro.
+È importante considerare i rimedi quando non funziona sulla distribuzione reale, poiché la maggior parte degli algoritmi di apprendimento automatico apprende i pesi dai dati. Un volume sbilanciato di dati influenzerebbe il processo di apprendimento dell'algoritmo, che imparerebbe molto di più dalla classe maggioritaria. Ci sono alcuni rimedi per la classificazione sbilanciata, ma non è il nostro obiettivo di oggi. Ne parleremo nei prossimi post.
+
+* Selezionare una metrica alternativa Precision -Recall Courve
+* Scegliere il cut-off appropriato
+* Cost-sensitive learning
+* Downsampling e upsampling
+
+**Precision e Recall courve**
+
+Le curve precision-recall traccia i valori predittivo positivo (PPV, asse y) rispetto al tasso di veri positivi (TPR, asse x). Queste quantità sono definite come segue:
+ 
+![image](https://user-images.githubusercontent.com/18244055/235158660-8f4c73c0-0876-48aa-a330-909a4429342f.png)
+
+Calcola la percentuale dei Positivi previsti corretti sui Positivi previsti corretti e Falsi Positvi.Ti dice la percentuale se lo leggi in percentuale degli 1 corretti su tutti gli 1 previsti.
+
+E’ un valore che varia da 0 a 1 più è alto è meglio è.Vuol dire che ha predetto tutti gli 1
+
+![image](https://user-images.githubusercontent.com/18244055/235158711-a16dfb30-0cfc-4d0b-adf4-3c979f897592.png)
+
+Calcola la percentuale tra Positivi previsti corretti su Positivi previsti corretti e i Positivi non previsti (falsi negativi).
+
+Un **classificatore ideale** non commette errori di previsione. Pertanto, otterrà PR di 1.Questa la Precision-Recall courve.
+
+
+![image](https://user-images.githubusercontent.com/18244055/235158814-42cbfb07-68ac-45e6-902f-e450f47de177.png)
+
+Un **classificatore che separa bene** ma non perfettamente le due classi avrebbe la seguente curva Precision-Recall:
+ 
+![image](https://user-images.githubusercontent.com/18244055/235158882-7d5e5fd6-06d1-4ada-a616-a9a93b0420c7.png)
+
+Un **cattivo classificatore** produrrà punteggi i cui valori sono solo leggermente associati al risultato. Un classificatore di questo tipo raggiungerà un elevato richiamo solo a fronte di una bassa precisione:
+
+![image](https://user-images.githubusercontent.com/18244055/235158955-658d74c5-540f-4409-b244-e7647c288be4.png)
+
+Ho calcolato la **Precision Recall courve** per il modello del compact
+
+```
+import pandas as pd
+import seaborn as sns
+sns.set()   
+sns.set_style('whitegrid')
+df = get_schema2(complete_2019_distinct_df).drop('modello_di_riferimento','customer_key','dt_riferimento','privacy_profilazione')
+
+df = df.toPandas()
+schema = get_schema(df)
+df = df.astype(schema, copy=False)
+y = df['label']
+df = df.drop('label',axis=1)
+
+models = base_model_1[0].model
+testData = df
+
+#lgbm_prob = models.predict(X_test,raw_score=False)
+lgbm_prob = models.predict_proba(testData)[:, 1]
+false_positive_rate, recall, thresholds = roc_curve(y, lgbm_prob)
+print(lgbm_prob)
+```
+
+Ho riapplicato il modello a tutto il dataset per fare esempio e mi sono calcolato la probabilita e la recall e altre metriche .
+
+Adesso mi calcolo tre grafici tra cui la Precision e Recall Courve
+
+```
+fig, axes = plt.subplots(1, 3, figsize=(14, 7))
+# ROC curve
+fpr, tpr, thresholds = roc_curve(y, lgbm_prob)
+ax = axes[0]
+ax.plot(fpr, tpr, label='ROC-AUC = {:.4f}'.format(roc_auc_score(y, lgbm_prob)))
+#ax.fill_between(fpr, fpr, color='#539ecd')
+ax.plot([0, 1], [0, 1], linestyle='dashed')
+ax.set_xlabel('False positive rate')
+ax.set_ylabel('True positive rate')
+ax.set_title('ROC curve')
+ax.legend()
+# predision-recall curve
+precision, recall, thresholds = precision_recall_curve(y, lgbm_prob)
+print(f'thresholds = {thresholds}')
+ax = axes[1]
+ax.plot(recall,precision, label='AP = {:.4f}'.format(average_precision_score(y, lgbm_prob)))
+ax.plot([0, 1], [1, 0], linestyle='dashed')
+ax.set_xlabel('Recall')
+ax.set_ylabel('Precision')
+ax.set_title('Precision-recall curve')
+ax.legend()
+
+ax = axes[2]
+d = {'indexedLabel':y,'MODEL_PROBABILITY':lgbm_prob}
+ll = pd.DataFrame(d)
+#sns.histplot(data=ll, x="MODEL_PROBABILITY", hue="indexedLabel", bins=10, ax=ax)
+sns.kdeplot(data=ll, x="MODEL_PROBABILITY", hue="indexedLabel", common_norm=False, bw_method=0.15, ax=ax)
+ax.set_title('Distribuzione Per Classe')
+ax.set_xlabel('Probability')
+plt.show()
+```
+
+![image](https://user-images.githubusercontent.com/18244055/235159265-1c7fee87-04b5-4dfa-bba9-76cae3bdac2d.png)
+
+Come vedi non è un ottimo modello anche se discrimina e ordina la Precision-Recall courve e la distibuzione Per classe sono di un cattivo classificatore, perchè discrimina si ma non benissimo.
+
+
+**Scegliere il cut-off appropriato**
+
+Nel documento XgBoost Spark ho una serie di funzioni tra cui alcune parallelizzate per la valutazione dei modelli. Prendo il mio solito dataset del modelli del Compact è costruisco un modello lightGBM non Parallelizzato:
+
+```
+import pandas as pd
+import seaborn as sns
+from pyspark.mllib.evaluation import BinaryClassificationMetrics, MulticlassMetrics
+sns.set()   
+sns.set_style('whitegrid')
+df = get_schema2(complete_2019_distinct_df).drop('modello_di_riferimento','customer_key','dt_riferimento','privacy_profilazione')
+
+df = df.toPandas()
+schema = get_schema(df)
+df = df.astype(schema, copy=False)
+y = df['label']
+df = df.drop('label',axis=1)
+
+X_train, X_test, y_train, y_test = train_test_split(df, y, test_size=0.25, random_state=42, stratify = y)
+
+# specify your configurations as a dict
+params = {
+        'boosting_type': 'gbdt',
+        'objective': 'binary',
+        'class_weight' : 'balanced',
+        'learning_rate': 0.05,
+        'n_estimators' :1000,
+}
+model = lgb.LGBMClassifier()
+model.set_params(**params) 
+model.fit(X_train, y_train,eval_set=[(X_train, y_train), (X_test, y_test)], eval_metric=[lambda y_true, y_pred:[f1(y_true, y_pred),precision(y_true, y_pred),recall(y_true, y_pred)],'auc'], early_stopping_rounds=200, verbose=100)
+
+prob_train = model.predict_proba(X_train)[:, 1]
+prob_val = model.predict_proba(X_test)[:, 1]
+lgbm_prediction_train = np.where(prob_train > 0.5, 1, 0) #Turn probability to 0-1 binary output
+lgbm_prediction_val = np.where(prob_val > 0.5, 1, 0) #Turn probability to 0-1 binary output 
+```
+
+Importante mi sono calcolato la probabilità e la previsione per il dataset di train e di test  che ho chiamato validation.
+Adesso mi creo due dataframes Spark conentente tre colonne la label ,la probabilità e la previsione per il train ed il validation
+
+```    
+ my_dict = {
+    'label':y_train,
+    'probability':prob_train,
+    'prediction':lgbm_prediction_train
+ }     
+
+ preds_train = spark.createDataFrame(pd.DataFrame(my_dict))
+
+ my_dict_val = {
+    'label':y_test,
+    'probability':prob_val,
+    'prediction':lgbm_prediction_val
+ }   
+
+ preds_val = spark.createDataFrame(pd.DataFrame(my_dict_val))
+```
+
+
+Adesso viene applicata questa funzione ai due dataframes appena creati:
+
+```
+evaluate(preds_train,preds_val,'ligtgbm')
+```
+
+Questa funzione è compasta :
+
+```
+from pyspark.mllib.evaluation import BinaryClassificationMetrics, MulticlassMetrics
+import seaborn as sns
+
+firstelement=udf(lambda item: float(item[1]),FloatType())
+
+def precision_recall(pred_df, col_name):
+  """
+  Output: precision, recall used in evaluation function
+  """
+  rdd_pred = pred_df.select([col_name, 'label']).rdd
+  metrics_m = MulticlassMetrics(rdd_pred)
+  precision = metrics_m.precision(1)
+  recall = metrics_m.recall(label=1)
+  f2 = metrics_m.fMeasure(1.0, 2.0)
+  return (precision, recall, f2)
+
+class CurveMetrics(BinaryClassificationMetrics):
+  """
+  Ref: shorturl.at/grLMO
+  Helper function to plot pr & roc curves
+  """
+  def __init__(self, *args):
+    super(CurveMetrics, self).__init__(*args)
+  def _to_list(self, rdd):
+    points = []
+    # Note this collect could be inefficient for large datasets 
+    # considering there may be one probability per datapoint (at most)
+    # The Scala version takes a numBins parameter, 
+    # but it doesn't seem possible to pass this from Python to Java
+    for row in rdd.collect():
+        # Results are returned as type scala.Tuple2, 
+        # which doesn't appear to have a py4j mapping
+        points += [(float(row._1()), float(row._2()))]
+    return points
+  def get_curve(self, method):
+    rdd = getattr(self._java_model, method)().toJavaRDD()
+    return self._to_list(rdd)
+
+def threshold_tuning(valid_df):
+  """
+  Input: predicted df from a fitted model 
+  Output: precision, recall used in evaluation function
+  """
+  pr_results = []
+  preds_new = valid_df.withColumn('label',F.col('label').cast('float'))
+  preds_new = preds_new.withColumn('pred_probability', F.col('probability'))
+  thresholds = np.arange(start=0.1, stop=1.1, step=0.1)
+  c = ['c1','c2','c3','c4','c5','c6','c7','c8','c9','c10']
+  i=0
+  for threshold in thresholds:
+    preds_new = preds_new.withColumn(c[i], f.when(preds_new["pred_probability"].cast(DoubleType()) >= threshold , 1.0).otherwise(0.0).cast(DoubleType()))
+    i = i+1
+  for i in range(len(thresholds)-1):                       
+    precision, recall, f2 = precision_recall(preds_new, c[i])
+    pr_results.append((thresholds[i], precision, recall, f2))
+  pr_df = pd.DataFrame(pr_results).rename(columns={0:'Threshold',1:'Precision',2:'Recall', 3:'f2-score'})
+  return pr_df
+
+
+def evaluate(preds_train, preds_valid, classifier_name):
+  """
+  Input: predicted model for train and validation set, classifier name
+  Output: PySpark DataFrame of evaluation metrics for class 0, 1 
+  Confusion Matrix, PR-Curve
+  """
+  rdd_train_b = preds_train.select('label','probability').rdd.map(lambda row: (float(row['probability']), float(row['label'])))
+  rdd_valid_b = preds_valid.select('label','probability').rdd.map(lambda row: (float(row['probability']), float(row['label'])))
+  rdd_train_m = preds_train.withColumn('prediction',F.col('prediction').cast('float'))\
+                           .withColumn('label',F.col('label').cast('float')).select(['prediction', 'label']).rdd
+ 
+  rdd_valid_m = preds_valid.withColumn('prediction',F.col('prediction').cast('float'))\
+                           .withColumn('label',F.col('label').cast('float')).select(['prediction', 'label']).rdd
+    
+  metrics_b_train = BinaryClassificationMetrics(rdd_train_b)
+  metrics_m_train = MulticlassMetrics(rdd_train_m)
+  metrics_b_valid = BinaryClassificationMetrics(rdd_valid_b)
+  metrics_m_valid = MulticlassMetrics(rdd_valid_m)
+
+  # pull metrics
+  results_pddf = pd.DataFrame({
+                        ' '         : ['Train', 'Test'],
+                        'PR AUC'    : [metrics_b_train.areaUnderPR, metrics_b_valid.areaUnderPR],
+                        'ROC AUC'   : [metrics_b_train.areaUnderROC, metrics_b_valid.areaUnderROC],
+                        'F0.5 Score': [metrics_m_train.fMeasure(label=1.0, beta=0.5), metrics_m_valid.fMeasure(1.0, beta=0.5)],
+                        'F2 Score'  : [metrics_m_train.fMeasure(label=1.0, beta=2.0), metrics_m_valid.fMeasure(1.0, beta=2.0)],
+                        'Recall'    : [metrics_m_train.recall(label=1), metrics_m_valid.recall(label=1)],
+                        'Precision' : [metrics_m_train.precision(1), metrics_m_valid.precision(1)],
+                        'Accuracy'  : [metrics_m_train.accuracy, metrics_m_valid.accuracy]
+                        })
+   
+
+  results_pddf = results_pddf.set_index(' ')
+  # print/plot results & pprint results
+  pd.set_option("display.precision", 4)
+  print(classifier_name)
+  print(results_pddf.T)
+  print('                                        Validation Plots')
+  fig, axes = plt.subplots(nrows=2, ncols=2, figsize=(12, 12))
+  
+  # da qui in poi non va
+
+  
+  preds_valid_pr = threshold_tuning(preds_valid)
+  # plot the Precision-Recall curve  
+  sns.set(font_scale=1, style='whitegrid')
+  sns.lineplot(x='Recall', y='Precision', data=preds_valid_pr, label='PR Curve', ax=axes[0,0])
+  axes[0,0].set_title('Precision-Recall Curve')
+  axes[0,0].legend()
+   
+  sns.lineplot(x='Threshold',y='Precision',data=preds_valid_pr,label='Precision',ax=axes[0,1])
+  sns.lineplot(x='Threshold',y='Recall',data=preds_valid_pr,label='Recall',ax=axes[0,1])
+  sns.lineplot(x='Threshold',y='f2-score',data=preds_valid_pr,label='F2',ax=axes[0,1])
+  axes[0,1].vlines(0.5,0,1,color='red')  
+  axes[0,1].set_xlabel('Threshold')
+  axes[0,1].set_ylabel('Percentage')
+  axes[0,1].set_title('Precision and Recall vs Threshold')
+  axes[0,1].legend()
+  
+  # plot ROC AUC
+  metrics_valid = CurveMetrics(rdd_valid_b)
+  points_roc = metrics_valid.get_curve('roc')
+  x_val = [x[0] for x in points_roc]
+  y_val = [x[1] for x in points_roc]
+  sns.lineplot(x_val, y_val, color='lightsteelblue',label='ROC AUC',ax= axes[1,0])
+  axes[1,0].set_ylim([0.1, 1])
+  axes[1,0].set_xlabel('1-Specificity')
+  axes[1,0].set_ylabel('Recall')
+  axes[1,0].set_title('ROC AUC curve (Validation)')
+  axes[1,0].legend()
+  
+  # Plot confusion matrix
+  cm = metrics_m_valid.confusionMatrix().toArray()
+  confusion_matrix = pd.DataFrame(cm)
+  sns.heatmap(confusion_matrix,annot=True,cmap='Blues',fmt=',',ax=axes[1,1])
+  size = int(preds_valid.count())
+  size = f'{size:,}'
+  axes[1,1].set_title('Confusion Matrix - N={}'.format(size))
+  axes[1,1].set_ylabel('Actual Values')
+  axes[1,1].set_xlabel('Predicted Values')
+  plt.show() 
+ ``` 
+
+![image](https://user-images.githubusercontent.com/18244055/235159599-d761a4e0-686a-49c4-aebf-1765451628e8.png)
+ 
+
+Adesso nel grafico di Precision and recall vs Threshold ti dice che la soglia ottimale è 0.66 più o meno.
+
+**Funzioni utilizzate nel modello**
+
+ ``` 
+def get_schema(df):
+    schema = df.dtypes.apply(lambda x: x.name).to_dict()
+    dct2 = {}
+    for c, t in schema.items():
+        if t == 'object':
+            dct2[c] = 'category'
+        else:
+            dct2[c] = t
+    return dct2
+    
+def get_schema2(df):
+    schema = {}
+    for col in df.schema:
+        schema[col.name] = col.dataType
+
+    cols2 = []
+    for c, t in schema.items():
+        if str(t).startswith('Decimal'):
+            cols2.append(F.col(c).cast('Double'))
+        else:
+            cols2.append(F.col(c))
+    return df.select(cols2)
+
+def f1(y_true, y_pred):
+    y_pred = [1 if x>=.5 else 0 for x in y_pred]
+    return '1-F1', 1-f1_score(y_true, y_pred, labels=np.unique(y_pred)), False
+
+def precision(y_true, y_pred):
+    y_pred = [1 if x>=.5 else 0 for x in y_pred]
+    return '1-Precision', 1-precision_score(y_true, y_pred, labels=np.unique(y_pred)), False
+
+def recall(y_true, y_pred):
+    y_pred = [1 if x>=.5 else 0 for x in y_pred]
+    return '1-Recall', 1-recall_score(y_true, y_pred, labels=np.unique(y_pred)), False
+
+ ``` 
+Quando i dati sono **sbilanciati**, l'AUC potrebbe non riflettere le reali prestazioni del classificatore. La definizione di tasso di falsi positivi (FPR) è il numero di falsi positivi diviso per il numero di campioni negativi. Il FPR è considerato migliore quando è più piccolo, poiché indica un minor numero di falsi positivi. Nei dati sbilanciati, l'FPR tende a rimanere su valori piccoli a causa dell'elevato numero di negativi (che rende il denominatore grande). Pertanto, l'FPR diventa meno informativo per le prestazioni del modello in questa situazione.
+
+Di seguito è riportata la matrice di confusione di un set di dati sbilanciato. Come mostra la figura, FPR mostra un valore basso, indicando buone prestazioni del modello. Tuttavia, la precisione - 0,09 - indica che il modello non è in grado di distinguere bene tra due classi e tende a prevedere più campioni negativi. Pertanto, l'AUC PR fornisce una visione alternativa delle prestazioni del modello passando dall'FPR alla precisione.
+
+![image](https://user-images.githubusercontent.com/18244055/235160023-6f270ad6-7523-4072-88e5-e0b983ff8f01.png)
+ 
+
+Facciamo un'immersione profonda in altri esempi. Ecco la curva ROC e la curva PR dell'output del classificatore binario a vari livelli di separazione e tassi positivi. Negli esempi che seguono, sono stati scelti 5 diversi livelli di separazione - Perfetto, Eccellente, Ottimo, Buono, Casuale - e 3 diversi tassi di positività - 0,5, 0,1 e 0,01 che vanno dall'equilibrato all'estremamente squilibrato. I dati con lo stesso livello di separazione ma con tassi di positività diversi sono tutti campionati dalla stessa distribuzione ma con una diversa frequenza di campionamento.
+
+Come mostra la figura della curva ROC, le prestazioni del modello per i diversi tassi di positività sono le stesse - la forma della curva ROC è quasi identica. D'altra parte, le curve PR raccontano una storia diversa: le prestazioni del modello diminuiscono quando il tasso di positività diminuisce. Quando ci sono più campioni negativi, è comune prevedere un maggior numero di risultati come campioni negativi, causando una diminuzione della precisione. La linea di base dei diversi tassi di positività è mostrata anche con il livello di separazione - Casuale. In particolare, quando si confrontano le curve ROC e PR a parità di tasso positivo, la relazione complessiva tra i vari livelli di separazione è simile in entrambe le curve ROC e PR. Poiché la linea di base si è spostata in base al tasso di positività, è fondamentale confrontare la PR AUC con la linea di base piuttosto che guardare direttamente al valore assoluto della PR AUC. Ad esempio, la PR AUC dello stato Eccellente con tasso di positività dello 0,01 è pari a 0,2. Il valore assoluto della PR AUC non sembra un buon risultato. Tuttavia, è 20 volte migliore dello 0,01 di base!
+
+![image](https://user-images.githubusercontent.com/18244055/235160166-05dd2132-bc5e-4140-9ef6-d3760304420e.png)
+
+![image](https://user-images.githubusercontent.com/18244055/235160186-e45e8ab4-4034-4509-a098-e8bbce0c5edc.png)
+
+
+Esaminiamo un altro caso. Ci sono due set di dati di esempio con lo stesso valore di AUC (0,8) ma con tassi di positività diversi. Come mostrato nella curva ROC, le curve e i valori di AUC sono tutti uguali, indipendentemente dal tasso di positività. Pertanto, è difficile stabilire quale modello sia migliore solo in base al valore di AUC. Con l'aiuto di PR AUC, si giunge alla conclusione che le prestazioni dell'esempio A sono migliori di quelle dell'esempio B, che ha un valore PR AUC più alto per tutti i tassi di positività.
+
+Come mostrato nelle curve ROC, le curve dell'esempio A sono diverse da quelle dell'esempio B, soprattutto nell'area più a sinistra. Ciò indica che il modello dell'esempio A si comporta meglio nei campioni di rango più elevato, dove un maggior numero di campioni positivi viene classificato correttamente. Il valore AUC non identifica la differenza. Tuttavia, possiamo vedere chiaramente la differenza nel valore e nella curva dell'AUC del PR tra gli esempi A e B.
+
+ 
+![image](https://user-images.githubusercontent.com/18244055/235160228-e6efa9ce-aef7-4a07-9de1-faa8ca3f1d30.png)
+
+![image](https://user-images.githubusercontent.com/18244055/235160370-4977bbb5-ab69-445a-8554-719a3711c732.png)
+
+![image](https://user-images.githubusercontent.com/18244055/235160403-c79853b8-c73e-4cf9-887c-cb74485b844e.png)
+
+ 
+
+In conclusione, il PR AUC consente di differenziare le prestazioni tra dati bilanciati e sbilanciati. Inoltre, aiuta a identificare le prestazioni nell'area di rango superiore.
+
+Quando utilizzare il PR AUC?
+Quando due classi sono ugualmente importanti
+L'AUC è la metrica da utilizzare se l'obiettivo del modello è ottenere prestazioni uguali per entrambe le classi. La classificazione delle immagini tra cani e gatti è un buon esempio, perché le prestazioni sui gatti sono ugualmente importanti sui cani.
+
+Quando la classe minoritaria è più importante
+La PR AUC è la metrica da utilizzare se l'obiettivo del modello è identificare correttamente il maggior numero possibile di campioni positivi. Prendiamo ad esempio i rilevatori di spam: l'obiettivo è trovare tutti gli spam possibili. Le e-mail regolari non sono di alcun interesse - mettono in ombra il numero di positivi.
+
+Non esistono regole definite per selezionare le metriche adatte. Dipende dai dati e dall'applicazione. È importante riflettere a fondo sullo scopo del modello prima di lanciarsi nel processo di modellazione.
+
+Una cosa da notare è che la PR AUC serve come metrica alternativa. Se il modello non funziona dopo la modifica della metrica, esistono altri rimedi per gestire i dati sbilanciati, come il downsampling/upsampling. Ne parleremo nei prossimi post.
 
