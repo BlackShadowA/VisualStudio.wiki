@@ -2360,7 +2360,7 @@ Non esistono regole definite per selezionare le metriche adatte. Dipende dai dat
 
 Una cosa da notare è che la PR AUC serve come metrica alternativa. Se il modello non funziona dopo la modifica della metrica, esistono altri rimedi per gestire i dati sbilanciati, come il downsampling/upsampling. Ne parleremo nei prossimi post.
 
-## Migliore threshold 
+# Migliore threshold 
 
 * Metodi Scelta Migliore Soglia
 * [CatBoost precision imbalanced classes](https://stackoverflow.com/questions/54437646/catboost-precision-imbalanced-classes)
