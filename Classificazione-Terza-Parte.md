@@ -440,5 +440,32 @@ scores_iso_cv = cal_rf_iso_cv.predict_proba(X_test)[:, 1]
 
 Capisci come si fanno questi grafici
 
+Il modo più comune per controllare la calibrazione del modello è creare un grafico di calibrazione. Tali grafici mostrano qualsiasi potenziale discrepanza tra le probabilità previste dal modello e le probabilità osservate nei dati. Per modelli perfettamente calibrati, dovremmo osservare una retta corrispondente alla funzione identità: le probabilità stimate sono sempre le stesse di quelle reali. Migliore è la calibrazione, più la curva del tracciato è vicina a questa linea retta.
+Il grafico viene creato prelevando in primo luogo un set di campioni di dati (idealmente uno separato dai set di addestramento e test) e ottenendo le previsioni del classificatore per esso. Le probabilità risultanti vengono quindi divise in più bin (il numero di bin è spesso 10) che rappresentano gli intervalli di possibili risultati (ad esempio [0-0,1), [0,1-0,2) ecc.). Per ogni contenitore viene calcolata la percentuale di campioni positivi. Con un modello perfettamente calibrato, ci aspettiamo che la percentuale corrisponda al centro del bin, ad esempio, per bin [0,9, 1,0] ci aspettiamo che il 95% dei campioni sia positivo.
+Diamo un'occhiata a un grafico di esempio per un modello di foresta casuale:
+
+![image](https://user-images.githubusercontent.com/18244055/235080688-bfe51bca-ac3d-4379-a3f4-a7d271ce7d82.png)
+
+Questa particolare forma a S della curva di calibrazione è piuttosto comune per alcuni modelli: significa che il classificatore sovrastima quando prevede probabilità basse e sottostima quando prevede quelle alte. Ad esempio, dal grafico sopra possiamo vedere che, per i campioni per i quali il modello prevedeva che la possibilità di essere positivi fosse intorno al 30%, solo il 10% di essi era effettivamente positivo. Al contrario, quasi tutti i campioni con previsioni del 90% sono risultati positivi. La linea diagonale tratteggiata rappresenta un modello perfettamente calibrato.
+
+Quando si stima la calibrazione del modello, non è necessario fare affidamento solo sulle informazioni visive. La calibrazione può essere misurata utilizzando il punteggio Brier, di cui puoi leggere qui. In sostanza, ha la stessa formula dell'errore quadratico medio, ma viene utilizzato nel contesto del confronto delle previsioni di probabilità con i risultati effettivi osservati di alcuni eventi. Il punteggio Brier assume valori da 0 a 1 (più basso è, meglio è) con 0 che significa calibrazione perfetta con probabilità previste che corrispondono perfettamente alle osservazioni.
+
+https://wttech.blog/blog/2021/a-guide-to-model-calibration/
+
+Nel trainin set ho il  36,92%, del  test è del 16,5%.
+
+```
+def recalibrate_prediction(pred, train_pos_ratio=0.3692, test_pos_ratio=0.165):
+    a = test_pos_ratio / train_pos_ratio
+    b = (1 - test_pos_ratio) / (1 - train_pos_ratio)
+    return a * pred / (a * pred + b * (1 - pred))
+df_submission['is_duplicate'] = df_submission['is_duplicate'].map(recalibrate_prediction)
+```
+
+Qui hai una libreria per la calibtrazione:
+https://pythonrepo.com/repo/uncertainty-toolbox-uncertainty-toolbox-python-deep-learning
+
+
+
 
 
