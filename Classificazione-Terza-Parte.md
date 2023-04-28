@@ -1723,3 +1723,5 @@ Quindi questo è leggermente meglio del downsampled XGBoost aggiustato, ma mostr
 Il motivo per cui queste metriche di calibrazione sono importanti è che per generare stime di quanti soldi il vostro modello sta facendo in pratica si baserà quasi sempre sulla stima corretta delle probabilità previste, che si traducono in veri positivi e falsi negativi. Se il modello non è ben calibrato, le vostre stime di questi saranno gravemente sbagliate.
 Non ha sempre importanza, queste trasformazioni non cambiano l'ordine di rango delle previsioni. Quindi diciamo che state sempre e solo prendendo le prime 100 previsioni, questo aggiustamento non cambia quali previsioni sono tra le prime 100. Cambierà però quanti di quei casi vi aspettate che si traducano in veri positivi.
 
+# Trasformazione Probabilità output di un modello Boosting in probabilità 
+
