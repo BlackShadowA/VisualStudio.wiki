@@ -69,7 +69,7 @@ Se printo AUC test e Train
 Ho un po’ di overfitting ma contento.
 
 Se non metti questi parametri ma fai un modello normale
-
+```
     params = {'loss_function':'Logloss', # objective function
             'eval_metric':'AUC', # metric
             'verbose': 200, # output to stdout info about training process every 200 iterations
@@ -84,18 +84,18 @@ Se non metti questi parametri ma fai un modello normale
             use_best_model=True, 
             plot=True
             )
+```
+![image](https://user-images.githubusercontent.com/18244055/235184054-9cec4ddd-e418-48c0-b456-2c86f48c1e24.png)
 
 Sul log ti da in detector dell’overfitting
  
 Questo però non ha stoppato la creazione di nuove iterazioni ma ti dice che hai avuto un overfitting.
 Infatti se faccio auc train e test ho:
  
+![image](https://user-images.githubusercontent.com/18244055/235184096-b57d008a-f505-4e4a-9aa2-6b95d8c3a34b.png)
 
-
-
-
-
-Posso utilizzare in CatBoost anche early_stopping
+Posso utilizzare in CatBoost anche **early_stopping**
+```
 params = {'loss_function':'Logloss', # objective function
         'eval_metric':'AUC', # metric
         'verbose': 10, # output to stdout info about training process every 200 iterations
@@ -110,25 +110,20 @@ cbc_1.fit(X_train, y_train, # data to train on (required parameters, unless we p
         plot=True, # True for visualization of the training process (it is not shown in a published kernel - try executing this code)
 
         )
-
+```
 Ho messo 40 vuol dire che stoppa la crescita dell’albero se sul test set non aumentano le prestazione dopo 40 iterazioni
+
+![image](https://user-images.githubusercontent.com/18244055/235184993-ec81121c-68a7-43d9-ae19-541c74e04c01.png)
  
 Come vedi la migliore iterazione è la 323 si è fermato dopo 40 iterazioni in cui non è migliorato AUC sul test set
 
 Questo si legge:
- 
+
+![image](https://user-images.githubusercontent.com/18244055/235185071-3b9fed85-13ff-45bf-b129-b1ee41ade9ef.png)
+
 Ho dalla 320 alla 330 iterazione la migliore è la 323.
 
-
-
-
-
-
-
-
-
-
-Ridurre i numeri di n_estimators(numero di alberi) grazie a early_stopping
+## Ridurre i numeri di n_estimators(numero di alberi) grazie a early_stopping
 L’early_stopping è un approccio per addestrare modelli complessi di machine learning per evitare l'overfitting.Funziona monitorando le prestazioni del modello in fase di training su un set di dati di test separato e interrompendo la procedura di training una volta che le prestazioni sul set di dati di test non sono migliorate dopo un numero fisso di iterazioni di training.
 Evita l'overfitting tentando di selezionare automaticamente il punto di flesso in cui le prestazioni sul set di dati di test iniziano a diminuire mentre le prestazioni sul set di dati di addestramento continuano a migliorare quando il modello inizia a overfittare.
 La misura della performance può essere la funzione di perdita che viene ottimizzata per addestrare il modello (come la perdita logaritmica) o una metrica esterna di interesse per il problema in generale (come l'accuratezza della classificazione).
