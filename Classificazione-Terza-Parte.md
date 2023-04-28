@@ -2360,3 +2360,666 @@ Non esistono regole definite per selezionare le metriche adatte. Dipende dai dat
 
 Una cosa da notare è che la PR AUC serve come metrica alternativa. Se il modello non funziona dopo la modifica della metrica, esistono altri rimedi per gestire i dati sbilanciati, come il downsampling/upsampling. Ne parleremo nei prossimi post.
 
+ ``` 
+## Migliore threshold 
+* Metodi Scelta Migliore Soglia
+* [CatBoost precision imbalanced classes](https://stackoverflow.com/questions/54437646/catboost-precision-imbalanced-classes)
+ ``` 
+
+Nel caso di classi sbilanciate prima di valutare le performance (Precision,Recall e F1/F-score) devi prima :
+
+ ``` 
+* Calibrare la probabilità (Documento 08_Calibrazioni_probabilita
+* Scegliere la migliore soglia threshold per dati sbilanciati(che vedrai in questo documento
+ ``` 
+**La distribuzione di classi fortemente asimmetrica presente nei compiti di classificazione sbilanciati può comportare una distorsione ancora maggiore nelle probabilità previste poiché favoriscono eccessivamente la previsione della classe maggioritaria.**
+
+Nei problemi di classificazione binaria, di solito convertiamo il punteggio fornito da un modello in una classe prevista applicando una soglia. Se il punteggio è maggiore della soglia, prevediamo 1, altrimenti prevediamo 0. Questa soglia è solitamente impostata su 0,5, ma è corretta?
+Nella classificazione binaria, quando un modello fornisce un punteggio anziché la previsione stessa, di solito è necessario convertire questo punteggio in una previsione che applica una soglia. Poiché il significato del punteggio è di darci la probabilità percepita di avere 1 secondo il nostro modello, è ovvio utilizzare 0,5 come soglia. Infatti, se la probabilità di avere 1 è maggiore di avere 0, è naturale convertire la previsione in 1. 0,5 è la soglia naturale che assicura che la probabilità data di avere 1 sia maggiore della probabilità di avere 0. Ecco perché è la soglia predefinita utilizzata nella libreria scikit-learn di Python quando chiamiamo il metodo predict di un'istanza di estimator.Quindi, perché 0,5 potrebbe non essere una buona idea? Semplicemente, perché è un presupposto e noi, come data scientist, dobbiamo prendere decisioni guidate dai dati e non dai presupposti. A volte 0,5 non è la soglia adatta per raggiungere i nostri obiettivi. Ad esempio, potrebbe non darci un'elevata precisione o potrebbe portare a un alto valore di falsi nella matrice di confusione. Quindi, l'idea è che dobbiamo regolare la soglia in base a una procedura di ottimizzazione di alcune metriche di prestazione. La scelta di una tale metrica dipende dal nostro problema.
+Hai questo grafico nel documento  13_Valutazione Modello classi sbilanciate per la scelta della soglia ottimale
+
+![image](https://user-images.githubusercontent.com/18244055/235167411-20acba28-59fd-4ae3-8b41-ad07810dcc5e.png)
+
+Adesso nel grafico di Precision and recall vs Threshold ti dice che la soglia ottimale è 0.66 più o meno.
+Metodi Scelta Migliore soglia 
+Come vedi tutte queste metriche si basano su un valore soglia che di solito comunemente si usa essere uguale a 0.5 per definire gli 1 e gli 0 le predizioni.Per i dati sbilanciati questo non va bene,va definita una nuova soglia.
+Vedremo diversi metodi:
+* **Roc_curve**
+* * Base
+* * Dati Sbilanciati 
+* **Optimal Threshold for Precision-Recall Curve(Ottima per dati sbilanciati)**
+* **Selezione della Threshold in base alle richieste del Business**
+
+**Roc_curve_Base**
+L'idea di utilizzare la curva ROC per regolare la soglia è identificare quella soglia che ci dà l'angolo in alto a sinistra della curva. 
+ 
+![image](https://user-images.githubusercontent.com/18244055/235167773-4ac90265-7784-4e25-9f9c-f09a0c3d0a02.png)
+
+Matematicamente parlando, la soglia p deve soddisfare l'equazione:
+ 
+![image](https://user-images.githubusercontent.com/18244055/235167916-eb8685d5-710c-46f9-b619-c61a16ecdac1.png)
+
+Più in generale, si vuole trovare la soglia che soddisfi quanto segue:
+ 
+![image](https://user-images.githubusercontent.com/18244055/235167955-7997d8b3-988d-4b84-b461-b074e8b6fa9a.png)
+
+Per avere la migliore thresholds basata sulla roc_curve si ottiene
+
+ ``` 
+# Selezione migliore thresholds roc_curve
+precision, recall, thresholds = roc_curve(y_test,y_test_prob)
+optimal_thresholds = thresholds[np.argmin(np.abs(precision + recall -1))]
+ ``` 
+
+Un altro modo per calcolarlo che ho visto più spesso è:
+Il valore di thresholds ottimale è il punto in cui c'è un alto tasso di veri positivi e un basso tasso di falsi positivi. Secondo questa logica, puoi utilizzare il codice seguente per ottenere il valore:
+
+``` 
+fpr, tpr, thresholds = roc_curve(y_test,y_test_prob)
+optimal_idx = np.argmax(tpr - fpr)
+optimal_threshold = thresholds[optimal_idx]
+``` 
+
+Mi sono creato una funzione che lo calcola:
+
+```
+    def threshold_from_optimal_tpr_minus_fpr(y, y_scores):
+        fpr, tpr, thresholds = roc_curve(y, y_scores) 
+        optimal_idx = np.argmax(tpr - fpr)
+        return thresholds[optimal_idx], tpr[optimal_idx] - fpr[optimal_idx]
+
+    thre, tpr_fpr = threshold_from_optimal_tpr_minus_fpr(y_test,y_test_prob)
+    print("Threshold ottimale =  {}".format(thre))
+    print("Threshold tpr_fpr = {}".format(tpr_fpr))
+``` 
+![image](https://user-images.githubusercontent.com/18244055/235168905-1458d033-7b7a-42d0-bd09-8b8d14bed8fe.png)
+
+La funzione  ti restituisce anche la differenza tra  , che può essere usata anche come soglia
+Mi sono creato una funzione che plotta la Roc Curve e 3 Matrici di Confusione nella prima non faccio nessuna scelta della Threshold, nella seconda uso la Threshold ottimale e la terza Threshold tpr_fpr:
+``` 
+def plot_metric_roc_curve(y_test, y_test_prob):
+    from sklearn.metrics import precision_recall_curve
+    import seaborn as sns
+    from sklearn.calibration import CalibratedClassifierCV, calibration_curve
+    plt.clf()
+    plt.cla()
+    plt.close()
+    fig = plt.figure(constrained_layout=False, figsize=(16, 10))
+    gs = gridspec.GridSpec(ncols=2, nrows=2, figure=fig)
+    ax0 = fig.add_subplot(gs[0, 0])
+    ax1 = fig.add_subplot(gs[0, 1])
+    ax2 = fig.add_subplot(gs[1, 0])
+    ax3 = fig.add_subplot(gs[1, 1])
+    # Selezione migliore thresholds roc_curve
+    fpr, tpr, thresholds = roc_curve(y_test,y_test_prob) 
+    optimal_idx = np.argmax(tpr - fpr)
+    thresholds = thresholds[optimal_idx]
+    tpr_fpr = tpr[optimal_idx] - fpr[optimal_idx]
+
+    auc = roc_auc_score(y_test, y_test_prob)
+
+    ax0.plot(fpr, tpr, color = "red")
+    ax0.plot([0,1], [0,1] , color = "black", ls = "--")
+    plt.xlim([-0.01, 1.01])
+    plt.ylim([-0.01, 1.01])
+    ax0.set_xlabel('1 - Specificity' , fontsize=12)
+    ax0.set_ylabel('Sensitivity' , fontsize=12)
+    plt.tick_params(axis='both', which='major', labelsize=12)
+    ax0.plot(fpr[optimal_idx],tpr[optimal_idx] ,'o',markersize=10,label="trheshold")
+    ax0.set_title(F"ROC CURVE -- AUC = {auc:.3f} -- Optimal Threshold = {thresholds:.2f} -- Optimal {tpr_fpr}", fontsize = 12)
+    plt.legend( prop={'size':12} , loc = 4)
+    # Matrice di Confusione
+    y_test_pred  = [1 if x >= 0.5 else 0 for x in y_test_prob]
+    cf = confusion_matrix(y_test, y_test_pred)
+    sns.heatmap(cf, annot=True, cmap='Blues', fmt=".1f",ax=ax1)
+    ax1.set_title("Matrice di Confusione", fontsize = 12)
+    # Matrice di Confusione con thresholds scelta
+    y_test_pred = [1 if x >= thresholds else 0 for x in y_test_prob]
+    cf2 = confusion_matrix(y_test, y_test_pred)
+    sns.heatmap(cf2, annot=True, cmap='Blues', fmt=".1f",ax=ax2)
+    ax2.set_title("Matrice di Confusione con Optimal Threshold", fontsize = 12)
+    # Matrice di Confusione con thresholds tpr_fpr
+    y_test_pred = [1 if x >= tpr_fpr else 0 for x in y_test_prob]
+    cf2 = confusion_matrix(y_test, y_test_pred)
+    sns.heatmap(cf2, annot=True, cmap='Blues', fmt=".1f",ax=ax3)
+    ax3.set_title("Matrice di Confusione con Optimal Threshold tpr_fpr", fontsize = 12)
+    plt.show()
+    return
+``` 
+![image](https://user-images.githubusercontent.com/18244055/235168982-85da05e7-1d4d-4f60-8597-656973691b3d.png)
+ 
+Come vedi nella matrice di confusione con soglia definita da Threshold ho molti Veri positivi ma anche molti Falsi Positivi.
+
+**Roc Curve Dati Sbilanciati**
+Per i dati sbilanciati cosi come è meglio usare F-score anche per la scelta della soglia è meglio usare F-score.Si calcola la G-means o la media geometrica che è la metrica per la classificazione sbilanciata che, se ottimizzata, cercherà un equilibrio tra sensibilità e specificità che è data da:
+
+``` 
+gmeans = tpr * (1-fpr)
+ix = np.argmax(gmeans)
+print('Best Threshold=%f, G-Mean=%.3f' % (thresholds[ix], gmeans[ix]))
+``` 
+
+la Threshold è thresholds[ix]
+
+![image](https://user-images.githubusercontent.com/18244055/235169331-5bb5db25-cf85-4562-948b-3937598be7ba.png)
+
+
+**Si sceglie la soglia di G-Mean**
+
+Mi sono creato anche in questo caso una funzione:
+``` 
+def plot_metric_roc_curve(y_test, y_test_prob):
+    from sklearn.metrics import precision_recall_curve
+    from sklearn.calibration import CalibratedClassifierCV, calibration_curve
+    plt.clf()
+    plt.cla()
+    plt.close()
+    fig = plt.figure(constrained_layout=False, figsize=(16, 10))
+    gs = gridspec.GridSpec(ncols=2, nrows=2, figure=fig)
+    ax0 = fig.add_subplot(gs[0, 0])
+    ax1 = fig.add_subplot(gs[0, 1])
+    ax2 = fig.add_subplot(gs[1, 0])
+    ax3 = fig.add_subplot(gs[1, 1])
+    # Selezione migliore thresholds roc_curve
+    fpr, tpr, thresholds = roc_curve(y_test, y_test_prob) 
+    gmeans = tpr * (1-fpr)
+    ix = np.argmax(gmeans)
+    thresholds = thresholds[ix]
+    gmeans = gmeans[ix]
+    auc = roc_auc_score(y_test, y_test_prob)
+    ax0.plot(fpr, tpr, color = "red")
+    ax0.plot([0,1], [0,1] , color = "black", ls = "--")
+    plt.xlim([-0.01, 1.01])
+    plt.ylim([-0.01, 1.01])
+    ax0.set_xlabel('1 - Specificity' , fontsize=12)
+    ax0.set_ylabel('Sensitivity' , fontsize=12)
+    plt.tick_params(axis='both', which='major', labelsize=12)
+    ax0.set_title(F"ROC CURVE -- AUC = {auc:.3f} -- Optimal Threshold = {thresholds:.2f}", fontsize = 12)
+    plt.legend( prop={'size':12} , loc = 4)
+    # Matrice di Confusione
+    y_test_pred  = [1 if x >= 0.5 else 0 for x in y_test_prob]
+    cf = confusion_matrix(y_test, y_test_pred)
+    sns.heatmap(cf, annot=True, cmap='Blues', fmt=".1f",ax=ax1)
+    ax1.set_title("Matrice di Confusione", fontsize = 12)
+    # Matrice di Confusione con thresholds scelta
+    y_test_pred = [1 if x >= thresholds else 0 for x in y_test_prob]
+    cf2 = confusion_matrix(y_test, y_test_pred)
+    sns.heatmap(cf2, annot=True, cmap='Blues', fmt=".1f",ax=ax2)
+    ax2.set_title("Matrice di Confusione con Optimal Threshold", fontsize = 12)
+    # Matrice di Confusione con thresholds scelta
+    y_test_pred = [1 if x >= gmeans else 0 for x in y_test_prob]
+    cf2 = confusion_matrix(y_test, y_test_pred)
+    sns.heatmap(cf2, annot=True, cmap='Blues', fmt=".1f",ax=ax3)
+    ax3.set_title("Matrice di Confusione con Optimal gmeans Threshold", fontsize = 12)
+
+    plt.show()
+    return
+``` 
+
+Ho all’interno le tre matrici di confusione.La prima con soglia base 0.5 ,la seconda con soglia la migliore **thresholds** la terza con soglia **G-Mean,che poi per casi sbilanciati è quela da usare.**
+
+![image](https://user-images.githubusercontent.com/18244055/235169591-4387462f-71bc-450e-a83f-b6b4fb372c3c.png)
+
+Per la matrice di confusione basata su gmeans che è quella che dovresti usare prende pochi 1 e pochi falsi positivi.
+
+
+**Optimal Threshold for Precision-Recall Curve**
+Articolohttps://github.com/grahamharrison68/Public-Github/blob/master/Logistic%20Regression%20Thresholds/Logistic%20Regression%20Thresholds.ipynb
+A differenza della curva ROC, una curva di recall e di precision si concentra sulle prestazioni di un classificatore solo sul positivo (classe di minoranza).
+
+La precision è il rapporto tra il numero dei veri positivi diviso per la somma dei veri positivi e dei falsi positivi. Descrive quanto è bravo un modello a prevedere la classe positiva. Il recall è calcolato come il rapporto tra il numero di veri positivi diviso per la somma dei veri positivi e dei falsi negativi. Il recall è uguale alla sensibilità.
+
+Una curva di recall e di precision viene calcolata creando etichette di classe nitide per le previsioni di probabilità su una serie di soglie e calcolando la precisione e il richiamo per ciascuna soglia. Viene creato un grafico a linee per le soglie in ordine crescente con recall sull'asse x e precisione sull'asse y.
+
+Un modello no-skill è rappresentato da una linea orizzontale con una precisione che è il rapporto di esempi positivi nel set di dati (ad es. TP / (TP + TN)) o 0,01 nel nostro set di dati sintetico. il classificatore di abilità perfetto ha piena precisione e richiamo con un punto nell'angolo in alto a destra.
+
+Possiamo utilizzare lo stesso modello e set di dati della sezione precedente e valutare le previsioni di probabilità per un modello di regressione logistica utilizzando una curva di richiamo di precisione. La funzione precision_recall_curve() può essere utilizzata per calcolare la curva, restituendo i punteggi di precisione e recall  per ciascuna soglia, nonché le soglie utilizzate.
+
+Come fatto prima, l'approccio ingenuo per trovare la soglia ottimale sarebbe calcolare la F-score per ciascuna soglia. Possiamo ottenere lo stesso effetto convertendo direttamente le misure di precision e di recall in F-score; per esempio:
+
+
+    def threshold_from_optimal_f_score(y, y_pred):
+        precisions, recalls, thresholds = precision_recall_curve(y, y_pred)
+        fscores = (2 * precisions * recalls) / (precisions + recalls)
+        optimal_idx = np.argmax(fscores)
+        return thresholds[optimal_idx], fscores[optimal_idx]
+
+
+    thresholds, fscores = threshold_from_optimal_f_score(y_test, y_test_prob)
+    print(f"Best thresholds = {thresholds}")
+    print(f"Best F-score = {fscores}")
+
+ 
+
+L'esecuzione dell'esempio calcola prima la F-score per ciascuna soglia, quindi individua la thresholds e F.-score con il valore più grande.
+
+In questo caso, possiamo vedere che la migliore F-score è stata 0,24 raggiunta con una thresholds  di circa 0,12.
+
+Viene tracciata la curva di recall e di precision e questa volta la soglia con la F-score ottimale viene tracciata con un punto nero più grande.
+
+Questa soglia potrebbe quindi essere utilizzata quando si effettuano previsioni di probabilità in futuro che devono essere convertite da probabilità in etichette di classe nitide.
+
+def plot_metric_precision_recall_curve(y_test, y_test_prob):
+    from sklearn.metrics import precision_recall_curve
+    import seaborn as sns
+    from sklearn.calibration import CalibratedClassifierCV, calibration_curve
+    plt.clf(), plt.cla(), plt.close()
+    fig = plt.figure(constrained_layout=False, figsize=(16, 10))
+    gs = gridspec.GridSpec(ncols=2, nrows=2, figure=fig)
+    ax0 = fig.add_subplot(gs[0, 0])
+    ax1 = fig.add_subplot(gs[0, 1])
+    ax2 = fig.add_subplot(gs[1, 0])
+    ax3 = fig.add_subplot(gs[1, 1])
+    # Selezione migliore thresholds precision_recall_curve
+    precisions, recalls, thresholds = precision_recall_curve(y_test, y_test_prob)
+    fscores = (2 * precisions * recalls) / (precisions + recalls)
+    idx = np.argmax(fscores)
+    thresholds = thresholds[idx]
+    fscores =  fscores[idx]
+    auc = roc_auc_score(y_test, y_test_prob)
+
+    # plot the roc curve for the model
+    no_skill = len(y_test[y_test==1]) / len(y_test)
+    ax0.plot([0,1], [no_skill,no_skill], linestyle='--', label='No Skill')
+    ax0.plot(recalls, precisions, marker='.', label='Precision Recall')
+    ax0.scatter(recalls[idx], precisions[idx], marker='o', color='black', label='Best')
+    ax0.set_title(F"Precision Recall Curve -- AUC = {auc:.3f} -- Optimal Threshold fscores = {fscores:.2f}", fontsize = 12)
+    # axis labels
+    ax0.set_xlabel('Recall')
+    ax0.set_ylabel('Precision')
+    plt.legend()
+
+    # Matrice di Confusione
+    y_test_pred  = [1 if x >= 0.5 else 0 for x in y_test_prob]
+    cf = confusion_matrix(y_test, y_test_pred)
+    sns.heatmap(cf, annot=True, cmap='Blues', fmt=".1f",ax=ax1)
+    ax1.set_title("Matrice di Confusione", fontsize = 12)
+    # Matrice di Confusione con thresholds scelta
+    y_test_pred = [1 if x >= thresholds else 0 for x in y_test_prob]
+    cf2 = confusion_matrix(y_test, y_test_pred)
+    sns.heatmap(cf2, annot=True, cmap='Blues', fmt=".1f",ax=ax2)
+    ax2.set_title("Matrice di Confusione con Optimal Threshold", fontsize = 12)
+    # Matrice di Confusione con thresholds fscores
+    y_test_pred = [1 if x >= fscores else 0 for x in y_test_prob]
+    cf2 = confusion_matrix(y_test, y_test_pred)
+    sns.heatmap(cf2, annot=True, cmap='Blues', fmt=".1f",ax=ax3)
+    ax3.set_title("Matrice di Confusione con Optimal Threshold fscores", fontsize = 12)
+    plt.show()
+    return
+
+Ho all’interno le tre matrici di confusione.La prima con soglia base 0.5 ,la seconda con soglia la migliore thresholds la terza con soglia F-score,che poi per casi sbilanciati è quela da usare.
+
+ 
+
+Come vedi la matrice di confusione fscore hai più 1 e meno falsi positivi rispetto alla matrice di confusione fatta prima della RcoCurve sbilanciata.
+
+
+
+
+
+
+
+
+
+
+
+
+
+Selezione della Threshold in base alle richieste del Business
+Vedremo tre esempi
+Esempio 1
+Questo terzo tentativo aggiunge due nuovi metodi per calcolare la Threshold  richiesta per un determinato recall (e precision) che possono essere utilizzati per raggiungere le prestazioni richieste dal Business.
+
+def threshold_from_desired_recall(y_test, y_test_prob, desired_recall):
+    precisions, recalls, thresholds = precision_recall_curve(y_test, y_test_prob)
+    desired_recall_idx = np.argmin(recalls >= desired_recall)
+    return thresholds[desired_recall_idx], precisions[desired_recall_idx]
+
+
+Il busines richiede di avere una recall pari al 90%
+
+desired_recall = 0.9
+desired_recall_idx, precisions = threshold_from_desired_recall(y_test, y_test_prob, desired_recall)
+
+print(f"Best thresholds = {desired_recall_idx}")
+print(f"Best Precision = {precisions}")
+
+ 
+
+La threshold è 0.034 .
+Adesso plotto la matrice di confusione con la soglia indicata
+y_test_pred  = [1 if x >= desired_recall_idx else 0 for x in y_test_prob]
+cf = confusion_matrix(y_test, y_test_pred)
+import seaborn as sns
+sns.heatmap(cf, annot=True, cmap='Blues', fmt=".1f")
+plt.title("Matrice di Confusione per Recall 90%}", fontsize = 12)
+plt.show()
+
+ 
+La Recall si calcola 7167/(7167 + 797)=0.89999 che è appunto il 90%
+Cioè se mi dicono vogliamo fare un target che becca  il 90% di chi fara un prestito e mandarlo in campagna,basta selezionare gli ndg con probabilità maggiore alla soglia desired_recall_idx.
+
+In questo caso manderei  i veri positivi ed i falsi positivi
+
+ 
+
+
+Sono 78.024 , eposso dire 7167/78024 = 0.09 ,posso dire che su 100 chiamate becco 10 prestiti.
+
+Esempio 2
+Questo terzo tentativo aggiunge due nuovi metodi per calcolare la soglia richiesta per un determinato recall (e precision) che ora possono essere utilizzati per ottenere le prestazioni richieste dal team di gestione. A questo punto mi stavo lasciando piuttosto trasportare e volevo una versione del ottimizzazione che implementerebbe una funzione di costo personalizzata.
+Supponiamo che Business  ci fornisca le seguenti nuove informazioni:
+•	Ogni vero negativo ci costa £ 10.000.
+•	Ogni falso positivo ci costa £ 1.000 perché avremmo potuto coinvolgere quei clienti e invece li abbiamo evitati.
+•	Ogni falso negativo ci costa £ 1.500 perché non siamo riusciti a intervenire e fermare quei clienti inadempienti.
+•	Ogni vero positivo ci aiuta a prevenire il default del credito e ognuno genera £ 20.000 di nuovo reddito.
+Una "funzione di costo" per implementare questo può essere facilmente costruita 
+def default_cost_function(tn, fp, fn, tp):
+    cost = 0
+    cost += (tn * -10000) 
+    cost += (fp * 1000) 
+    cost += (fn * 1500) 
+    cost += (tp * -20000) 
+    return cost
+
+
+ed ecco la scelta della soglia che minimizza i costi
+def threshold_from_cost_function(y_test,y_test_prob):
+    import numpy as np
+    precisions, recalls, thresholds = precision_recall_curve(y_test, y_test_prob)
+
+    def cost_function(tn, fp, fn, tp):
+        cost = 0  
+        cost += (tn * -10000) 
+        cost += (fp * 1000) 
+        cost += (fn * 1500) 
+        cost += (tp * -20000) 
+        return cost
+
+    costs = []
+    tns = []
+    fps = []
+    fns = []
+    tps = []
+    
+    for threshold in thresholds:
+        print(threshold)
+        y_pred_with_threshold = (y_test_prob >= threshold).astype(int)
+        tn, fp, fn, tp = confusion_matrix(y_test, y_pred_with_threshold).ravel()
+        costs.append(cost_function(tn, fp, fn, tp))
+        tns.append(tn), fps.append(fp), fns.append(fn), tps.append(tp)
+    df_cost = pd.DataFrame({'precision':precisions[:-1], 'recall':recalls[:-1], 'threshold':thresholds, 'cost':costs, 'tn':tns, 'fp':fps, 'fn':fns, 'tp':tps})
+    
+    min_cost = df_cost['cost'].min()
+    threshold = df_cost[df_cost['cost']==min_cost].iloc[0]['threshold']
+
+    return threshold, min_cost, df_cost
+
+Adesso richiamo la funzione
+
+threshold, min_cost, df_cost = threshold_from_cost_function(y_test,y_test_prob,default_cost_function)
+print("Threshold = {}".format(threshold))
+print(f"Min cost = {min_cost}")
+return spark.createDataFrame(df_cost)
+
+
+Mi faccio restituire il dataframes con i costi e le thresholds.
+Importante ci mette un po’ a girare perché cicla su ogni record ho ridotto il dataframe di test è l’ho portato al 10%
+
+X_train, X_test, y_train, y_test = train_test_split(df, y, test_size=0.10, random_state=42, stratify = y)
+
+
+In questo modo gira.
+Adesso richiamo la funzione
+
+threshold, min_cost, df_cost = threshold_from_cost_function(y_test,y_test_prob)
+
+Ecco l’output
+ 
+
+Mi sono creato una funzione che mi crea tre plot uno dove hai la thresholds e i costi ed la thresold che minimizza i costi e poi una matrice di confusione normale e la matrice di confusione con la thresolds che minimizza i costi:
+def plot_metric_precision_decision_curve(df,threshold,y_test, y_test_prob):
+    from sklearn.metrics import precision_recall_curve
+    import seaborn as sns
+    plt.clf(), plt.cla(), plt.close()
+    fig = plt.figure(constrained_layout=False, figsize=(16, 10))
+    gs = gridspec.GridSpec(ncols=2, nrows=2, figure=fig)
+    ax0 = fig.add_subplot(gs[0, 0])
+    ax1 = fig.add_subplot(gs[0, 1])
+    ax2 = fig.add_subplot(gs[1, 0])
+    ax3 = fig.add_subplot(gs[1, 1])
+    # plot curve cost
+    df = df.sort_values(by=['threshold'])
+    ax0.plot(df['threshold'], df['cost'],  marker='.')
+    ax0.axvline(threshold, color='red', linestyle='--', label='Boundary')
+    ax0.set_xlabel('threshold')
+    ax0.set_ylabel('cost')
+    ax0.set_title("threshold cost")
+    # Matrice di Confusione
+    y_test_pred  = [1 if x >= 0.5 else 0 for x in y_test_prob]
+    cf = confusion_matrix(y_test, y_test_pred)
+    sns.heatmap(cf, annot=True, cmap='Blues', fmt=".1f",ax=ax1)
+    ax1.set_title("Matrice di Confusione", fontsize = 12)
+    # Matrice di Confusione con thresholds Min
+    y_test_pred = [1 if x >= threshold else 0 for x in y_test_prob]
+    cf2 = confusion_matrix(y_test, y_test_pred)
+    sns.heatmap(cf2, annot=True, cmap='Blues', fmt=".1f",ax=ax2)
+    ax2.set_title("Matrice di Confusione con Optimal Threshold", fontsize = 12)
+
+    plt.show()
+    return
+
+plot_metric_precision_decision_curve(df_cost,threshold,y_test, y_test_prob)
+
+ 
+ 
+Il grafico ,questo modello non funziona molto dovrebbe essere cosi :
+ 
+
+
+Ho fatto una prova mettendo nel modello:
+'class_weight' :'balanced',
+
+Ecco il grafico che ho ottenuto
+ 
+
+
+
+
+
+
+
+
+
+
+
+
+
+Ottimizzazione accurancy
+
+Posso anche pensare di ottimizzare la soglia anche per altre metriche che si creano dalla matrice di confusione esempio auc,f1 ecc.
+
+Dopotutto, molti dei concorsi di scienza dei dati valutano in base all'accuratezza anche se ero arrivato a considerare che non è sempre, e in effetti non spesso, la migliore misura dell'efficacia di un algoritmo di classificazione.
+
+Detto questo, quando ho inserito la soglia per l'accuratezza ottimale calcolata utilizzando i dati di allenamento nei dati del test, ho aumentato la misura dell'accuratezza delle previsioni di un intero 1% e in una competizione di scienza dei dati che potrebbe fare la differenza!
+
+La versione finale aggiunge un nuovo metodo per calcolare la soglia necessaria per ottimizzare l’accuracy-
+
+
+    def threshold_from_optimal_accuracy(y_test,y_test_prob):
+        import numpy as np
+        precisions, recalls, thresholds = precision_recall_curve(y_test, y_test_prob)
+    
+           
+        accuracies = []
+        tns = []
+        fps = []
+        fns = []
+        tps = []
+
+        for threshold in thresholds:
+            y_pred_with_threshold = (y_test >= threshold).astype(int)
+            tn, fp, fn, tp = confusion_matrix(y_test, y_pred_with_threshold).ravel()
+
+            accuracies.append((tp+tn)/(tn+fp+fn+tp))
+            tns.append(tn), fps.append(fp), fns.append(fn), tps.append(tp)
+        
+        df_accuracy = pd.DataFrame({'threshold':thresholds, 'accuracy':accuracies, 'tn':tns, 'fp':fps, 'fn':fns, 'tp':tps})
+
+        max_accuracy = df_accuracy['accuracy'].max()
+        threshold = df_accuracy[df_accuracy['accuracy']==max_accuracy].iloc[0]['threshold']
+
+        return threshold, max_accuracy, df_accuracy
+
+
+
+Adesso la applico:
+
+threshold, max_accuracy, df_accuracy = threshold_from_optimal_accuracy(y_test,y_test_prob)
+
+Adessmo come esempio di prima mi sono creato una funzione che crea tre grafici:
+
+
+
+
+
+
+
+
+
+
+def plot_metric_precision_decision_curve(df,threshold,y_test, y_test_prob):
+    from sklearn.metrics import precision_recall_curve
+    import seaborn as sns
+    plt.clf(), plt.cla(), plt.close()
+    fig = plt.figure(constrained_layout=False, figsize=(16, 10))
+    gs = gridspec.GridSpec(ncols=2, nrows=2, figure=fig)
+    ax0 = fig.add_subplot(gs[0, 0])
+    ax1 = fig.add_subplot(gs[0, 1])
+    ax2 = fig.add_subplot(gs[1, 0])
+    ax3 = fig.add_subplot(gs[1, 1])
+    # plot curve cost
+    df = df.sort_values(by=['threshold'])
+    ax0.plot(df['threshold'], df['accuracy'],  marker='.')
+    ax0.axvline(threshold, color='red', linestyle='--', label='Boundary')
+    ax0.set_xlabel('threshold')
+    ax0.set_ylabel('accuracy')
+    ax0.set_title("threshold accuracy")
+    # Matrice di Confusione
+    y_test_pred  = [1 if x >= 0.5 else 0 for x in y_test_prob]
+    cf = confusion_matrix(y_test, y_test_pred)
+    sns.heatmap(cf, annot=True, cmap='Blues', fmt=".1f",ax=ax1)
+    ax1.set_title("Matrice di Confusione", fontsize = 12)
+    # Matrice di Confusione con thresholds Min
+    y_test_pred = [1 if x >= threshold else 0 for x in y_test_prob]
+    cf2 = confusion_matrix(y_test, y_test_pred)
+    sns.heatmap(cf2, annot=True, cmap='Blues', fmt=".1f",ax=ax2)
+    ax2.set_title("Matrice di Confusione con Optimal Threshold", fontsize = 12)
+
+    plt.show()
+
+
+
+ 
+Il grafico non è buono perché il modello fa schifo ,dovrebbe essere cosi
+
+
+
+
+ 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[CatBoost precision imbalanced classes](https://stackoverflow.com/questions/54437646/catboost-precision-imbalanced-classes)
+https://stackoverflow.com/questions/54437646/catboost-precision-imbalanced-classes
+Uso un CatBoostClassifier e le mie classi sono molto squilibrate. Ho applicato un parametro scale_pos_weight per tenerne conto. Durante l'allenamento con un set di dati di valutazione (test), CatBoost mostra un'elevata precisione nel test. Tuttavia, quando faccio previsioni sul test utilizzando un metodo di previsione, ottengo solo un punteggio di precisione basso (calcolato utilizzando sklearn.metrics).
+Penso che questo potrebbe essere correlato ai pesi delle classi che ho applicato. Tuttavia, non capisco come un punteggio di precisione sia influenzato da questo.
+
+params = frozendict({
+    'task_type': 'CPU',
+    'loss_function': 'Logloss',
+    'eval_metric': 'F1', 
+    'custom_metric': ['F1', 'Precision', 'Recall'],
+    'iterations': 100,
+    'random_seed': 20190128,
+    'scale_pos_weight': 56.88657244809081,
+    'learning_rate': 0.5412829495147387, 
+    'depth': 7, 
+    'l2_leaf_reg': 9.526905230698302
+})
+
+from catboost import CatBoostClassifier
+model = cb.CatBoostClassifier(**params)
+model.fit(
+    X_train, y_train,
+    cat_features=np.where(X_train.dtypes == np.object)[0],
+    eval_set=(X_test, y_test),
+    verbose=False,
+    plot=True
+)
+
+model.get_best_score()
+{'learn': {'Recall': 0.9243007537531925,
+  'Logloss': 0.15892360013680026,
+  'F1': 0.9416723809244181,
+  'Precision': 0.9640191600545249},
+ 'validation_0': {'Recall': 0.914252301192093,
+  'Logloss': 0.1714387314107052,
+  'F1': 0.9357892623978286,
+  'Precision': 0.9642642597943112}}
+
+y_test_pred = model.predict(data=X_test)
+
+from sklearn.metrics import balanced_accuracy_score, recall_score, precision_score, f1_score
+print('Balanced accuracy: {:.2f}'.format(balanced_accuracy_score(y_test, y_test_pred)))
+print('Precision: {:.2f}'.format(precision_score(y_test, y_test_pred)))
+print('Recall: {:.2f}'.format(recall_score(y_test, y_test_pred)))
+print('F1: {:.2f}'.format(f1_score(y_test, y_test_pred)))
+
+Balanced accuracy: 0.94
+Precision: 0.29
+Recall: 0.91
+F1: 0.44
+
+
+Mi aspettavo di ottenere la stessa precisione dello spettacolo CatBoost durante l'allenamento, tuttavia non è così. Che cosa sto facendo di sbagliato?
+Risposta:
+L'impostazione predefinita use_weights è impostata su True , il che significa aggiungere pesi alle metriche di valutazione, ad es. Precision:use_weights=True, per lasciare che la tua calcolatrice di precisione sia uguale alla sua, cambia in Precision: use_weights=False
+Inoltre, get_best_score fornisce il punteggio più alto sulle iterazioni, è necessario specificare quale iterazione utilizzare nella previsione. Puoi impostare use_best_model=True in model.fit per scegliere automaticamente l'iterazione.
+La funzione di previsione utilizza una soglia standard di 0,5 per convertire le probabilità della previsione in un valore binario. Quando si ha a che fare con un problema sbilanciato, la soglia di 0,5 non è sempre il valore migliore, ecco perché sul test set si ottiene una scarsa precisione.
+Per trovare una soglia migliore, catboost ha alcuni metodi che ti aiutano a farlo, come get_roc_curve, get_fpr_curve, get_fnr_curve. Questi 3 metodi possono aiutarti a visualizzare i tassi di vero positivo, falso positivo e falso negativo modificando la soglia di previsione.
+Oltre a questi metodi di visualizzazione, catboost ha un metodo chiamato select_threshold che ti dà la soglia migliore ottimizzando una delle curve.
+from catboost import CatBoostClassifier, Pool
+from catboost.utils import get_roc_curve, select_threshold
+
+train_data = [[1,4],
+              [2,5],
+              [4,3],
+              [0,4]]
+train_labels = [1,1,0,1]
+catboost_pool = Pool(train_data, train_labels)
+
+model = CatBoostClassifier(learning_rate=0.03)
+model.fit(train_data, train_labels, verbose=False)
+roc_curve_values = get_roc_curve(model, catboost_pool)
+
+boundary = select_threshold(model, 
+                            curve=roc_curve_values,  
+                            FPR=0.01)
+print(boundary)
+0.506369291052
