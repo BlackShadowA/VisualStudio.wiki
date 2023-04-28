@@ -572,6 +572,53 @@ rf_model.score(X_test, y_test)
 Il PC accompagna ogni previsione con una stima di probabilità. Se prevediamo di essere sicuri al 99%, e se abbiamo ragione solo il 50% delle volte, questo non è calibrato perché la nostra stima era troppo ottimistica. Allo stesso modo, se prevediamo che siamo sicuri solo al 60% e abbiamo ragione l'80% delle volte, questo non è calibrato perché la nostra stima era troppo pessimistica. In entrambi i casi, il valore atteso del numero o della proporzione di ipotesi corrette (in questo caso la probabilità o la valutazione di confidenza) non corrisponde al valore effettivo. La calibrazione è quindi definita come il grado di approssimazione delle probabilità previste rispetto alle probabilità effettive. Precision e calibrazione, sebbene dipendenti, sono cose molto diverse.
 Qui abbiamo le probabilità di classe e le etichette per calcolare i bin per il grafico di calibrazione.
 
+```
+lr_y, lr_x = calibration_curve(y_test, lr_prediction[:,1], n_bins=20)
+rf_y, rf_x = calibration_curve(y_test, rf_prediction[:,1], n_bins=20)
+fig, ax = plt.subplots()
+# only these two lines are calibration curves
+plt.plot(lr_x,lr_y, marker='o', linewidth=1, label='lr')
+plt.plot(rf_x, rf_y, marker='o', linewidth=1, label='rf')
+# reference line, legends, and axis labels
+line = mlines.Line2D([0, 1], [0, 1], color='black')
+transform = ax.transAxes
+line.set_transform(transform)
+ax.add_line(line)
+fig.suptitle('Calibration plot for Telecom data')
+ax.set_xlabel('Predicted probability')
+ax.set_ylabel('True probability in each bin')
+plt.legend(); plt.show()
+```
+
+![image](https://user-images.githubusercontent.com/18244055/235130584-8ad629d6-9899-48a7-989d-7dc5aed682cd.png)
+
+
+```
+def bin_total(y_true, y_prob, n_bins):
+    bins = np.linspace(0., 1. + 1e-8, n_bins + 1)
+    # In sklearn.calibration.calibration_curve the last value in the array is always 0.
+    binids = np.digitize(y_prob, bins) — 1
+    return np.bincount(binids, minlength=len(bins))
+
+bin_total(y_test, lr_prediction[:,1], n_bins=20)
+
+
+array([191, 88, 47, 58, 46, 32, 30, 32, 24, 24, 25, 22, 22, 19, 24, 17, 2, 1, 0, 0, 0])
+
+
+bin_total(y_test, rf_prediction[:,1], n_bins=20)
+
+
+array([213, 70, 59, 47, 39, 42, 27, 27, 22, 18, 26, 21, 22, 18, 7, 12, 10, 6, 7, 11, 0])
+
+```
+
+I bin mancanti hanno valori di endpoint del 75%, 85% e 95%. Vogliamo che le nostre previsioni evitino quei contenitori vuoti e diventino discriminatori. La discriminazione va di pari passo con la calibrazione nei problemi di classificazione. A volte viene prima della calibrazione se l'obiettivo nella costruzione di un modello è prendere decisioni automatiche piuttosto che fornire stime statistiche. Qui guardando il numero di punti nel cestino, la foresta casuale (linea arancione) sembra migliore della regressione logistica (linea blu).
+Un articolo interessante sulla calibrazione del modello può essere trovato qui per ulteriori letture.
+Le tecniche di calibrazione si basano solitamente sulla derivazione di una trasformazione che converte i valori o le probabilità in stime migliori. La maggior parte delle tecniche di trasformazione di solito include il binning o l'ordinamento in caso di classificazione. Consiglierò un test di bontà dell'adattamento (Hosmer-Lemeshow) per la valutazione dell'adattamento del modello. Se sei interessato, puoi leggere questo articolo per saperne di più. 
+
+## Calibrazione Probabilità Renzo sui Prestiti
+
 
 
 
