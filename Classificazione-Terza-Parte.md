@@ -9,6 +9,7 @@ Questo documento lo devi vedere tutto:
 * Aggiustamento probabilità Oversampling
 * Calibrazione di Platt
 * Calibrate Probabilities for Imbalanced Classification
+* Calibrating Probability with Undersampling for Unbalanced Classification
 
 ## Calibrazione delle Probabilità di Modelli Boosting
 
@@ -1131,6 +1132,577 @@ plt.title("$RandomForestClassifier$ Sample Calibration Curve", fontsize=20); pas
 
 
 In questo esempio, RandomForestClassifier stava già restituendo punteggi di probabilità relativamente accurati, quindi una correzione non era strettamente necessaria. Tuttavia, vediamo che l'applicazione della trasformazione di Platt ha forse ulteriormente ridotto la distorsione.
+
+
+## Calibrate Probabilities for Imbalanced Classification
+
+https://machinelearningmastery.com/probability-calibration-for-imbalanced-classification/
+
+Molti modelli di machine learning sono in grado di prevedere una probabilità o punteggi simili alla probabilità per l'appartenenza a una classe.
+
+Le probabilità forniscono un livello di granularità richiesto per la valutazione e il confronto dei modelli, in particolare su problemi di classificazione sbilanciati in cui strumenti come le curve ROC vengono utilizzati per interpretare le previsioni e la metrica ROC AUC viene utilizzata per confrontare le prestazioni del modello, entrambi i quali utilizzano le probabilità.
+
+Sfortunatamente, le probabilità simili alle probabilità previsti da molti modelli non sono calibrati. Ciò significa che potrebbero essere troppo sicuri in alcuni casi e poco sicuri in altri casi. Peggio ancora, la distribuzione di classi fortemente asimmetrica presente nei compiti di classificazione sbilanciati può comportare una distorsione ancora maggiore nelle probabilità previste poiché favoriscono eccessivamente la previsione della classe maggioritaria.
+
+Pertanto, è spesso una buona idea calibrare le probabilità previste per i modelli di apprendimento automatico non lineari prima di valutarne le prestazioni. Inoltre, è buona norma calibrare le probabilità in generale quando si lavora con set di dati sbilanciati, anche di modelli come la regressione logistica che prevedono probabilità ben calibrate quando le etichette di classe sono bilanciate.
+
+In questo tutorial scoprirai come calibrare le probabilità previste per la classificazione sbilanciata.
+
+Dopo aver completato questo tutorial, saprai:
+
+Le probabilità calibrate sono necessarie per ottenere il massimo dai modelli per problemi di classificazione sbilanciati.
+Come calibrare le probabilità previste per modelli non lineari come SVM, alberi decisionali e KNN.
+Come eseguire la ricerca in griglia di diversi metodi di calibrazione della probabilità su un set di dati con una distribuzione di classi asimmetrica.
+
+**Tutorial Overview**
+
+This tutorial is divided into five parts; they are:
+* Problem of Uncalibrated Probabilities
+* How to Calibrate Probabilities
+* SVM With Calibrated Probabilities
+* Decision Tree With Calibrated Probabilities
+* Grid Search Probability Calibration with KNN
+
+Problem of Uncalibrated Probabilities
+
+Molti algoritmi di apprendimento automatico possono prevedere una probabilità o un punteggio simile alla probabilità che indica l'appartenenza a una classe.
+
+**Ad esempio, la regressione logistica può prevedere direttamente la probabilità di appartenenza alla classe e le macchine vettoriali di supporto possono prevedere un punteggio che non è una probabilità ma potrebbe essere interpretato come una probabilità.**
+
+La probabilità può essere utilizzata come misura dell'incertezza su quei problemi in cui è richiesta una previsione probabilistica. Questo è particolarmente vero nella classificazione sbilanciata, dove le etichette di classe nitide sono spesso insufficienti sia in termini di valutazione che di selezione di un modello. La probabilità prevista fornisce la base per una valutazione e una selezione del modello più granulari, ad esempio attraverso l'uso di grafici diagnostici ROC e Precision-Recall, metriche come ROC AUC e tecniche come lo spostamento della soglia.
+
+Pertanto, l'utilizzo di modelli di apprendimento automatico che predicono le probabilità è generalmente preferito quando si lavora su attività di classificazione sbilanciate. Il problema è che pochi modelli di machine learning hanno probabilità calibrate.
+
+… per essere utilmente interpretati come probabilità, i punteggi devono essere calibrati.
+
+— Pagina 57, Imparare da set di dati sbilanciati, 2018.
+
+Probabilità calibrate significa che la probabilità riflette la probabilità di eventi veri.
+
+Questo potrebbe creare confusione se si considera che nella classificazione abbiamo etichette di classe corrette o meno invece delle probabilità. Per chiarire, ricorda che nella classificazione binaria, stiamo prevedendo un caso negativo o positivo come classe 0 o 1. Se vengono previsti 100 esempi con una probabilità di 0,8, l'80% degli esempi avrà classe 1 e il 20% avrà classe 0, se le probabilità sono calibrate. Qui, la calibrazione è la concordanza delle probabilità previste con il verificarsi di casi positivi.
+
+Le probabilità non calibrate suggeriscono che c'è una distorsione nei punteggi di probabilità, il che significa che le probabilità sono troppo o poco sicure in alcuni casi.
+
+Probabilità calibrate. Le probabilità corrispondono alla vera probabilità degli eventi.
+Probabilità non calibrate. Le probabilità sono troppo sicure e/o poco sicure.
+Questo è comune per i modelli di machine learning che non sono addestrati utilizzando un framework probabilistico e per i dati di training che hanno una distribuzione asimmetrica, come le attività di classificazione sbilanciate.
+
+Ci sono due cause principali per le probabilità non calibrate; sono:
+
+Algoritmi non addestrati utilizzando un framework probabilistico.
+Distorsioni nei dati di allenamento.
+Pochi algoritmi di apprendimento automatico producono probabilità calibrate. Questo perché affinché un modello possa prevedere probabilità calibrate, deve essere addestrato in modo esplicito in un quadro probabilistico, come la stima di massima verosimiglianza. Alcuni esempi di algoritmi che forniscono probabilità calibrate includono:
+
+* Regressione logistica.
+* Analisi discriminante lineare.
+* Ingenuo Bayes.
+* Reti neurali artificiali.
+
+Molti algoritmi prevedono un punteggio simile alla probabilità o un'etichetta di classe e devono essere forzati per produrre un punteggio simile alla probabilità. In quanto tali, questi algoritmi spesso richiedono che le loro "probabilità" siano calibrate prima dell'uso. Esempi inclusi:
+
+* Supporta le macchine vettoriali.
+* Alberi decisionali.
+* Ensemble di Decision Trees (insaccamento, foresta casuale, aumento del gradiente).
+* k-vicini più vicini.
+
+Una distorsione nel set di dati di addestramento, come un'inclinazione nella distribuzione delle classi, significa che il modello prevede naturalmente una probabilità maggiore per la classe maggioritaria rispetto alla classe minoritaria in media.
+
+Il problema è che i modelli possono sovracompensare e dare troppa attenzione alla classe maggioritaria. Questo vale anche per i modelli che in genere producono probabilità calibrate come la regressione logistica.
+
+… le stime delle probabilità di classe ottenute tramite l'apprendimento supervisionato in scenari squilibrati sottostimano sistematicamente le probabilità per le istanze di classi minoritarie, nonostante una calibrazione complessiva apparentemente buona.
+
+— Le stime di probabilità di classe non sono affidabili per i dati sbilanciati (e come risolverli), 2012.
+
+**How to Calibrate Probabilities**
+
+Le probabilità vengono calibrate ridimensionando i loro valori in modo che corrispondano meglio alla distribuzione osservata nei dati di addestramento.
+
+... desideriamo che le probabilità di classe stimate riflettano la vera probabilità sottostante del campione. Cioè, la probabilità di classe prevista (o valore simile alla probabilità) deve essere ben calibrata. Per essere ben calibrate, le probabilità devono riflettere efficacemente la vera probabilità dell'evento di interesse.
+
+— Pagina 249, Modellazione predittiva applicata, 2013.
+
+Le previsioni di probabilità vengono effettuate sui dati di allenamento e la distribuzione delle probabilità viene confrontata con le probabilità attese e regolata per fornire una migliore corrispondenza. Ciò comporta spesso la suddivisione di un set di dati di addestramento e l'utilizzo di una parte per addestrare il modello e un'altra parte come set di convalida per ridimensionare le probabilità.
+
+Esistono due tecniche principali per ridimensionare le probabilità previste; sono il ridimensionamento di Platt e la regressione isotonica.
+
+* Ridimensionamento Platt. Modello di regressione logistica per trasformare le probabilità.
+* Regressione isotonica. Modello di regressione pesato dei minimi quadrati per trasformare le probabilità.
+
+Il ridimensionamento Platt è un metodo più semplice ed è stato sviluppato per ridimensionare l'output da una macchina vettoriale di supporto a valori di probabilità. Implica l'apprendimento di un modello di regressione logistica per eseguire la trasformazione dei punteggi in probabilità calibrate. La regressione isotonica è un modello di regressione dei minimi quadrati ponderato più complesso. Richiede più dati di allenamento, sebbene sia anche più potente e più generale. Qui, isotonico si riferisce semplicemente alla mappatura monotonicamente crescente delle probabilità originali sui valori ridimensionati.
+
+Platt Scaling è più efficace quando la distorsione nelle probabilità previste è a forma di sigmoide. La regressione isotonica è un metodo di calibrazione più potente in grado di correggere qualsiasi distorsione monotona.
+
+— Prevedere le buone probabilità con l'apprendimento supervisionato, 2005.
+
+La libreria scikit-learn fornisce l'accesso ai metodi di ridimensionamento Platt e di regressione isotonica per la calibrazione delle probabilità tramite la classe CalibratedClassifierCV.
+
+Questo è un wrapper per un modello (come un SVM). La tecnica di ridimensionamento preferita è definita tramite l'argomento "metodo", che può essere "sigmoide" (ridimensionamento di Platt) o "isotonico" (regressione isotonica).
+
+La convalida incrociata viene utilizzata per scalare le probabilità previste dal modello, impostate tramite l'argomento "cv". Ciò significa che il modello è adatto al set di addestramento e calibrato sul set di test, e questo processo viene ripetuto k volte per le k volte in cui le probabilità previste vengono mediate tra le corse.
+
+L'impostazione dell'argomento "cv" dipende dalla quantità di dati disponibili, sebbene sia possibile utilizzare valori come 3 o 5. È importante sottolineare che la divisione è stratificata, il che è importante quando si utilizza la calibrazione delle probabilità su set di dati sbilanciati che spesso hanno pochissimi esempi di classe positiva. 
+
+```
+# example of wrapping a model with probability calibration
+model = ...
+calibrated = CalibratedClassifierCV(model, method='sigmoid', cv=3)
+```
+
+Ora che sappiamo come calibrare le probabilità, diamo un'occhiata ad alcuni esempi di calibrazione delle probabilità per modelli su un set di dati di classificazione sbilanciato.
+
+**Decision Tree With Calibrated Probabilities**
+
+Gli alberi decisionali sono un altro apprendimento automatico altamente efficace che non produce naturalmente probabilità.
+
+Invece, le etichette delle classi vengono previste direttamente ed è possibile stimare un punteggio simile alla probabilità in base alla distribuzione degli esempi nel set di dati di addestramento che cadono nella foglia dell'albero prevista per il nuovo esempio. Pertanto, i punteggi di probabilità di un albero decisionale dovrebbero essere calibrati prima di essere valutati e utilizzati per selezionare un modello.
+
+Possiamo definire un albero decisionale usando la classe scikit-learn DecisionTreeClassifier.
+
+Il modello può essere valutato con probabilità non calibrate sul nostro set di dati di classificazione sbilanciato sintetico.
+
+L'esempio completo è elencato di seguito.
+```
+# evaluate decision tree with uncalibrated probabilities for imbalanced classification
+from numpy import mean
+from sklearn.datasets import make_classification
+from sklearn.model_selection import cross_val_score
+from sklearn.model_selection import RepeatedStratifiedKFold
+from sklearn.tree import DecisionTreeClassifier
+# generate dataset
+X, y = make_classification(n_samples=10000, n_features=2, n_redundant=0,
+    n_clusters_per_class=1, weights=[0.99], flip_y=0, random_state=4)
+# define model
+model = DecisionTreeClassifier()
+# define evaluation procedure
+cv = RepeatedStratifiedKFold(n_splits=10, n_repeats=3, random_state=1)
+# evaluate model
+scores = cross_val_score(model, X, y, scoring='roc_auc', cv=cv, n_jobs=-1)
+# summarize performance
+print('Mean ROC AUC: %.3f' % mean(scores))
+```
+
+L'esecuzione dell'esempio valuta l'albero decisionale con probabilità non calibrate sul set di dati di classificazione sbilanciato.
+
+Nota: i risultati possono variare a causa della natura stocastica dell'algoritmo o della procedura di valutazione o delle differenze nella precisione numerica. Considera di eseguire l'esempio alcune volte e confrontare il risultato medio.
+
+In questo caso, possiamo vedere che l'albero decisionale ha raggiunto un ROC AUC di circa 0,842.
+
+**Mean ROC AUC: 0.842**
+
+Possiamo quindi valutare lo stesso modello utilizzando il wrapper di calibrazione.
+
+In questo caso utilizzeremo il metodo Platt Scaling configurato impostando l'argomento “metodo” su “sigmoide”.
+```
+# wrap the model
+calibrated = CalibratedClassifierCV(model, method='sigmoid', cv=3)
+```
+
+Di seguito è riportato l'esempio completo di valutazione dell'albero decisionale con probabilità calibrate per la classificazione sbilanciata.
+
+```
+# decision tree with calibrated probabilities for imbalanced classification
+from numpy import mean
+from sklearn.datasets import make_classification
+from sklearn.model_selection import cross_val_score
+from sklearn.model_selection import RepeatedStratifiedKFold
+from sklearn.calibration import CalibratedClassifierCV
+from sklearn.tree import DecisionTreeClassifier
+# generate dataset
+X, y = make_classification(n_samples=10000, n_features=2, n_redundant=0,
+    n_clusters_per_class=1, weights=[0.99], flip_y=0, random_state=4)
+# define model
+model = DecisionTreeClassifier()
+# wrap the model
+calibrated = CalibratedClassifierCV(model, method='sigmoid', cv=3)
+# define evaluation procedure
+cv = RepeatedStratifiedKFold(n_splits=10, n_repeats=3, random_state=1)
+# evaluate model
+scores = cross_val_score(calibrated, X, y, scoring='roc_auc', cv=cv, n_jobs=-1)
+# summarize performance
+print('Mean ROC AUC: %.3f' % mean(scores))
+```
+
+L'esecuzione dell'esempio valuta l'albero decisionale con probabilità calibrate sul set di dati di classificazione sbilanciato.
+
+Nota: i risultati possono variare a causa della natura stocastica dell'algoritmo o della procedura di valutazione o delle differenze nella precisione numerica. Considera di eseguire l'esempio alcune volte e confrontare il risultato medio.
+
+In questo caso, possiamo vedere che l'albero decisionale ha ottenuto un aumento della ROC AUC da circa 0,842 a circa 0,859.
+
+**Calibrazione Probabilità.**
+http://queirozf.com/entries/introduction-to-auc-and-calibrated-models-with-examples-using-scikit-learn
+Lo score ottenuto da un classificatore binario (che emette un numero compreso tra 0 e 1) non è necessariamente una probabilità ben calibrata.
+Questo non è sempre un problema, perché generalmente richiede punteggi che ordinano correttamente i campioni, anche se in realtà non corrispondono alle probabilità.
+Esempio: un classificatore binario di regressione logistica produce naturalmente punteggi che sono probabilità effettive (cioè se riporta un punteggio di 0.9 per un'istanza, significa che quell'istanza sarebbe True 90% delle volte e False 10% delle volte.)
+
+Calibration vs Discrimination
+Calibrazione: quanto bene l'output del modello corrisponde effettivamente alla probabilità dell'evento. Può essere misurato dalla statistica di Hosmer-Lemeshow.
+Discriminazione: per ogni due esempi A e B dove A è Vero e B è Falso. Può essere misurato dall'AUC.
+Se l'ordine per capire come differiscono, immagina quanto segue:
+
+Hai un modello che fornisce un punteggio AUC di 0,52 a ogni istanza True e 0,51 a ogni False. Avrà una perfetta discriminazione (AUC = 1.0) ma una calibrazione molto scarsa (cioè il punteggio ha una correlazione molto piccola con la probabilità dell'evento reale).
+
+La calibrazione è importante nei problemi in cui è necessario prendere decisioni in base agli output del modello
+
+In molti casi, gli scores  di output di questi modelli sono utilizzati per guidare le azioni e aiutare le persone a prendere decisioni.
+
+Il modo naturale per farlo consiste nell'utilizzare le soglie, ovvero definire un valore limite per gli scores e agire sulle istanze che superano tale soglia.
+
+
+Esempio:
+
+* Se il modello emette probabilità di insolvenza del credito, è possibile che la politica dell'azienda contatterà tutti i clienti il cui rischio predefinito è superiore a 0.6.
+* Se il tuo modello produce rischio di insufficienza cardiaca nei prossimi 3 mesi, i medici (o le linee guida mediche) potrebbero dover agire sulle persone il cui rischio è superiore a 0,5, per evitare che l'evento abbia luogo.
+
+Se la calibrazione del tuo modello non è all'altezza, indurre in errore chiunque agisce in base alle sue uscite.
+
+Types of calibration: Sigmoid and Isotonic
+Sigmoid Calibration significa semplicemente montare un classificatore di regressione logistica usando le uscite (0 o 1) del modello originale.
+Isotonic Calibration (detta anche regressione isotonica) si adatta invece alle uscite del modello originale:
+Scikit-learn example: Calibrate a discrete classifier using CalibratedClassifierCV
+Qui, stiamo usando solo CalibratedClassifierCV per trasformare un classificatore binario discreto in uno che emette probabilità continous ben calibrate.
+
+![image](https://user-images.githubusercontent.com/18244055/235144902-b53e0c50-8d78-49b1-9de3-e4b31b5d3d5e.png)
+
+![image](https://user-images.githubusercontent.com/18244055/235144941-ad84bd75-0a3a-4db3-8c69-c01d05cd7726.png)
+
+La calibrazione ha trasformato il classificatore discreto in un classificatore continuo i cui risultati possono essere approssimativamente interpretati come probabilità
+
+**Scikit-learn example: Calibrate a continous classifier**
+
+Anche se un modello emette numeri continui da 0 a 1 (prerogativa di predict_proba), ciò non significa che si possa usare ciecamente questi punteggi come probabilità.
+
+![image](https://user-images.githubusercontent.com/18244055/235146079-11cad9bf-0b81-4ea8-912e-a81d80f61462.png)
+![image](https://user-images.githubusercontent.com/18244055/235146095-cf8b74f1-5cc1-45d5-bbfd-87ae96551169.png)
+![image](https://user-images.githubusercontent.com/18244055/235146125-8809c3bd-05e5-49cf-b90a-496f28386f88.png)
+![image](https://user-images.githubusercontent.com/18244055/235146147-3df39b18-7ebd-41b8-910a-f10c375f2655.png)
+
+**GradientBoostingClassifier** supporta già predict_proba ma quellonon significa che i suoi output sono ben calibrati.Diverse tecniche di calibrazione possono dare risultati diversi.
+
+**L'AUC non è quindi la metrica che si vuole controllare se*
+
+* **Vuoi score che puoi interpretare a probabilità**
+
+L'AUC può essere più alta per i modelli che non emettono probabilità calibrate.
+In altre parole, se vuoi misurare il rischio che qualcosa accada (malattie cardiache, credit default, ecc.), L'AUC non è la metrica per te.
+
+* **Feature selection**
+
+Se si desidera selezionare le features osservando l'AUC dei modelli addestrati con loro, si può essere fuorviati dall'AUC.
+Ciò è dovuto al fatto che l'importanza di una features non può modificare eccessivamente la discriminazione del modello, anche se può aumentare la precisione dell'output delle probabilità.
+
+**Si desidera creare gruppi stratificati in base ai punteggi di output**
+
+Se il tuo modello emette i punteggi di rischio di credito predefinito, una cosa che ti potrebbe essere chiesto di fare è raggruppare quei clienti in valutazioni. Ad esempio, si desidera assegnare la valutazione del credito "A" ai clienti sul 10% inferiore del rischio predefinito, "B" ai clienti con un rischio del 10% -20% e così via, fino a "H".
+
+In altre parole, se hai bisogno di ottenere l'ordine dei tuoi punteggi, l'AUC non è una buona metrica per aiutarti (perché misura la discriminazione, non la calibrazione).
+
+
+## Calibrating Probability with Undersampling for Unbalanced Classification
+Da tradurre assolutamente hai esempio in Python
+
+https://github.com/JLewiste/credit_card_fraud_detection/blob/master/Notebook/Model%20v1.ipynb
+
+Transazioni di carte di credito anonime etichettate come fraudolente o genuine.
+
+I set di dati contengono transazioni effettuate con carte di credito nel settembre 2013 dai titolari di carte europee. Questo set di dati presenta transazioni avvenute in due giorni, in cui abbiamo 492 frodi su 284.807 transazioni. Il set di dati è altamente sbilanciato, la classe positiva (frodi) rappresenta lo 0,172% di tutte le transazioni.
+
+Contiene solo variabili di input numerici che sono il risultato di una trasformazione PCA. Sfortunatamente, a causa di problemi di riservatezza, non possiamo fornire le funzionalità originali e ulteriori informazioni di base sui dati. Caratteristiche V1, V2, ... V28 sono i componenti principali ottenuti con PCA, le uniche caratteristiche che non sono state trasformate con PCA sono 'Time' e 'Amount'. La funzione "Ora" contiene i secondi trascorsi tra ogni transazione e la prima transazione nel set di dati. La funzione 'Quantità' è l'importo della transazione, questa funzione può essere utilizzata per l'apprendimento sensibile al costo dipendente dall'esempio. La funzione "Classe" è la variabile di risposta e assume il valore 1 in caso di frode e 0 altrimenti.
+
+Dato il rapporto di squilibrio di classe, si consiglia di misurare la precisione utilizzando Area Under the Precision-Recall Curve (AUPRC). L'accuratezza della matrice di confusione non è significativa per la classificazione sbilanciata.
+
+Il set di dati è stato raccolto e analizzato nel corso di una collaborazione di ricerca tra Worldline e il Machine Learning Group (http://mlg.ulb.ac.be) di ULB (Université Libre de Bruxelles) sul big data mining e il rilevamento delle frodi. Maggiori dettagli sui progetti attuali e passati su argomenti correlati sono disponibili su http://mlg.ulb.ac.be/BruFence e http://mlg.ulb.ac.be/ARTML
+
+
+
+Calibrazione Probabilità
+Come brevemente menzionato sopra, undersampling causa una distorsione nelle probabilità posteriori. Ciò è dovuto alla caratteristica del undersampling casuale, che ridimensiona la classe di maggioranza rimuovendola casualmente fino a quando entrambe le classi hanno lo stesso numero di osservazioni. Questo rende la distribuzione delle classi del set di allenamento diversa da quella del set di test. Quindi, come funziona esattamente la calibrazione delle probabilità utilizzando la teoria del rischio minimo di Bayes su questo problema? - L'idea di base di questo metodo è cercare di ridurre/rimuovere il bias causato dal undersampling casuale tenendo conto del rapporto di sottocampionamento β. Diamo un'occhiata ad alcune definizioni:
+Sia ps la probabilità che la predizione sia una classe positiva dopo un sottocampionamento casuale;
+Example
+In questa sezione, vedremo come la tecnica di calibrazione delle probabilità la performance del modello su un problema di classificazione binaria sul famoso dataset di frodi con carta di credito su Kaggle. Questo dataset consiste di 28 caratteristiche PCA (tutte anonime) più la caratteristica Amount. La caratteristica di destinazione è binaria, frode o non frode. La classe positiva è lo 0,17% dell'intero dataset, che è gravemente squilibrato. Passiamo all'esempio con i codici.
+
+## config
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+import seaborn as sns
+import io, os, sys, types, gc, re
+from sklearn import preprocessing
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import train_test_split
+from sklearn.metrics import average_precision_score,
+confusion_matrix, precision_score, recall_score, precision_recall_curve, f1_score, log_loss
+from sklearn.decomposition import PCA
+pca = PCA(n_components=1,random_state=42)
+from imblearn.under_sampling import RandomUnderSampler
+rus = RandomUnderSampler(random_state=42)
+from imblearn.ensemble import BalancedBaggingClassifier
+from src.functionalscripts.BMR import *
+def make_prediction(model,X,threshold):
+    y_pred = model.predict_proba(X)
+    y_predicted = np.where(y_pred[:,1]>=threshold,1,0)
+    return y_pred, y_predicted
+def evaluation(true, pred):    
+    print('F1-score: ' + str(round(f1_score(true,pred),4)), '\n'
+'Precision: ' + str(round(precision_score(true,pred),4)), '\n'
+'Recall: ' + str(round(recall_score(true,pred),4)), '\n'
+'Log loss: ' + str(round(log_loss(true,pred),4)), '\n'
+'Cohen-Kappa: ' + str(round(cohen_kappa_score(true,pred),4)), '\n'
+'Confusion matrix:' + '\n' + str(confusion_matrix(true,pred))
+
+Ora leggete il set di dati.
+
+# read the data
+df = pd.read_csv('src/resources/data/creditcard.csv')
+
+ 
+La colonna Class è la nostra variabile target e la colonna Amount è l'importo della transazione. Ora vediamo il rapporto della classe positiva.
+
+# The percentage of positive class in this dataset
+len(df[df['Class']==1])/len(df)
+
+La classe positiva è come ho detto sopra, 0,17%. Ora passiamo alla costruzione del modello. Useremo la regressione logistica solo per vedere. Normalizziamo la colonna Amount e dividiamo il dataset in train e test.
+
+# Normalise the Amount feature
+df['amt'] = preprocessing.normalize(np.array(df['Amount']).reshape(-1,1),
+norm='l2')
+
+
+Ora, i dati sono pronti, dividiamo in train (80% di tutti i dati) e test (20% di tutti i dati) dataset e implementiamo undersampling casuale.
+
+# Split the dataset into train and test, and drop unnecessary features
+tr, te = train_test_split(df.drop(['Amount','Time'],1), test_size=.2,random_state=42)
+# Rundom Under Sampling (RUS)
+tr_x_rus, tr_y_rus = rus.fit_resample(tr.drop(['Class'],1),tr.Class)
+
+Possiamo controllare la distribuzione delle classi in train, test e set di allenamento dopo l'undersampling casuale.
+
+# See the class distribution with features
+feats_distribution_rus = pd.DataFrame(pca.fit_transform(tr_x_rus),columns=['after']).reset_index(drop=True)
+feats_distribution_rus['Class'] = tr_y_rus
+sns.regplot(x='after',y='Class',data=feats_distribution_rus,logistic=True, n_boot=500, y_jitter=.03)
+plt.title('Class distribution of training set after undersampling')
+plt.show()
+
+ 
+Abbiamo la distribuzione del train set nell'angolo in alto a sinistra, la distribuzione dopo undersampling casuale nell'angolo in basso a sinistra e il lato destro sono entrambi i test set (per il confronto). L'asse y mostra la classe e 1 significa che la transazione era una frode e altrimenti non una frode. Possiamo vedere distribuzioni simili nel treno e nel test set in quanto sono stati creati da un campionamento casuale. D'altra parte, nel train set dopo il sottocampionamento casuale dimostra una distribuzione molto diversa dalle altre. Vediamo come questa differenza influisce sui classificatori.
+Ora costruisci i modelli. Per il confronto, vediamo anche le prestazioni di RUS bagging (Random Undersampling + bagging).
+
+# Logistic regression
+logit = LogisticRegression(random_state=42,solver='lbfgs',
+max_iter=1000)
+# Rundom Under Sampling (RUS)
+tr_x_rus, tr_y_rus = rus.fit_resample(tr.drop(['Class'],1),tr.Class)
+logit_rus = logit.fit(tr_x_rus,tr_y_rus)
+# RUS bagging
+bc = BalancedBaggingClassifier(base_estimator=logit,random_state=42)
+logit_bc = bc.fit(tr.drop(['Class'],1),tr.Class)
+
+Ora implementiamo il metodo di calibrazione delle probabilità usando Bayes Minimum Risk. Qui creiamo beta (rapporto di selezione delle minoranze), tau (soglia) e funzioni di calibrazione.
+
+# BMR (Bayes Minimum Risk) implementation
+# Pozzolo et al., 2015, Calibrating Probability with Undersampling
+class BMR:
+    def beta(binary_target):
+        return binary_target.sum()/len(binary_target)
+    def tau(binary_target, beta):
+        return binary_target.sum()/len(binary_target)
+    def calibration(prob, beta):
+        return prob/(prob+(1-prob)/beta)
+
+Applicare queste tecniche di calibrazione a entrambe le probabilità previste da RUS e RUS Bagging.
+# Calibration
+beta = BMR.beta(tr.Class)
+tau = BMR.tau(tr.Class,beta)
+# with RUS
+y_pred_calib_rus = BMR.calibration(prob=logit_rus.predict_proba(te.drop(['Class'],1))[:,1],beta=beta)
+y_predicted_calib_rus = np.where(y_pred_calib_rus>=tau,1,0)
+# wtih RUS bagging
+y_pred_calib_bc = BMR.calibration(prob=logit_bc.predict_proba(te.drop(['Class'],1))[:,1],beta=beta)
+y_predicted_calib_bc = np.where(y_pred_calib_bc>=tau,1,0)
+
+Ora abbiamo tutte le previsioni, valutiamole e vediamo come sono le loro prestazioni. Ho impostato le soglie per il modello RUS e RUS bagging a 0,5.
+# Evaluation
+## Random Under Sampling (RUS)
+y_pred_rus, y_predicted_rus = make_prediction(model=logit_rus, X=te.drop(['Class'],1), threshold=.5)
+evaluation(te.Class, y_predicted_rus)
+## RUS + Bagging
+y_pred_bc, y_predicted_bc = make_prediction(model=logit_bc, X=te.drop(['Class'],1), threshold=.5)
+evaluation(te.Class, y_predicted_bc)
+## Calibration with Rundom undersampling
+evaluation(te.Class, y_predicted_calib_rus)
+## Calibration with RUS bagging
+evaluation(te.Class, y_predicted_calib_bc)
+
+Ecco i risultati. Come ci aspettavamo, ci sono tanti falsi positivi, che possiamo vedere dai punteggi di precision.
+ 
+Oh aspetta, la calibrazione delle probabilità non ha cambiato nulla? Ci deve essere qualcosa di sbagliato. Vediamo le distribuzioni di probabilità previste di RUS Bagging con calibrazione. La linea verticale blu è la media della probabilità prevista da RUS Bagging con calibrazione e la linea verticale rossa è la media della probabilità prevista dal modello RUS Bagging. Ovviamente le loro medie sono abbastanza lontane, per la media di probabilità calibrata è 0,0021 e prima della calibrazione è 0,5. Considerando che la classe positiva esiste per lo 0,17% in tutto il dataset, la probabilità calibrata sembra abbastanza vicina alla distribuzione reale.
+ 
+
+Quindi se modifichiamo la soglia, dovrebbe funzionare meglio e qui possiamo vedere i risultati con le soglie modificate. Le soglie prima della calibrazione e dopo la calibrazione sul modello RUS sono impostate a 0,99 e la calibrazione con RUS Bagging è impostata a 0,8.
+# Evaluation
+## Random Under Sampling (RUS)
+y_pred_rus, y_predicted_rus = make_prediction(model=logit_rus, X=te.drop(['Class'],1), threshold=.99)
+evaluation(te.Class, y_predicted_rus)
+## RUS + Bagging
+y_pred_bc, y_predicted_bc = make_prediction(model=logit_bc, X=te.drop(['Class'],1), threshold=.8)
+evaluation(te.Class, y_predicted_bc)
+## Calibration with Rundom undersampling
+evaluation(te.Class, y_predicted_calib_rus)
+## Calibration with RUS bagging
+evaluation(te.Class, y_predicted_calib_bc)
+
+ 
+Come possiamo vedere, dopo la calibrazione questi punteggi sono migliorati, specialmente la differenza tra prima e dopo la calibrazione sul modello di undersampling casuale è significativa.
+Quindi, correggendo la probabilità distorta utilizzando la calibrazione della probabilità, potremmo vedere il miglioramento delle prestazioni.
+
+
+
+
+
+
+
+
+
+
+
+Adjusting predicted probabilities for sampling
+Diciamo che state guardando le frodi nelle transazioni bancarie, e avete 500 milioni di transazioni e solo 500.000 casi di frode identificati. Ha assolutamente senso prendere un campione di 500.000 casi di controllo e poi adattare i vostri modelli sui casi contro i controlli usando qualsiasi modello complicato vogliate solo per poter ottenere una risposta in un tempo decente sulla vostra macchina locale.
+Le probabilità previste da quel campione adattato saranno comunque sbagliate. Ma fortunatamente è abbastanza facile aggiustarle di nuovo alla scala che volete (e questo funzionerà altrettanto bene anche per l'upsampling SMOTE). Illustro usando un esempio in python e XGBoost. La maggior parte degli esempi online mostrano questo per i GLM, ma funziona allo stesso modo per qualsiasi modello che restituisce una probabilità prevista.
+Quindi per prima cosa carichiamo le nostre librerie e creiamo alcuni dati simulati. Qui la classe positiva si verifica solo circa il 5% delle volte.
+import numpy as np
+import pandas as pd
+import matplotlib
+import matplotlib.pyplot as plt
+from xgboost import XGBClassifier
+
+#Creating simulated data
+
+np.random.seed(10)
+total_cases = 1000000
+x1 = np.random.uniform(size=total_cases)
+x2 = np.random.binomial(1,0.5,size=total_cases)
+x3 = np.random.poisson(5,size=total_cases)
+y_logit = -1 + 0.3*x1 + 0.1*x2 + -0.5*x3 + 0.05*x1*x2 + -0.03*x2*x3
+y_prob = 1/(1 + np.exp(-y_logit))
+y_bin = np.random.binomial(1,y_prob)
+my_vars = ['x1','x2','x3','y_prob','y_bin']
+sim_data = pd.DataFrame(zip(x1,x2,x3,y_prob,y_bin),
+                        columns=my_vars)
+x_vars = my_vars[:3]
+y_var = my_vars[-1]
+
+#Checking the distribution, make intercept larger if
+#Not enough 0's to your liking
+print( sim_data[y_var].mean() )
+sim_data['y_prob'].hist(bins=100)
+
+Il modello non è così complicato (solo alcune interazioni), quindi si spera che XGBoost non abbia problemi ad adattarlo. Ma diciamo che siamo nello "scenario della necessità di ridimensionare il campione perché i miei dati sono troppo grandi". Quindi qui creo un set di dati di allenamento che ha una divisione 50/50 per i casi positivi e negativi, e mantengo i dati di test gli stessi.
+
+
+
+
+
+#Creating test/train samples
+
+sim_data['index'] = range(sim_data.shape[0])
+train = sim_data[sim_data['index'] <= 700000]
+test = sim_data[sim_data['index'] > 700000]
+
+#downsampling the training dataset
+#so classes are equal
+down_n = train['y_bin'].sum()
+down_prop = train['y_bin'].mean()
+down_neg = train[train['y_bin'] == 0].sample(n=down_n)
+down_pos = train[train['y_bin'] == 1]
+train_down = pd.concat([down_neg,down_pos],axis=0)
+
+wrong_pr =  train_down[y_var].mean()
+print( wrong_pr )
+
+Quindi, se state seguendo in python, wrong_pr qui è esattamente 0,5 per costruzione. Quindi ora adattiamo il nostro modello XGBoost, generiamo le probabilità predette sul dataset di test, e poi disegniamo un grafico di calibrazione dell'ascensore. (Se non avete dimestichezza con XGBoost, vi suggerisco questa serie di video di Statquest. Potete semplicemente far finta che sia una scatola nera qui, però, per ottenere le probabilità predette).
+#Upping the number of trees for a higher resolution of 
+#predicted probabilities
+model = XGBClassifier(n_estimators=1000)
+model.fit(train_down[x_vars], train_down[y_var])
+
+#making predictions for the test set
+#probabilities
+y_pred = model.predict_proba(test[x_vars])
+test['y_pred_down'] = y_pred[:,1]
+
+#Now looking at the calibration
+def cal_data(prob, true, data, bins, plot=False, figsize=(6,4), save_plot=False):
+    cal_dat = data[[prob,true]].copy()
+    cal_dat['Count'] = 1
+    cal_dat['Bin'] = pd.qcut(cal_dat[prob], bins, range(bins) ).astype(int) + 1
+    agg_bins = cal_dat.groupby('Bin', as_index=False)['Count',prob,true].sum()
+    agg_bins['Predicted'] = agg_bins[prob]/agg_bins['Count']
+    agg_bins['Actual'] = agg_bins[true]/agg_bins['Count']
+    if plot:
+        fig, ax = plt.subplots(figsize=figsize)
+        ax.plot(agg_bins['Bin'], agg_bins['Predicted'], marker='+', label='Predicted')
+        ax.plot(agg_bins['Bin'], agg_bins['Actual'], marker='o', markeredgecolor='w', label='Actual')
+        ax.set_ylabel('Probability')
+        ax.legend(loc='upper left')
+        if save_plot:
+            plt.savefig(save_plot, dpi=500, bbox_inches='tight')
+        plt.show()
+    return agg_bins
+
+cal_down = cal_data(prob='y_pred_down',true=y_var,data=test,bins=60,
+                    plot=True, figsize=(6,6)) 
+
+
+ 
+
+Oh, potete vedere che la nostra calibrazione è molto cattiva. Sto prevedendo che qualcosa accada l'80% delle volte nel contenitore superiore, ma in realtà accade solo il 20% delle volte. Ma possiamo correggerlo usando una formula di aggiustamento (originariamente ho visto l'idea da Norm Matloff e ho riscritto una funzione R in python).
+
+#Rebalancing function
+
+#rewrite from
+#https://github.com/matloff/regtools/blob/master/inst/UnbalancedClasses.md
+#and https://www.listendata.com/2015/04/oversampling-for-rare-event.htm
+def classadjust(condprobs,wrongprob,trueprob):
+    a = condprobs/(wrongprob/trueprob)
+    comp_cond = 1 - condprobs
+    comp_wrong = 1 - wrongprob
+    comp_true = 1 - trueprob
+    b = comp_cond/(comp_wrong/comp_true)
+    return a/(a+b)
+
+test['y_pred_adj'] = classadjust(test['y_pred_down'], wrong_pr, down_prop)
+
+cal_adj = cal_data(prob='y_pred_adj',true=y_var,data=test,bins=60,
+                    plot=True, figsize=(6,6))
+                    
+
+ 
+
+Bene, ora siamo molto più vicini. Sta ancora predicendo troppo nelle classi più alte (predice il 40% delle volte quando dovrebbe predire solo il 20%), ma è ben calibrato per le previsioni basse.
+Per curiosità, ho stimato il modello XGBoost usando i dati campione originali che sono sbilanciati e ho calcolato il grafico di calibrazione.
+
+#What does it look like if I train with original?
+
+model2 = XGBClassifier(n_estimators=1000) 
+model2.fit(train[x_vars], train[y_var]) #takes a minute!
+
+#making predictions for the test set
+#probabilities
+y_pred = model2.predict_proba(test[x_vars])
+test['y_pred_orig'] = y_pred[:,1]
+
+cal_adj = cal_data(prob='y_pred_orig',true=y_var,data=test,bins=60,
+                    plot=True, figsize=(6,6))
+
+
+ 
+
+Quindi questo è leggermente meglio del downsampled XGBoost aggiustato, ma mostra ancora una sovrapredizione per la coda del dataset. Ma la sovraprevisione qui è del 31% contro il 23%, dove prima parlavamo del 40% contro il 20%.
+Il motivo per cui queste metriche di calibrazione sono importanti è che per generare stime di quanti soldi il vostro modello sta facendo in pratica si baserà quasi sempre sulla stima corretta delle probabilità previste, che si traducono in veri positivi e falsi negativi. Se il modello non è ben calibrato, le vostre stime di questi saranno gravemente sbagliate.
+Non ha sempre importanza, queste trasformazioni non cambiano l'ordine di rango delle previsioni. Quindi diciamo che state sempre e solo prendendo le prime 100 previsioni, questo aggiustamento non cambia quali previsioni sono tra le prime 100. Cambierà però quanti di quei casi vi aspettate che si traducano in veri positivi.
+
+
+
 
 
 
