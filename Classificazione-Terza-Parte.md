@@ -1398,8 +1398,8 @@ In altre parole, se hai bisogno di ottenere l'ordine dei tuoi punteggi, l'AUC no
 
 
 ## Calibrating Probability with Undersampling for Unbalanced Classification
-Da tradurre assolutamente hai esempio in Python
 
+Da tradurre assolutamente hai esempio in Python
 https://github.com/JLewiste/credit_card_fraud_detection/blob/master/Notebook/Model%20v1.ipynb
 
 Transazioni di carte di credito anonime etichettate come fraudolente o genuine.
@@ -1408,18 +1408,19 @@ I set di dati contengono transazioni effettuate con carte di credito nel settemb
 
 Contiene solo variabili di input numerici che sono il risultato di una trasformazione PCA. Sfortunatamente, a causa di problemi di riservatezza, non possiamo fornire le funzionalità originali e ulteriori informazioni di base sui dati. Caratteristiche V1, V2, ... V28 sono i componenti principali ottenuti con PCA, le uniche caratteristiche che non sono state trasformate con PCA sono 'Time' e 'Amount'. La funzione "Ora" contiene i secondi trascorsi tra ogni transazione e la prima transazione nel set di dati. La funzione 'Quantità' è l'importo della transazione, questa funzione può essere utilizzata per l'apprendimento sensibile al costo dipendente dall'esempio. La funzione "Classe" è la variabile di risposta e assume il valore 1 in caso di frode e 0 altrimenti.
 
-Dato il rapporto di squilibrio di classe, si consiglia di misurare la precisione utilizzando Area Under the Precision-Recall Curve (AUPRC). L'accuratezza della matrice di confusione non è significativa per la classificazione sbilanciata.
+**Dato il rapporto di squilibrio di classe, si consiglia di misurare la precisione utilizzando Area Under the Precision-Recall Curve (AUPRC). L'accuratezza della matrice di confusione non è significativa per la classificazione sbilanciata.**
 
 Il set di dati è stato raccolto e analizzato nel corso di una collaborazione di ricerca tra Worldline e il Machine Learning Group (http://mlg.ulb.ac.be) di ULB (Université Libre de Bruxelles) sul big data mining e il rilevamento delle frodi. Maggiori dettagli sui progetti attuali e passati su argomenti correlati sono disponibili su http://mlg.ulb.ac.be/BruFence e http://mlg.ulb.ac.be/ARTML
 
-
-
-Calibrazione Probabilità
+**Calibrazione Probabilità**
 Come brevemente menzionato sopra, undersampling causa una distorsione nelle probabilità posteriori. Ciò è dovuto alla caratteristica del undersampling casuale, che ridimensiona la classe di maggioranza rimuovendola casualmente fino a quando entrambe le classi hanno lo stesso numero di osservazioni. Questo rende la distribuzione delle classi del set di allenamento diversa da quella del set di test. Quindi, come funziona esattamente la calibrazione delle probabilità utilizzando la teoria del rischio minimo di Bayes su questo problema? - L'idea di base di questo metodo è cercare di ridurre/rimuovere il bias causato dal undersampling casuale tenendo conto del rapporto di sottocampionamento β. Diamo un'occhiata ad alcune definizioni:
 Sia ps la probabilità che la predizione sia una classe positiva dopo un sottocampionamento casuale;
-Example
+
+**Example**
+
 In questa sezione, vedremo come la tecnica di calibrazione delle probabilità la performance del modello su un problema di classificazione binaria sul famoso dataset di frodi con carta di credito su Kaggle. Questo dataset consiste di 28 caratteristiche PCA (tutte anonime) più la caratteristica Amount. La caratteristica di destinazione è binaria, frode o non frode. La classe positiva è lo 0,17% dell'intero dataset, che è gravemente squilibrato. Passiamo all'esempio con i codici.
 
+```
 ## config
 import numpy as np
 import pandas as pd
@@ -1448,45 +1449,56 @@ def evaluation(true, pred):
 'Log loss: ' + str(round(log_loss(true,pred),4)), '\n'
 'Cohen-Kappa: ' + str(round(cohen_kappa_score(true,pred),4)), '\n'
 'Confusion matrix:' + '\n' + str(confusion_matrix(true,pred))
+```
 
 Ora leggete il set di dati.
 
+```
 # read the data
 df = pd.read_csv('src/resources/data/creditcard.csv')
+```
+![image](https://user-images.githubusercontent.com/18244055/235147545-e913b04c-17b5-4ac6-ae5d-28afd3108fa8.png)
 
- 
 La colonna Class è la nostra variabile target e la colonna Amount è l'importo della transazione. Ora vediamo il rapporto della classe positiva.
 
+```
 # The percentage of positive class in this dataset
 len(df[df['Class']==1])/len(df)
+```
 
 La classe positiva è come ho detto sopra, 0,17%. Ora passiamo alla costruzione del modello. Useremo la regressione logistica solo per vedere. Normalizziamo la colonna Amount e dividiamo il dataset in train e test.
 
+```
 # Normalise the Amount feature
 df['amt'] = preprocessing.normalize(np.array(df['Amount']).reshape(-1,1),
 norm='l2')
+```
 
+Ora, i dati sono pronti, dividiamo in train (80% di tutti i dati) e test (20% di tutti i dati) dataset e implementiamo **undersampling casuale**.
 
-Ora, i dati sono pronti, dividiamo in train (80% di tutti i dati) e test (20% di tutti i dati) dataset e implementiamo undersampling casuale.
-
+```
 # Split the dataset into train and test, and drop unnecessary features
 tr, te = train_test_split(df.drop(['Amount','Time'],1), test_size=.2,random_state=42)
 # Rundom Under Sampling (RUS)
 tr_x_rus, tr_y_rus = rus.fit_resample(tr.drop(['Class'],1),tr.Class)
+```
 
-Possiamo controllare la distribuzione delle classi in train, test e set di allenamento dopo l'undersampling casuale.
+Possiamo controllare la distribuzione delle classi in train, test e set di allenamento dopo l'**undersampling casuale.**
 
+```
 # See the class distribution with features
 feats_distribution_rus = pd.DataFrame(pca.fit_transform(tr_x_rus),columns=['after']).reset_index(drop=True)
 feats_distribution_rus['Class'] = tr_y_rus
 sns.regplot(x='after',y='Class',data=feats_distribution_rus,logistic=True, n_boot=500, y_jitter=.03)
 plt.title('Class distribution of training set after undersampling')
 plt.show()
+```
+![image](https://user-images.githubusercontent.com/18244055/235147757-a4706f89-5a6d-4f7e-a79e-6c714188836a.png)
 
- 
 Abbiamo la distribuzione del train set nell'angolo in alto a sinistra, la distribuzione dopo undersampling casuale nell'angolo in basso a sinistra e il lato destro sono entrambi i test set (per il confronto). L'asse y mostra la classe e 1 significa che la transazione era una frode e altrimenti non una frode. Possiamo vedere distribuzioni simili nel treno e nel test set in quanto sono stati creati da un campionamento casuale. D'altra parte, nel train set dopo il sottocampionamento casuale dimostra una distribuzione molto diversa dalle altre. Vediamo come questa differenza influisce sui classificatori.
 Ora costruisci i modelli. Per il confronto, vediamo anche le prestazioni di RUS bagging (Random Undersampling + bagging).
 
+```
 # Logistic regression
 logit = LogisticRegression(random_state=42,solver='lbfgs',
 max_iter=1000)
@@ -1496,9 +1508,11 @@ logit_rus = logit.fit(tr_x_rus,tr_y_rus)
 # RUS bagging
 bc = BalancedBaggingClassifier(base_estimator=logit,random_state=42)
 logit_bc = bc.fit(tr.drop(['Class'],1),tr.Class)
+```
 
 Ora implementiamo il metodo di calibrazione delle probabilità usando Bayes Minimum Risk. Qui creiamo beta (rapporto di selezione delle minoranze), tau (soglia) e funzioni di calibrazione.
 
+```
 # BMR (Bayes Minimum Risk) implementation
 # Pozzolo et al., 2015, Calibrating Probability with Undersampling
 class BMR:
@@ -1508,8 +1522,11 @@ class BMR:
         return binary_target.sum()/len(binary_target)
     def calibration(prob, beta):
         return prob/(prob+(1-prob)/beta)
+```
+
 
 Applicare queste tecniche di calibrazione a entrambe le probabilità previste da RUS e RUS Bagging.
+```
 # Calibration
 beta = BMR.beta(tr.Class)
 tau = BMR.tau(tr.Class,beta)
@@ -1519,8 +1536,10 @@ y_predicted_calib_rus = np.where(y_pred_calib_rus>=tau,1,0)
 # wtih RUS bagging
 y_pred_calib_bc = BMR.calibration(prob=logit_bc.predict_proba(te.drop(['Class'],1))[:,1],beta=beta)
 y_predicted_calib_bc = np.where(y_pred_calib_bc>=tau,1,0)
+```
 
 Ora abbiamo tutte le previsioni, valutiamole e vediamo come sono le loro prestazioni. Ho impostato le soglie per il modello RUS e RUS bagging a 0,5.
+```
 # Evaluation
 ## Random Under Sampling (RUS)
 y_pred_rus, y_predicted_rus = make_prediction(model=logit_rus, X=te.drop(['Class'],1), threshold=.5)
@@ -1532,13 +1551,19 @@ evaluation(te.Class, y_predicted_bc)
 evaluation(te.Class, y_predicted_calib_rus)
 ## Calibration with RUS bagging
 evaluation(te.Class, y_predicted_calib_bc)
+```
+
+![image](https://user-images.githubusercontent.com/18244055/235147927-36e77e98-dcd1-4798-86fd-007db322faf6.png)
 
 Ecco i risultati. Come ci aspettavamo, ci sono tanti falsi positivi, che possiamo vedere dai punteggi di precision.
  
-Oh aspetta, la calibrazione delle probabilità non ha cambiato nulla? Ci deve essere qualcosa di sbagliato. Vediamo le distribuzioni di probabilità previste di RUS Bagging con calibrazione. La linea verticale blu è la media della probabilità prevista da RUS Bagging con calibrazione e la linea verticale rossa è la media della probabilità prevista dal modello RUS Bagging. Ovviamente le loro medie sono abbastanza lontane, per la media di probabilità calibrata è 0,0021 e prima della calibrazione è 0,5. Considerando che la classe positiva esiste per lo 0,17% in tutto il dataset, la probabilità calibrata sembra abbastanza vicina alla distribuzione reale.
+**Oh aspetta, la calibrazione delle probabilità non ha cambiato nulla?** Ci deve essere qualcosa di sbagliato. Vediamo le distribuzioni di probabilità previste di RUS Bagging con calibrazione. La linea verticale blu è la media della probabilità prevista da RUS Bagging con calibrazione e la linea verticale rossa è la media della probabilità prevista dal modello RUS Bagging. Ovviamente le loro medie sono abbastanza lontane, per la media di probabilità calibrata è 0,0021 e prima della calibrazione è 0,5. Considerando che la classe positiva esiste per lo 0,17% in tutto il dataset, la probabilità calibrata sembra abbastanza vicina alla distribuzione reale.
+
+![image](https://user-images.githubusercontent.com/18244055/235148027-550fe6f9-1acb-494d-9791-38724afb9b91.png)
  
 
 Quindi se modifichiamo la soglia, dovrebbe funzionare meglio e qui possiamo vedere i risultati con le soglie modificate. Le soglie prima della calibrazione e dopo la calibrazione sul modello RUS sono impostate a 0,99 e la calibrazione con RUS Bagging è impostata a 0,8.
+```
 # Evaluation
 ## Random Under Sampling (RUS)
 y_pred_rus, y_predicted_rus = make_prediction(model=logit_rus, X=te.drop(['Class'],1), threshold=.99)
@@ -1550,25 +1575,20 @@ evaluation(te.Class, y_predicted_bc)
 evaluation(te.Class, y_predicted_calib_rus)
 ## Calibration with RUS bagging
 evaluation(te.Class, y_predicted_calib_bc)
-
+```
+![image](https://user-images.githubusercontent.com/18244055/235148165-9e272ccd-a97a-4ebc-93c8-37d395abf128.png)
  
 Come possiamo vedere, dopo la calibrazione questi punteggi sono migliorati, specialmente la differenza tra prima e dopo la calibrazione sul modello di undersampling casuale è significativa.
 Quindi, correggendo la probabilità distorta utilizzando la calibrazione della probabilità, potremmo vedere il miglioramento delle prestazioni.
 
 
+**Adjusting predicted probabilities for sampling**
 
-
-
-
-
-
-
-
-
-Adjusting predicted probabilities for sampling
 Diciamo che state guardando le frodi nelle transazioni bancarie, e avete 500 milioni di transazioni e solo 500.000 casi di frode identificati. Ha assolutamente senso prendere un campione di 500.000 casi di controllo e poi adattare i vostri modelli sui casi contro i controlli usando qualsiasi modello complicato vogliate solo per poter ottenere una risposta in un tempo decente sulla vostra macchina locale.
 Le probabilità previste da quel campione adattato saranno comunque sbagliate. Ma fortunatamente è abbastanza facile aggiustarle di nuovo alla scala che volete (e questo funzionerà altrettanto bene anche per l'upsampling SMOTE). Illustro usando un esempio in python e XGBoost. La maggior parte degli esempi online mostrano questo per i GLM, ma funziona allo stesso modo per qualsiasi modello che restituisce una probabilità prevista.
 Quindi per prima cosa carichiamo le nostre librerie e creiamo alcuni dati simulati. Qui la classe positiva si verifica solo circa il 5% delle volte.
+
+```
 import numpy as np
 import pandas as pd
 import matplotlib
@@ -1595,13 +1615,11 @@ y_var = my_vars[-1]
 #Not enough 0's to your liking
 print( sim_data[y_var].mean() )
 sim_data['y_prob'].hist(bins=100)
+```
 
 Il modello non è così complicato (solo alcune interazioni), quindi si spera che XGBoost non abbia problemi ad adattarlo. Ma diciamo che siamo nello "scenario della necessità di ridimensionare il campione perché i miei dati sono troppo grandi". Quindi qui creo un set di dati di allenamento che ha una divisione 50/50 per i casi positivi e negativi, e mantengo i dati di test gli stessi.
 
-
-
-
-
+```
 #Creating test/train samples
 
 sim_data['index'] = range(sim_data.shape[0])
@@ -1618,8 +1636,11 @@ train_down = pd.concat([down_neg,down_pos],axis=0)
 
 wrong_pr =  train_down[y_var].mean()
 print( wrong_pr )
+```
 
 Quindi, se state seguendo in python, wrong_pr qui è esattamente 0,5 per costruzione. Quindi ora adattiamo il nostro modello XGBoost, generiamo le probabilità predette sul dataset di test, e poi disegniamo un grafico di calibrazione dell'ascensore. (Se non avete dimestichezza con XGBoost, vi suggerisco questa serie di video di Statquest. Potete semplicemente far finta che sia una scatola nera qui, però, per ottenere le probabilità predette).
+
+```
 #Upping the number of trees for a higher resolution of 
 #predicted probabilities
 model = XGBClassifier(n_estimators=1000)
@@ -1651,12 +1672,11 @@ def cal_data(prob, true, data, bins, plot=False, figsize=(6,4), save_plot=False)
 
 cal_down = cal_data(prob='y_pred_down',true=y_var,data=test,bins=60,
                     plot=True, figsize=(6,6)) 
-
-
- 
+```
+![image](https://user-images.githubusercontent.com/18244055/235148502-b6f38711-21b8-45f5-b4ff-e2898ff88188.png)
 
 Oh, potete vedere che la nostra calibrazione è molto cattiva. Sto prevedendo che qualcosa accada l'80% delle volte nel contenitore superiore, ma in realtà accade solo il 20% delle volte. Ma possiamo correggerlo usando una formula di aggiustamento (originariamente ho visto l'idea da Norm Matloff e ho riscritto una funzione R in python).
-
+```
 #Rebalancing function
 
 #rewrite from
@@ -1675,12 +1695,13 @@ test['y_pred_adj'] = classadjust(test['y_pred_down'], wrong_pr, down_prop)
 cal_adj = cal_data(prob='y_pred_adj',true=y_var,data=test,bins=60,
                     plot=True, figsize=(6,6))
                     
-
+```
+![image](https://user-images.githubusercontent.com/18244055/235148987-cca078f5-f450-4f70-91e3-a1fe7f03af5e.png)
  
 
 Bene, ora siamo molto più vicini. Sta ancora predicendo troppo nelle classi più alte (predice il 40% delle volte quando dovrebbe predire solo il 20%), ma è ben calibrato per le previsioni basse.
 Per curiosità, ho stimato il modello XGBoost usando i dati campione originali che sono sbilanciati e ho calcolato il grafico di calibrazione.
-
+```
 #What does it look like if I train with original?
 
 model2 = XGBClassifier(n_estimators=1000) 
@@ -1694,621 +1715,11 @@ test['y_pred_orig'] = y_pred[:,1]
 cal_adj = cal_data(prob='y_pred_orig',true=y_var,data=test,bins=60,
                     plot=True, figsize=(6,6))
 
-
+```
  
+![image](https://user-images.githubusercontent.com/18244055/235149054-3f9a7310-0926-4b23-a079-40784b8c3075.png)
 
 Quindi questo è leggermente meglio del downsampled XGBoost aggiustato, ma mostra ancora una sovrapredizione per la coda del dataset. Ma la sovraprevisione qui è del 31% contro il 23%, dove prima parlavamo del 40% contro il 20%.
 Il motivo per cui queste metriche di calibrazione sono importanti è che per generare stime di quanti soldi il vostro modello sta facendo in pratica si baserà quasi sempre sulla stima corretta delle probabilità previste, che si traducono in veri positivi e falsi negativi. Se il modello non è ben calibrato, le vostre stime di questi saranno gravemente sbagliate.
 Non ha sempre importanza, queste trasformazioni non cambiano l'ordine di rango delle previsioni. Quindi diciamo che state sempre e solo prendendo le prime 100 previsioni, questo aggiustamento non cambia quali previsioni sono tra le prime 100. Cambierà però quanti di quei casi vi aspettate che si traducano in veri positivi.
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
