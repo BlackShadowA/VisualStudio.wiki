@@ -2360,18 +2360,16 @@ Non esistono regole definite per selezionare le metriche adatte. Dipende dai dat
 
 Una cosa da notare è che la PR AUC serve come metrica alternativa. Se il modello non funziona dopo la modifica della metrica, esistono altri rimedi per gestire i dati sbilanciati, come il downsampling/upsampling. Ne parleremo nei prossimi post.
 
- ``` 
 ## Migliore threshold 
+
 * Metodi Scelta Migliore Soglia
 * [CatBoost precision imbalanced classes](https://stackoverflow.com/questions/54437646/catboost-precision-imbalanced-classes)
- ``` 
 
 Nel caso di classi sbilanciate prima di valutare le performance (Precision,Recall e F1/F-score) devi prima :
 
- ``` 
 * Calibrare la probabilità (Documento 08_Calibrazioni_probabilita
 * Scegliere la migliore soglia threshold per dati sbilanciati(che vedrai in questo documento
- ``` 
+ 
 **La distribuzione di classi fortemente asimmetrica presente nei compiti di classificazione sbilanciati può comportare una distorsione ancora maggiore nelle probabilità previste poiché favoriscono eccessivamente la previsione della classe maggioritaria.**
 
 Nei problemi di classificazione binaria, di solito convertiamo il punteggio fornito da un modello in una classe prevista applicando una soglia. Se il punteggio è maggiore della soglia, prevediamo 1, altrimenti prevediamo 0. Questa soglia è solitamente impostata su 0,5, ma è corretta?
@@ -2405,11 +2403,11 @@ Più in generale, si vuole trovare la soglia che soddisfi quanto segue:
 
 Per avere la migliore thresholds basata sulla roc_curve si ottiene
 
- ``` 
+``` 
 # Selezione migliore thresholds roc_curve
 precision, recall, thresholds = roc_curve(y_test,y_test_prob)
 optimal_thresholds = thresholds[np.argmin(np.abs(precision + recall -1))]
- ``` 
+``` 
 
 Un altro modo per calcolarlo che ho visto più spesso è:
 Il valore di thresholds ottimale è il punto in cui c'è un alto tasso di veri positivi e un basso tasso di falsi positivi. Secondo questa logica, puoi utilizzare il codice seguente per ottenere il valore:
