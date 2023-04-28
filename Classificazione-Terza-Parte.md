@@ -356,4 +356,89 @@ Come vedi è uguale.
 
 ## Calibrazione della probabilità per classi sbilanciate.
 
+Sfortunatamente, le probabilità simili alle probabilità previsti da molti modelli non sono calibrate. Ciò significa che potrebbero essere troppo sicuri in alcuni casi e poco sicuri in altri casi. **Peggio ancora, la distribuzione di classi fortemente asimmetrica presente nei compiti di classificazione sbilanciati può comportare una distorsione ancora maggiore nelle probabilità previste poiché favoriscono eccessivamente la previsione della classe maggioritaria.**
+
+Ha questo indirizzo ho trovato delle slide molto utili https://amueller.github.io/COMS4995-s20/slides/
+
+![image](https://user-images.githubusercontent.com/18244055/235072646-37244b2e-2362-404d-8520-9a6d59d0644e.png)
+
+Quello che mi interessa e **aml-10-calibration-imbalanced-data**
+
+Applico per prima una Regressione Logistica ad un dataset fortemente sbilanciato
+
+```
+from sklearn.linear_model import LogisticRegressionCV
+lr = LogisticRegressionCV().fit(X_train, y_train)
+```
+
+La **convalida incrociata** viene utilizzata per scalare le probabilità previste dal modello, impostate tramite l'argomento "cv". Ciò significa che il modello è adatto al set di addestramento e calibrato sul set di test, e questo processo viene ripetuto k volte per le k volte in cui le probabilità previste vengono mediate tra i run.
+
+L'impostazione dell'argomento **"cv"** dipende dalla quantità di dati disponibili, sebbene sia possibile utilizzare valori come 3 o 5. È importante sottolineare che la divisione è stratificata, il che è importante quando si utilizza la calibrazione delle probabilità su set di dati sbilanciati che spesso hanno pochissimi esempi di classe positiva. 
+
+I grafici xhe vedi sotto si trovano qui:
+
+https://amueller.github.io/aml/04-model-evaluation/11-calibration.html
+
+```
+from sklearn.calibration import calibration_curve
+probs = lr.predict_proba(X_test)[:, 1]
+prob_true, prob_pred = calibration_curve(y_test, probs, n_bins=5)
+print(prob_true)
+print(prob_pred)
+[ 0.2    0.303  0.458  0.709  0.934]
+[ 0.138  0.306  0.498  0.701  0.926]
+```
+
+Influenza del **numero di bins n_bins**
+
+```
+fig, axes = plt.subplots(1, 3, figsize=(16, 6))
+for ax, n_bins in zip(axes, [5, 20, 50]):
+    plot_calibration_curve(y_test, probs, n_bins=n_bins, ax=ax)
+    ax.set_title("n_bins={}".format(n_bins))
+```
+
+![image](https://user-images.githubusercontent.com/18244055/235075646-816a192b-7288-4c83-9a38-920343844c9c.png)
+
+
+**Calibrazione di una Random Forest**
+
+```
+from sklearn.calibration import CalibratedClassifierCV
+X_train_sub, X_val, y_train_sub, y_val = train_test_split(X_train, y_train,
+                                                          stratify=y_train, random_state=0)
+rf = RandomForestClassifier().fit(X_train_sub, y_train_sub)
+scores = rf.predict_proba(X_test)[:, 1]
+plot_calibration_curve(y_test, scores, n_bins=20)
+```
+
+applico le calibrazioni **sigmoide** e **isotomic**
+
+```
+cal_rf = CalibratedClassifierCV(rf, cv="prefit", method='sigmoid')
+cal_rf.fit(X_val, y_val)
+scores_sigm = cal_rf.predict_proba(X_test)[:, 1]
+cal_rf_iso = CalibratedClassifierCV(rf, cv="prefit", method='isotonic')
+cal_rf_iso.fit(X_val, y_val)
+scores_iso = cal_rf_iso.predict_proba(X_test)[:, 1]
+```
+
+non so cos’è **cv=’prefit’**
+
+![image](https://user-images.githubusercontent.com/18244055/235078187-1e7f48c4-20a1-4295-9c53-d354ed1ab489.png)
+
+Adesso applico  senza **cv=’prefit’**
+
+```
+cal_rf_iso_cv = CalibratedClassifierCV(rf, method='isotonic')
+cal_rf_iso_cv.fit(X_train, y_train)
+scores_iso_cv = cal_rf_iso_cv.predict_proba(X_test)[:, 1]
+```
+
+![image](https://user-images.githubusercontent.com/18244055/235078862-3e0f4374-e48b-403e-8981-9b25fd36ab86.png)
+
+
+Capisci come si fanno questi grafici
+
+
 
