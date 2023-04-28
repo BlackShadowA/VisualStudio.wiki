@@ -124,44 +124,43 @@ Questo si legge:
 Ho dalla 320 alla 330 iterazione la migliore è la 323.
 
 ## Ridurre i numeri di n_estimators(numero di alberi) grazie a early_stopping
-L’early_stopping è un approccio per addestrare modelli complessi di machine learning per evitare l'overfitting.Funziona monitorando le prestazioni del modello in fase di training su un set di dati di test separato e interrompendo la procedura di training una volta che le prestazioni sul set di dati di test non sono migliorate dopo un numero fisso di iterazioni di training.
-Evita l'overfitting tentando di selezionare automaticamente il punto di flesso in cui le prestazioni sul set di dati di test iniziano a diminuire mentre le prestazioni sul set di dati di addestramento continuano a migliorare quando il modello inizia a overfittare.
+L’**early_stopping** è un approccio per addestrare modelli complessi di machine learning per evitare l'overfitting.Funziona monitorando le prestazioni del modello in fase di training su un set di dati di test separato e interrompendo la procedura di training una volta che le prestazioni sul set di dati di test non sono migliorate dopo un numero fisso di iterazioni di training.
+Evita l'**overfitting** tentando di selezionare automaticamente il punto di flesso in cui le prestazioni sul set di dati di test iniziano a diminuire mentre le prestazioni sul set di dati di addestramento continuano a migliorare quando il modello inizia a overfittare.
 La misura della performance può essere la funzione di perdita che viene ottimizzata per addestrare il modello (come la perdita logaritmica) o una metrica esterna di interesse per il problema in generale (come l'accuratezza della classificazione).
-" early_stopping " si riferisce all'arresto del processo di addestramento se le prestazioni del modello su un determinato set di convalida non migliorano per diverse iterazioni consecutive, mettento early_stopping_rounds=100 se per 100 iterazioni consecutive la metrica sul validation set non migliora si stoppa la costruzione di ulteriori alberi
+"**early_stopping**" si riferisce all'arresto del processo di addestramento se le prestazioni del modello su un determinato set di convalida non migliorano per diverse iterazioni consecutive, mettento early_stopping_rounds=100 se per 100 iterazioni consecutive la metrica sul validation set non migliora si stoppa la costruzione di ulteriori alberi ciò vuol dire che se non aumenta la performance della metrica che hai messo nel validation set dopo ulteriori 100 alberi si ferma. 
 
-ciò vuol dire che se non aumenta la performance della metrica che hai messo nel validation set dopo ulteriori 100 alberi si ferma 
- 
+![image](https://user-images.githubusercontent.com/18244055/235187600-ef89ce6e-cfb4-4524-8031-253af2e11977.png)
+
 In effetti se vedi il log la mifgliore performace l’ho avurto alla 5.169 iterazione è andato avanti per altre 100 iterazioni, non si è migliorato è si è stoppato.
 Come vedi anche dal grafico 
+
+![image](https://user-images.githubusercontent.com/18244055/235187656-dfd9bf05-2a8a-4a95-ba43-82f43e417961.png)
  
 Si è fermato a 5.169.
 
-
-
-
-
-Potresti avere molti dati nel train e pochi nel test
+**Potresti avere molti dati nel train e pochi nel test**
 Di solito quell oche faccio è prendere il train set l’75% dei dati e il test set il 25%
+```
 X_train, X_test, y_train, y_test = train_test_split(df, y, test_size=0.25, random_state=42, stratify = y)
-
+```
  
+![image](https://user-images.githubusercontent.com/18244055/235187809-2bf63063-dcd8-4f7a-b554-923526f4010c.png)
+
 Ho avuto un AUC del 70.3%
 Ho provatoa fare 50 e 50 percento training set e test set
+```
 X_train, X_test, y_train, y_test = train_test_split(df, y, test_size=0.50, random_state=42, stratify = y)
-
-Ho ottenuto come AUC :73.6% sul test set
+```
+Ho ottenuto come **AUC :73.6%** sul test set
  
+![image](https://user-images.githubusercontent.com/18244055/235187949-7efd59dd-6153-4441-ba3d-498c81182e49.png)
 
 
-
-
-
-
-
-Migliori parametri 
+**Migliori parametri** 
 Vediamo un esempio in cui utilizzi iperopt e si elimina overfitting .E’ un esempio completo di Classificazione con lightGBM:
 qui hai il git:https://github.com/Rakeshsuku/Medium-Blog/blob/master/Tree_SHAP_UCI_Credit_Card_Default.ipynb
 La prima cosa che faccio è caricare il Dataset ,importante carica già i tipi delle colonne:
+```
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
@@ -189,24 +188,30 @@ for col in float_vars:
 
 df = pd.read_excel('/Users/GaetanoMauro/Downloads/default of credit card clients.xls', header=[1], index_col=None, dtype=dtypes)
 df.drop(columns= ['ID'], inplace= True)
-
+```
+![image](https://user-images.githubusercontent.com/18244055/235188157-53e5aab2-0c83-4c04-bd26-c7ef0870d935.png)
  
 Prima cosa plotto la variabile target
+```
 # Distribution of the Target variable.
 sns.countplot(df['default payment next month'])
 plt.savefig("target.png")
 plt.show()
-
+```
+![image](https://user-images.githubusercontent.com/18244055/235188242-12c5139c-404d-44d6-94f3-9955cf0762c9.png)
  
 Vedo se ci sono variabili con missing:
-
+```
 print(df.info())
+```
 
-
+![image](https://user-images.githubusercontent.com/18244055/235188317-e5174f2a-1b45-4d6c-8eb6-4676e43286b5.png)
  
 
-Non ci sono missing.Importante come vedi mette le variabili categoriche come tipo category per lightGBM
+Non ci sono missing.Importante come vedi mette le variabili categoriche come tipo **category** per lightGBM
 Adesso plottiamo prima le variabili categoriche vs la variabile target
+
+```
 def trim_axs(axs, N):
     """little helper to massage the axs list to have correct length..."""
     axs = axs.flat
@@ -225,18 +230,20 @@ for ax, var in zip(axs, cat_vars):
     ax.set_title(var)
 plt.savefig("category.png")
 plt.show()
+```
+![image](https://user-images.githubusercontent.com/18244055/235188428-2f315f0b-2c3f-4d2f-a187-e819b6d28aed.png)
 
-
- 
-
-Importante come vedi hai delle variabili categoriche le PAY_O ,PAY_” eccetera che assumono valori negativi
-In base alla documentazione di LightGBM nel collegamento sottostante, il parametro categorical_feature (per le funzionalità categoriche) afferma che "Tutti i valori negativi nelle funzionalità categoriche verranno trattati come valori mancanti".
+**Importante** come vedi hai delle variabili categoriche le PAY_O ,PAY_” eccetera che assumono valori negativi
+In base alla documentazione di LightGBM nel collegamento sottostante, il parametro categorical_feature (per le funzionalità categoriche) afferma che **"Tutti i valori negativi nelle funzionalità categoriche verranno trattati come valori mancanti".**
 Una cosa importe Vediamo che le colonne PAY_* hanno valori che vanno da -2 a 8. Poiché lightgbm considera tutti i valori negativi come valori mancanti, aggiungiamo 3 a questi valori per rendere l'intervallo da 1 a 11.
+
+```
 for col in ['PAY_'+str(x) for x in [0, 2, 3, 4, 5, 6]]:
     df[col] = (df[col].astype('int') + 3).astype('category')
 df.head()
-
+```
 e adesso riplotto ,cioè alla fine ho sommato +3 ai valori delle variabili
+```
 def trim_axs(axs, N):
     """little helper to massage the axs list to have correct length..."""
     axs = axs.flat
@@ -255,10 +262,14 @@ for ax, var in zip(axs, cat_vars):
     ax.set_title(var)
 plt.savefig("category2.png")
 plt.show()
-
+```
  
+![image](https://user-images.githubusercontent.com/18244055/235188650-91d0b158-5f24-4ddf-8f19-681a72ea0eda.png)
+
 come vedi adesso per la variabili PAY_0 ecc non ho valori negative.
 Se avessi voluto rimappare le varibili categoriche con dei valori si usa map
+
+```
 X_test_disp = X_test.copy()
 X_test_disp.SEX = X_test_disp.SEX.map({1: 'M', 2: 'F'})
 X_test_disp.EDUCATION = X_test_disp.EDUCATION.map({1: 'Grad School', 2: 'University', 3: 'High School', 4: 'Others', 5: 'Unk_5', 6: 'Unk_6', 0: 'Unk_0'})
@@ -267,7 +278,7 @@ for var in ['PAY_'+str(x) for x in [0, 2, 3, 4, 5, 6]]:
     X_test_disp[var] = X_test_disp[var].map({2: 'Paid', 4: '1 mnth', 5: '2 mnths', 6: '3 mnths', 7: '4 mnths', 8: '5 mnths', 9: '6 mnths',
                                              10: '7 mnths', 11: '8 mnths', 3: 'Unk_0', 1: 'Unk_-1', 2: 'Unk_-2'})
 
-Adesso vediamo le variabili continue:
+# Adesso vediamo le variabili continue:
 def trim_axs(axs, N):
     """little helper to massage the axs list to have correct length..."""
     axs = axs.flat
@@ -287,11 +298,11 @@ for ax, var in zip(axs, num_vars):
     ax.set_title(var)
 plt.savefig("numeriche.png")
 plt.show()
-
+```
+![image](https://user-images.githubusercontent.com/18244055/235188842-10b1717d-c12d-4128-86de-efb3eecb05e6.png)
  
-
-
 Adesso si fa prima un modello lightGBM di base.Dividiamo in train e test
+```
 y = df['default payment next month']
 df = df.drop('default payment next month',axis=1)
 X_train, X_test, y_train, y_test = train_test_split(df, y, test_size=0.25, random_state=42, stratify = y)
@@ -321,22 +332,28 @@ gbm = lgb.train(params,
 
 y_pred = gbm.predict(X_test)
 print(f'AUC ROC for the baseline model: {roc_auc_score(y_test, y_pred)}')
-Importante come vedi forse è più veloce nell’esecuzione mette il train ed il test in un format lightGbm.
+```
+
+**Importante** come vedi forse è più veloce nell’esecuzione mette il train ed il test in un format lightGbm.
+![image](https://user-images.githubusercontent.com/18244055/235189028-5b2ee09e-9f0d-469b-ae7c-92e31ca72d8c.png)
+
  
 Come vedi c’è un po’ di overfitting.
 Adesso vediamo le vriabili più importanti:
+
+```
 f, axs = plt.subplots(1, 2, figsize=(18, 5))
 lgb.plot_importance(gbm, importance_type='gain', title='Feature Importance(gain)', ax=axs[0])
 lgb.plot_importance(gbm, importance_type='split', title='Feature Importance(split)', ax=axs[1])
 plt.savefig("variabili_piu_importanti.png")
 plt.show()
-
- 
+```
+![image](https://user-images.githubusercontent.com/18244055/235189087-c4bef02c-a28c-4722-b6a2-c46239cbbf73.png) 
 
 
 Adesso applichiamo hiperopt per scegliere i migliori parametri
 Ecco la parte degli iperopt e dopo il migliori paramtri vengono applicati al modello lgtgbm
-
+```
 space4lgb = {
     'learning_rate': hp.uniform('learning_rate', 0.0001, 0.5),
     'num_leaves': pyll.scope.int(pyll.scope.maximum(hp.qlognormal('num_leaves', 4.5, 1, 1), 2)),
@@ -406,8 +423,12 @@ gbm = lgb.train(params,
 
 y_pred = gbm.predict(X_test)
 print(f'AUC ROC for the baseline model: {roc_auc_score(y_test, y_pred)}')
+```
 
 Questi sono i migliori parametri scelti più quelli base
  
+![image](https://user-images.githubusercontent.com/18244055/235189252-317c37f0-5f66-4926-ba8b-22df3fe43c9d.png)
+![image](https://user-images.githubusercontent.com/18244055/235189282-6b94f5ca-5f56-465f-beee-30a92dd6d009.png)
+
  
 Come vedi si è abbassato AUC del train e alzato un pochino quello del Test da 0.77 a 0.78
