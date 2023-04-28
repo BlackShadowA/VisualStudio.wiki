@@ -619,6 +619,69 @@ Le tecniche di calibrazione si basano solitamente sulla derivazione di una trasf
 
 ## Calibrazione Probabilità Renzo sui Prestiti
 
+Renzo nel modello dei prestiti ha fatto questo.
+
+![image](https://user-images.githubusercontent.com/18244055/235131191-29f15117-3c10-44c1-8fb2-9384e4a748c6.png)
+
+**Y_true** è la probabilità se la plotti ha una **forma strana**,lui l’ha calibrata con **isotomoca**.
+
+Si è importato le seguenti librerie e funzione:
+
+```
+from pyspark.sql import functions as F
+import matplotlib.pyplot as plt
+import lightgbm as lgb
+from sklearn.metrics import confusion_matrix,accuracy_score, roc_curve, auc
+import numpy as np
+import pandas as pd
+import shap as shap
+from sklearn.isotonic import    IsotonicRegression as IR
+from matplotlib import pyplot
+from sklearn.utils.fixes import signature
+import matplotlib.lines as mlines
+from sklearn.calibration import calibration_curve
+
+def calib(y, x, nb, tit_cal):
+
+     fig, ax = pyplot.subplots()
+     # reference line, legends, and axis labels
+     line = mlines.Line2D([0, 1], [0, 1], color='black')
+     transform = ax.transAxes
+     line.set_transform(transform)
+     ax.add_line(line)
+     fig.suptitle(tit_cal)
+     ax.set_xlabel('Predicted probability')
+     ax.set_ylabel('True probability in each bin')
+
+     obs, pred=calibration_curve(y,x, normalize=False, n_bins=nb)
+     pyplot.plot(pred, obs, linewidth=0, marker='.')
+     pyplot.show()
+     pyplot.legend()
+```
+e poi  si è creato una nuova colonna p_calib e plottato la nuova probabilità calibrata.
+
+```
+def unnamed(modelnoloans):
+    df=modelnoloans.dropna()
+    x=df.y_true
+    y=df.label
+    ir = IR( out_of_bounds = 'clip' )
+    ir.fit( x, y )
+    # ricalibrazione probabilitÃ  modello
+    p_calib = ir.transform( x )
+    # calib(y, x, 10000, "Plot Unc. Prob.")
+    calib(y, p_calib, 1000, "Plot Unc. Prob.")
+ 
+    df["p_calib"]=p_calib
+    return df
+```
+
+![image](https://user-images.githubusercontent.com/18244055/235131645-ea43fe2d-3e0b-4f38-97db-e8dc62d1e5c0.png) 
+![image](https://user-images.githubusercontent.com/18244055/235131680-380f7bdb-718a-4770-95e7-798c142b162e.png)
+
+
+
+
 
 
 
