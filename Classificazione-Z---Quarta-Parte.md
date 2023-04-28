@@ -436,3 +436,37 @@ Questi sono i migliori parametri scelti più quelli base
 
  
 Come vedi si è abbassato AUC del train e alzato un pochino quello del Test da 0.77 a 0.78
+
+# Feature importance
+
+``` 
+df = deals_perimeter_enh.filter((F.col('reference_date_m')>='2021-01-01') & (F.col('reference_date_m')<='2021-12-31'))\
+                        .drop(*['ndg', 'reference_date_m'])
+
+df_Pandas = df.toPandas()
+y = df_Pandas['fl_churn_in_next4M_6M']
+X = df_Pandas.drop('fl_churn_in_next4M_6M',axis=1)
+
+
+params = {
+    'boosting_type': 'rf',
+    'n_estimators': 50,
+    'bagging_freq': 1,
+    'bagging_fraction': 0.8
+}
+
+clf = lgb.LGBMClassifier(**params).fit(X, y)
+
+feature_imp = pd.DataFrame({'Value':clf.feature_importances_,'Feature':X.columns})
+plt.figure(figsize=(20, 10))
+sns.set(font_scale = 2)
+sns.barplot(x="Value", y="Feature", data=feature_imp.sort_values(by="Value", ascending=False)[:20])
+plt.title('LightGBM Features Importance')
+plt.tight_layout()
+plt.show()
+return spark.createDataFrame(feature_imp)
+```    
+
+
+Plotta le prime 20 feature importanti
+
