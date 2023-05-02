@@ -1313,7 +1313,7 @@ Mi da le percentuali sul totale
 
 ![image](https://user-images.githubusercontent.com/18244055/235652203-f8462c3c-9718-4406-935a-6f49f033dfc3.png)
 
-**Accuracy**
+### Accuracy
 
 ![image](https://user-images.githubusercontent.com/18244055/235652238-5628bc9f-8c07-4891-b7c2-0058ad38fdc5.png)
 
@@ -1338,6 +1338,6 @@ Ho esempio un numero di 0 pari al 90%.Potrei ottenere esempio una delle tre matr
 
 **Tutte e tre hanno un’accurancy = 0.90.**
 
-
+### Precision, Recall, F-score
 
 
