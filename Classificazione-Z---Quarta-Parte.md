@@ -871,3 +871,330 @@ def discretize(v, v_intervals, use_quartiles=False, use_continuous_bins=False):
     return v, bins
 ```
 
+# Analisi Relazione Probabilità Variabili
+
+## Grafico Probabilità variabili
+
+Un grafico interessante una volta calcolata la probabilità del modello è vedere come si distribisce la probabilità vs una variabile .Ad esempio per un modello di Davide una volta applicato il modello e calcolata la probabiltà ho visto la distribuzione della probabilit per la variabile .In questo caso è una variabile categorica,ma nulla ti vieta di crearti delle classi per le variabili continue e fare lo stesso grafico.
+Le due variabili sono corte che è la variabile contua e **MODEL_PROBABILITY**
+
+![image](https://user-images.githubusercontent.com/18244055/235610201-c6d54398-35a2-40f6-ae63-fc6fad73b7b1.png)
+
+Come vedi chi ha Solo_Altre_finanziarie ha una probabilità maggiore di comprare una carta.
+Importante con questo grafico nche se il numero di chi ha Solo_Altre_finanziarie è basso lo proporziona, quindi puoi confrontare le due distribuzioni.
+
+## Grafico probabiltà variabili prima e dopo.
+
+Un altro grafico che puoi fare è vedere le probabilità di una variabile cambiano prma e dopo modello .Il grafico lo hai già visto nell’analisi delle variabili continue, ho dovuto modificare il codice . Mi porto una volta fatto il modello le predizioni del modello.
+Questo è il nuovo codice:
+
+```
+def plot_prob_progression(x, y, y2, x_intervals=7, use_quartiles=False, \
+                          xlabel=None, ylabel=None, title=None, model=None, X_df=None, x_col=None, \
+                          mean_line=False, figsize=(12,6), x_margin=0.01):
+    x_use_continuous_bins = (model is not None) and (isinstance(x_intervals, (list, np.ndarray)))
+    x, x_bins = discretize(x, x_intervals, use_quartiles, x_use_continuous_bins)
+    x_range = [*range(len(x_bins))]
+    plot_df = pd.DataFrame({'x':x_range})
+    if (model is not None) and (X_df is not None) and (x_col is not None):
+        preds = model.predict(X_df).squeeze()
+        if len(np.unique(preds)) <= 2:
+            preds = model.predict_proba(X_df)[:,1]
+        x_, _ = discretize(X_df[x_col], x_intervals, use_quartiles, x_use_continuous_bins)
+        xy_df = pd.DataFrame({'x':x_, 'y':preds})
+    else:
+        xy_df1 = pd.DataFrame({'x': x,'y': y, 'pre':'Premodello'})
+        xy_df2 = pd.DataFrame({'x': x,'y': y2,'pre':'Posmodello'})
+
+    probs_df = xy_df1.groupby(['x']).mean().reset_index()
+    probs_df['pre'] = 'Premodello'
+    probs_df2 = xy_df2.groupby(['x']).mean().reset_index()
+    probs_df2['pre'] = 'Post_modello'
+    probs_df = probs_df.append(probs_df2)
+    probs_df = pd.merge(plot_df, probs_df, how='left', on='x').fillna(0)
+
+    sns.set()
+    x_bin_cnt = len(x_bins)
+    l_width = 0.933
+    r_width = 0.05
+    w, h = figsize
+    wp = (w-l_width-r_width)/9.27356902357
+    xh_margin = ((wp-(x_margin*2))/(x_bin_cnt*2))+x_margin
+    fig, (ax0, ax1) = plt.subplots(2, 1, figsize=figsize, \
+                                   gridspec_kw={'height_ratios': [3, 1]})
+    if title is not None:
+        fig.suptitle(title, fontsize=21)
+        plt.subplots_adjust(top = 0.92, bottom=0.01, hspace=0.001, wspace=0.001)
+    else:
+        plt.subplots_adjust(top = 0.99, bottom=0.01, hspace=0.001, wspace=0.001)
+    ax0.minorticks_on()
+    sns.lineplot(data=probs_df, x='x', y='y', hue='pre' ,ax=ax0)
+    ax0.set_ylabel('Probability', fontsize=10)
+    ax0.set_xlabel('')
+    ax0.grid(b=True, axis='x', which='minor', color='w', linestyle=':')
+    #ax0.set_xticks([], [])
+
+    ax0.margins(x=xh_margin)
+    if mean_line:
+        ax0.axhline(y=xy_df1.y.mean(), c='red', linestyle='dashed', label="mean pre modello")
+        ax0.axhline(y=xy_df2.y.mean(), c='blue', linestyle='dashed', label="mean pos modello")
+        ax0.legend()
+    sns.histplot(xy_df1, x="x", stat='probability', bins=np.arange(x_bin_cnt+1)-0.5, ax=ax1)
+    ax1.set_ylabel('Observations', fontsize=10)
+    ax1.set_xticklabels(xlabel, rotation = 45, ha="right",fontsize=7)
+    ax1.set_xlabel(xlabel, fontsize=10)
+    ax1.xaxis.set_major_locator(plticker.MultipleLocator(base=1.0))
+    ax1.set_xticklabels(['']+list(x_bins))
+    ax1.margins(x=x_margin)
+    plt.savefig("variabili.png", dpi=200)
+    plt.show()
+    
+
+    
+
+def discretize(v, v_intervals, use_quartiles=False, use_continuous_bins=False):
+    if isinstance(v, (pd.core.series.Series, np.ndarray)) and isinstance(v_intervals, (list, np.ndarray)) and len(np.unique(v)) != len(v_intervals):
+        raise Exception("length of interval must match unique items in array")
+
+    if isinstance(v, (str)) and isinstance(v_intervals, (list, np.ndarray)):
+        #name of variable instead of array and list of intervals used
+        if isinstance(v_intervals, list): v_intervals = np.array(v_intervals)
+        return v, v_intervals
+
+    if (np.isin(v.dtype, [int, float, 'int8', 'int16', 'int32', 'float16', 'float32'])) and (isinstance(v_intervals, (int))) and (len(np.unique(v)) >= v_intervals) and (max(v) > min(v)):
+        #v is discretizable, otherwise assumed to be already discretized
+        if use_continuous_bins:
+            if use_quartiles:
+                v, bins = pd.qcut(v, v_intervals, duplicates='drop', retbins=True, labels=True, precision=2)
+            else:
+                v, bins = pd.cut(v, v_intervals, duplicates='drop', retbins=True, labels=True, precision=2)
+        else:
+            if use_quartiles:
+                v = pd.qcut(v, v_intervals, duplicates='drop', precision=2)
+            else:
+                v = pd.cut(v, v_intervals, duplicates='drop', precision=2)
+
+    if np.isin(v.dtype, [object, 'category']):
+        if not isinstance(v, (pd.core.series.Series)):
+            v = pd.Series(v)
+        bins = np.sort(np.unique(v)).astype(str)
+        v = v.astype(str)
+        bin_dict = {bins[i]:i for i in range(len(bins))}
+        v = v.replace(bin_dict)
+    else:
+        bins = np.unique(v)
+
+    if isinstance(v_intervals, (list, np.ndarray)) and len(bins) == len(v_intervals):
+        bins = v_intervals
+
+    return v, bins
+```
+
+e poi richiamo la funzione:
+
+```
+import numpy as np
+import pandas as pd
+import seaborn as sns
+import matplotlib.pyplot as plt 
+import matplotlib.ticker as plticker
+
+def unnamed_1_1_1_3_1_1( outTest):
+    df = outTest\
+        .select("label","pred",'numero_mesi_erogazione_last_pp').toPandas()
+    plot_prob_progression(df.numero_mesi_erogazione_last_pp, df.label,df.pred,use_quartiles=True, xlabel='numero_mesi_erogazione_last_pp',title='Probability of numero_mesi_erogazione_last_pp', mean_line=True)
+    plt.tight_layout()
+    plt.show()
+    return None
+```
+
+![image](https://user-images.githubusercontent.com/18244055/235610600-77b18238-9ade-40c7-bdd7-68682536b966.png)
+
+Come vedi le probabilità post modello per la variabile numero_mesi_erogazione_last_pp sono quasi flat,non va bene ,però tieni conto che in un modello sblanciato come questo la soglia degli 1 e 0 l’ho messa a 0,5.con la scelta migliore della soglia vedi se cambia qualcosa.
+Puoi fare il grafico comunque del solo post:
+
+![image](https://user-images.githubusercontent.com/18244055/235610652-1755ad87-e9b3-4d86-a291-a96af14fd856.png)
+
+
+Ti sembra diverso a quello sopra ma non è cosi ,su è schiacciato se vedi la probabilità va da 0.001 a 0.005
+Su hai scale più ampie vai da 0.01 a 0.08.
+
+## Grafico Pdp
+
+Importante devi valorizzare i **missing** altrimenti ti va in Errore.Ti devi importare la libreria **pdpbox**.Le colonne devono essere le stesse su cui è stato sviluppato il modello e nel caso hai fatto delle trasformazion.
+Da modello le due varibili più importanti sono:
+
+![image](https://user-images.githubusercontent.com/18244055/235615452-d4d1644e-c0c8-49ef-8877-1addd1b783f7.png)
+
+Adesso vedo l’interazione delle  duie varibili:
+
+```
+import lightgbm as lgb
+import numpy as np
+from pdpbox import pdp, info_plots
+import pdpbox 
+import matplotlib.pyplot as plt
+df = get_schema2(complete_2019_distinct_df).drop('modello_di_riferimento','customer_key','dt_riferimento','privacy_profilazione').fillna(0)
+
+df = df.toPandas()
+schema = get_schema(df)
+df = df.astype(schema, copy=False)
+y = df['label']
+df = df.drop('label',axis=1)
+print(df.info())
+
+features = ['numero_mesi_erogazione_last_pp', 'importo_rata _last_pp']
+inter1 = pdp.pdp_interact(
+    model=base_model_1[0].model, dataset=df, model_features=df.columns, features=features)
+fig, axes = pdp.pdp_interact_plot(
+    pdp_interact_out=inter1, feature_names=features, plot_type='contour', x_quantile=False, plot_pdp=False
+)
+
+plt.tight_layout()
+plt.show()
+return None
+```
+
+**usi anche il modello.**
+
+![image](https://user-images.githubusercontent.com/18244055/235615603-8954ee4d-f82b-4829-b406-09adf7af6667.png)
+
+Più il colore è chiaro più probabilità hai di comprare un prestito.Come vedi a chi è stao erogato un prestito da meno di 20 mesi ed ha una rata bassa ha una probabilità più alta di fare un compact è circa 0.094 che il 9,4%.
+Adesso lo faccio per importo_erogato_last_pp e numero_mesi_erogazione_last_pp
+
+![image](https://user-images.githubusercontent.com/18244055/235615656-434e9f5a-86f5-4ee2-9b30-6acd8275a481.png)
+
+Più il colore è chiaro più probabilità hai di comprare un prestito.In questo caso è il giallo se vedi chi ha un prestito erogato da meno di 20 mesi ed importo basso ha una probabilità maggiore 0.096,cioè il 9,6% di.chi ha un prestito erogato da meno di 20 mesi ed importo fino a 14.000 parte verde e gialla ha un probabilità maggiore di 0.092.
+Adesso faccio con il Tan_last_pp con numero mesi_erogazione_last_pp
+
+![image](https://user-images.githubusercontent.com/18244055/235615707-10c7421c-f234-40f0-97a0-24afa319ceb9.png)
+
+Come vedi la più alta probabilità è tra 6,7 e 7 e numero di presititi erogati da poco hai una probailità > del 9,4%
+Prova a crearti nel caso una varibile di iterazione clienti con tan>6,2 e tan <7.0 e numero_meri_erogazione_last_pp <20 e vedi se questa variabile è importante.
+
+Un altro grafico simile è questo:
+
+```
+def pdp_1_1(base_model_1, complete_2019_distinct_df):
+    from sklearn.model_selection import train_test_split
+    import lightgbm as lgb
+    import numpy as np
+    from pdpbox import pdp, info_plots
+    import pdpbox 
+    import matplotlib.pyplot as plt
+    df = get_schema2(complete_2019_distinct_df).drop('modello_di_riferimento','customer_key','dt_riferimento','privacy_profilazione').fillna(0).toPandas()
+    features = ['numero_mesi_erogazione_last_pp', 'tan_last_pp']
+    fig, axes, summary_df = info_plots.target_plot_interact(
+        df=df, features=features,
+        feature_names=features, target='label')
+    plt.tight_layout()
+    plt.show()
+    return None
+    
+def get_schema2(df):
+    schema = {}
+    for col in df.schema:
+        schema[col.name] = col.dataType
+
+    cols2 = []
+    for c, t in schema.items():
+        if str(t).startswith('Decimal'):
+            cols2.append(F.col(c).cast('Double'))
+        else:
+            cols2.append(F.col(c))
+    return df.select(cols2)
+```
+
+![image](https://user-images.githubusercontent.com/18244055/235615810-1efde31d-4910-4e3d-9fbf-12384a352a5a.png)
+
+
+Dove hai i pallini bpiù blue è dove hai la maggiore probabilità Se vedi bene è identico al grafico di prima ,per le due variabili.
+Un grafico simile è con le probabilità:
+
+```
+features = ['numero_mesi_erogazione_last_pp', 'tan_last_pp']
+    inter1 = pdp.pdp_interact(
+        model=base_model_1[0].model, dataset=df, model_features=df.columns, features=features)
+    fig, axes = pdp.pdp_interact_plot(
+        pdp_interact_out=inter1, feature_names=features, plot_type='grid', x_quantile=False, plot_pdp=False
+    )
+
+```
+
+Cambia solo risetto al primo grafico **plot_type='grid'**
+
+![image](https://user-images.githubusercontent.com/18244055/235616544-eb56b5d6-e78c-491f-8818-0ebf60a41042.png)
+
+## PDP per variabili categoriche
+
+Inoltre meglio trasformare le variabili categoriche in numeroche perché cosi puoi utilizzare i grafici **pdp_interaction che accetta solo variabili numeriche.**
+Vediamo un esempio:
+Nel mio dataframes del modello dei prestiti compact ho diverse variabili categoriche ,provo a trasformarne una e creare un modello e dopo il grafico pdp_interaction. 
+Trasformo la variabile tipo_attività:
+
+![image](https://user-images.githubusercontent.com/18244055/235616718-7de83ecf-ca37-4def-9557-25172bba3411.png)
+
+Utilizzo la trasformazione **LabelEncoder** di Sklearn
+
+```
+from sklearn.preprocessing import LabelEncoder
+df = df.toPandas()
+# Define catboost encoder
+encode_columns = ['tipo_attivita']
+le = LabelEncoder()
+df['tipo_attivita_encod'] = le.fit_transform(df[encode_columns].values)
+encode_map =df[['tipo_attivita','tipo_attivita_encod']].drop_duplicates()
+```
+
+Come vedi mi sono creato una nuova colonna **tipo_attivita_encod** che è tipo attività numerica, in più mi sono creato un dataframes encode_map che contiene i valori di tipo_attività e il relativo numero di decodifica.Questo dataframes mi servirà dopo per il grafico pdp ma lo posso salvare per poi applicare la stessa trasformazione sull’application dataset.
+Questo in tutti I modelli che usi LightGBM,CatBosst e XGBoost. Se però devi far e un grafico pdp devi lasiarla numerica come tipo e non metterla acategory Altrimento non funziona.
+
+Applico il modello:
+
+```
+    schema = get_schema(df)
+    df = df.astype(schema, copy=False)
+    y = df['label']
+    df = df.drop(['label','tipo_attivita'],axis=1)
+     
+    
+    X_train, X_test, y_train, y_test = train_test_split(df, y, test_size=0.25, random_state=42, stratify = y)
+
+    # specify your configurations as a dict
+    params = {
+        'boosting_type': 'gbdt',
+        'objective': 'binary',
+        'metric': ['auc'],
+        'num_leaves': 31,
+        'learning_rate': 0.05,
+        'n_estimators' :10000,
+        'feature_fraction': 0.9,
+        'bagging_fraction': 0.8,
+        'bagging_freq': 5,
+        'verbose': 0,
+        'max_cat_to_onehot': 4,
+        'lambda_l1': 1,
+        'lambda_l2': 1,
+        'seed': 10
+    }
+    model = lgb.LGBMClassifier()
+    model.set_params(**params) 
+    model.fit(X_train, y_train,eval_set=[(X_train, y_train), (X_test, y_test)], early_stopping_rounds=100)
+```
+Adesso mi creo un grafico pdp_interaction con la variabile trasformata tipo_attività_encod e una variabile tipo **'tan_last_pp'**
+
+```
+encode_map = encode_map.set_index('tipo_attivita_encod').to_dict()['tipo_attivita']
+features = ['tan_last_pp','tipo_attivita_encod']
+inter1 = pdp.pdp_interact(
+    model=model, dataset=df, model_features=df.columns, features=features)
+fig, axes = pdp.pdp_interact_plot(
+    pdp_interact_out=inter1, feature_names=features, plot_type='contour', x_quantile=False, plot_pdp=False
+)
+axes['pdp_inter_ax'].set_yticklabels([encode_map.get(col) for col in axes['pdp_inter_ax'].get_yticks()])
+plt.tight_layout()
+plt.show()
+```
+
+**Importante**
+
