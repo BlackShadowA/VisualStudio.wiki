@@ -1309,7 +1309,35 @@ confusion_matrix(y_true, y_pred,normalize='all')
 
 Mi da le percentuali sul totale
 
-**Metriche di Valutazione
+**Metriche di Valutazione**
+
+![image](https://user-images.githubusercontent.com/18244055/235652203-f8462c3c-9718-4406-935a-6f49f033dfc3.png)
+
+**Accuracy**
+
+![image](https://user-images.githubusercontent.com/18244055/235652238-5628bc9f-8c07-4891-b7c2-0058ad38fdc5.png)
+
+È il totale dei valori correttamente predetti vs il totale dei casi.E’ un valore compreso tra 0 e 1 di solito si legge in percentuale. Se il risultato è 55% vuol dire che il modello è accurato al 55% nel fare una previsione corretta. 
+
+**Non è una misura adeguata per classi sbilanciate:**
+
+Ad esempio, considera che nel nostro set di addestramento sono presenti il 98% di campioni di classe 0 e il 2% di campioni di classe 1. Quindi il nostro modello può ottenere facilmente una precisione di addestramento del 98% semplicemente prevedendo ogni campione di addestramento appartenente alla classe 0.Quando lo stesso modello viene testato su un set di test con il 60% di campioni di classe 0 e il 40% di campioni di classe 1, l'accuratezza del test scenderebbe al 60%. La precisione della classificazione è ottima, ma ci dà la falsa sensazione di raggiungere un'elevata precisione.Il vero problema sorge quando i costi di errata classificazione dei campioni di classi minori sono molto elevati. Se abbiamo a che fare con una malattia rara ma fatale, il costo della mancata diagnosi della malattia di una persona malata è molto più alto del costo dell'invio di una persona sana a più esami.
+
+In **sklearn** puoi avere l’accurancy:
+
+```
+from sklearn.metrics import accuracy_score
+accuracy_score(y_true, y_pred)
+```
+
+**Problema con dati Sbilanciati**
+
+Ho esempio un numero di 0 pari al 90%.Potrei ottenere esempio una delle tre matrici di confusione:
+
+![image](https://user-images.githubusercontent.com/18244055/235652538-d6f826bd-6d13-4f9f-95fe-22829a317fd1.png)
+
+**Tutte e tre hanno un’accurancy = 0.90.**
+
 
 
 
