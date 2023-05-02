@@ -1230,5 +1230,43 @@ Nel tuo modello hai Actual Class e la p che è la probailità che ti restituisce
 ![image](https://user-images.githubusercontent.com/18244055/235632493-b03f7527-825d-4231-9ac4-585801fa9022.png)
 
 
+La log-loss è 0.110
+Un modello con abilità perfetta ha un punteggio di **log-loss pari a 0**. In altre parole, il modello prevede la probabilità di ciascuna osservazione come valore effettivo.
+Ciò che il punteggio di perdita logaritmica è per un problema di classificazione, **l'errore quadratico medio (MSE) è per un problema di regressione**. Entrambe le metriche indicano quanto sono buoni o cattivi i risultati della previsione indicando quanto sono lontane le previsioni dai valori effettivi.
 
+![image](https://user-images.githubusercontent.com/18244055/235634424-7642a919-fc8d-4d29-9301-210d76d19c18.png)
 
+** Plottare la Curva della Logloss
+Prima di tutto mettiti due dataset di valutazione:
+
+```
+model.fit(X_train, y_train, eval_set=[(X_val, y_val),(X_train,y_train)], early_stopping_rounds=200)
+```
+
+Di default la metrica usata nella classificazio e in LightGBM è la logloss
+
+```
+from sklearn.metrics import confusion_matrix,accuracy_score, roc_curve, auc
+import matplotlib.pyplot as plt 
+import lightgbm as lgb
+import numpy as np 
+import seaborn as sns
+sns.set_style("white")
+
+def valutazione_1(Splittraintest, TrainModel):
+    models = TrainModel[0].model
+    lgb.plot_metric(models,metric='binary_logloss')
+    plt.title('Lightgbm logloss')
+    plt.show()
+
+    return None
+```
+
+il mio **TrainModel** è il modello salvato con **Foundry_ML**:
+
+![image](https://user-images.githubusercontent.com/18244055/235636382-e2945cdf-6517-490f-9e0d-8fca4abe49d9.png)
+
+Come vedi la logloss scende ,l’ottimo se hai un valore tra trin e validation molto vicini ed la logloss vicina a 0.
+Qui ha fatto il modello più di 3500 alberi n_estimators e hai ottenuto sul validation set una logloss superiore a 0.45
+
+## Metriche basate sulla Matrice di confusione
