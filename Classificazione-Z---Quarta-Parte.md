@@ -1211,3 +1211,10 @@ avrò come valori sul grafico i valori originali della categoria:
 
 ![image](https://user-images.githubusercontent.com/18244055/235623197-4c31eab7-1041-4006-9fe6-5ec4f4dc586c.png)
 
+# Valutazione Modello
+## Metriche di valutazione
+### LogLoss
+### Metriche basate sulla Matrice di confusione
+* Accuracy
+* Precision, Recall, F-score
+
