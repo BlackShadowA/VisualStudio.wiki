@@ -1270,3 +1270,44 @@ Come vedi la logloss scende ,l’ottimo se hai un valore tra trin e validation m
 Qui ha fatto il modello più di 3500 alberi n_estimators e hai ottenuto sul validation set una logloss superiore a 0.45
 
 ## Metriche basate sulla Matrice di confusione
+
+Le principali metriche per Valutare un modello di classificazione si basano sulla matrice di confusione.Naturalmete dato che la predizione si basa su un valore di solito >0.5, la scelta di questo valore influisce sulla matrice di confusione e sulle Metriche.
+
+![image](https://user-images.githubusercontent.com/18244055/235637686-f1a4d472-dfe7-46e7-9ba6-3719b0338444.png)
+
+In **sklearn** puoi avere la matrice di confusine 
+
+```
+from sklearn.metrics import confusion_matrix
+confusion_matrix(y_true, y_pred)
+```
+![image](https://user-images.githubusercontent.com/18244055/235637978-c23ee484-c462-4d3c-8591-b215c241b3d7.png)
+
+Posso mettere un parametri normalize, nel caso di prima era **None** di defaul
+normalize{'true', 'pred', 'all'}, default=None
+
+```
+confusion_matrix(y_true, y_pred,normalize='true')
+```
+![image](https://user-images.githubusercontent.com/18244055/235638746-efa52725-bfb3-4634-b253-dd04e54ee6f1.png)
+
+Mi da la percentuale di riga
+
+```
+confusion_matrix(y_true, y_pred,normalize='pred')
+```
+
+![image](https://user-images.githubusercontent.com/18244055/235649632-c6794b9b-4005-45e8-b7f9-b37a98b01f95.png)
+
+Mi dal la percentuale di colonna
+
+```
+confusion_matrix(y_true, y_pred,normalize='all')  
+```
+
+![image](https://user-images.githubusercontent.com/18244055/235650077-582d0bd3-cc43-450a-b126-439f6af876cc.png)
+
+Mi da le percentuali sul totale
+
+** Metriche di Valutazione
+
