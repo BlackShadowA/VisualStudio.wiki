@@ -1473,3 +1473,46 @@ def unnamed_5(outTest):
 
 ![image](https://user-images.githubusercontent.com/18244055/235654660-890ddc7e-3ae4-43f1-a16c-8ae93a6f343c.png)
 
+
+# Probabilità odds
+
+Nel modello Dynamic ho  per il train = 1
+
+![image](https://user-images.githubusercontent.com/18244055/235655194-c262442a-494e-4910-83aa-521380182760.png)
+
+Se faccio 39.001/4.122.594 = **0.0094**, quindi ho una probabilità dello **0,9** percento che l’evento si verifichi.
+Adesso faccio una regressione logistica classica semplice, faccio solo uno scaler delle variabili e metto tutti i missing a 0.
+
+```
+from sklearn.preprocessing import StandardScaler, MinMaxScaler, OrdinalEncoder
+from sklearn.compose import make_column_transformer
+from sklearn.linear_model import LogisticRegression
+import numpy as np
+
+variabili_categoriche =[nome for nome, tipo in Splittraintest.dtypes if tipo =='string']
+cols_drop =['professione', 'customer_key','numero_prestiti_caricarti','numero_prestiti_estinti','numero_prestiti_rifiutati'] + variabili_categoriche
+df = Splittraintest.drop(*cols_drop).fillna(0)
+
+train_df = df.filter("train == 1")
+target = train_df.groupby('label').agg(F.count("*").alias('n'))
+target.show()
+
+df = train_df.toPandas()
+X_train = df
+y_train = X_train.pop('label')
+
+# scala sempre con la logistic regression
+num_columns = [nome for nome, tipo in train_df.dtypes if nome !='label']
+ct = make_column_transformer(
+    (MinMaxScaler(), num_columns),
+    (StandardScaler(), num_columns),
+    remainder='passthrough'
+)
+
+X_train = ct.fit_transform(X_train)
+clf = LogisticRegression(solver='liblinear', max_iter=3000)
+clf.fit(X_train, y_train)
+y_train_predict_proba = clf.predict_proba(X_train)[:, 1]
+print(np.mean(y_train_predict_proba))
+```
+
