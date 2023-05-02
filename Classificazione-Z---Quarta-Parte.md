@@ -636,3 +636,46 @@ plt.close()
 ```
 
 ![image](https://user-images.githubusercontent.com/18244055/235600495-9d9e2ae7-f1ba-42f2-94be-e0c6ffebbf1c.png)
+
+Quindi per questo ndg ,per questa prima osservazione il modello prevede un valore maggiore della media prevista la media E(F(X)) = 22.16 mentre il valore previsto per questo ndg è f(X) = 23.35. Posso avere anche un grafico simile cosi:
+
+```
+explainer = shap.Explainer(model, X_test)
+shap_values = explainer(X_test)
+#shap.plots.bar(shap_values,  show=False)
+shap.plots.bar(shap_values[0], show=False)
+plt.tight_layout()
+plt.savefig('local.png')
+plt.close()
+```
+![image](https://user-images.githubusercontent.com/18244055/235602323-eaba3d56-ec23-40ae-b3f7-fb19ae7dabef.png)
+
+ti da l’impatto non hai i valori delle singole variabili per quel ndg,osservazione.
+
+Adesso faccio il grafico della decima osservazione dell X_test
+
+```
+bar,ax = plt.subplots(figsize=(40,20))
+explainer = shap.Explainer(model,X_test)
+shap_values = explainer(X_test)
+shap.plots.waterfall(shap_values[10], show=False) # For the first observation
+plt.tight_layout()
+plt.savefig('waterfall_10.png')
+plt.close()
+```
+
+![image](https://user-images.githubusercontent.com/18244055/235604845-21967f37-6c90-477e-ba8f-251158812e2e.png)
+
+Adesso analizziamo un attimo cosa è successo .I valori mei delle variabili:
+
+![image](https://user-images.githubusercontent.com/18244055/235604895-8b88254c-44e3-41fa-bab0-2d5722264010.png)
+
+Ricordati il modello ti dice che per valori minori mediamente bassi di LSTAT avrai un valore alto della variabile target se metto i due grafici ottenuti prima per le due osservazioni:
+
+![image](https://user-images.githubusercontent.com/18244055/235604959-c936f7b7-7e6a-4dad-a19a-e59b1b8afa59.png) ![image](https://user-images.githubusercontent.com/18244055/235604991-064fb425-f628-44af-b1fd-03aeb1c95867.png)
+
+Osserva bene nel primo caso il primo ndg aveva LSTAT pari a 7,34 che è molto più basso bella media della variabile ,come vedi porta il valore previsto a 23.35 ,mentre per il secodo ndg LSTAT è pari a 20.62 è più alto della media ,in questo caso il valore previsto è 5.987.
+
+
+
+
