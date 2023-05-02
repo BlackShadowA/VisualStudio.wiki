@@ -439,6 +439,8 @@ Come vedi si è abbassato AUC del train e alzato un pochino quello del Test da 0
 
 # Feature importance
 
+Per vedere le prime 20 variabili più importanti
+
 ``` 
 df = deals_perimeter_enh.filter((F.col('reference_date_m')>='2021-01-01') & (F.col('reference_date_m')<='2021-12-31'))\
                         .drop(*['ndg', 'reference_date_m'])
@@ -466,6 +468,8 @@ plt.tight_layout()
 plt.show()
 return spark.createDataFrame(feature_imp)
 ```    
+
+![image](https://user-images.githubusercontent.com/18244055/235590826-ec8f1afb-d6cb-476e-b231-c318833b6591.png)
 
 
 Plotta le prime 20 feature importanti
