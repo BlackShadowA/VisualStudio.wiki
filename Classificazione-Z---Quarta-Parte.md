@@ -613,4 +613,26 @@ shap_plot(0) #0 è il primo record se vuoi puoi mettere quale record vuoi
 
 ![image](https://user-images.githubusercontent.com/18244055/235593508-3deb9a01-b385-40ff-81b4-b093ba085572.png)
 
+il base value che è circa 21,83 è la media della variabile target prevista dal modello
 
+```
+yhat = model.predict(X_test)
+print(yhat.mean())
+```
+![image](https://user-images.githubusercontent.com/18244055/235598872-701b6614-8007-48f1-a983-e0e1092e9d1a.png)
+
+che è più o meno il valore che ho ottenuto nel grafico ,mentre 23.35 è il valore previsto per questo ndg che è ind=0 .
+
+Posso vedere un po’ meglio facendo il grafico waterfoll sempre per lo stesso ndg 0 ,zero è indice prima osservazione.Per questo grafico devi usare Explainer invece di TreeExplainer.Se vedi i valori sono uguali a quelli di prima con TreeExplainer:
+
+```
+bar,ax = plt.subplots(figsize=(40,20))
+explainer = shap.Explainer(model,X_test)
+shap_values = explainer(X_test)
+shap.plots.waterfall(shap_values[0], show=False) # For the first observation
+plt.tight_layout()
+plt.savefig('waterfall.png')
+plt.close()
+```
+
+![image](https://user-images.githubusercontent.com/18244055/235600495-9d9e2ae7-f1ba-42f2-94be-e0c6ffebbf1c.png)
