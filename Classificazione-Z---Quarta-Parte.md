@@ -1340,4 +1340,42 @@ Ho esempio un numero di 0 pari al 90%.Potrei ottenere esempio una delle tre matr
 
 ### Precision, Recall, F-score
 
+**Precision anche detta specificità **
+
+![image](https://user-images.githubusercontent.com/18244055/235653298-9a7ba8c6-78ab-4c01-bb3c-3a454f51441f.png)
+
+Calcola la percentuale dei Positivi previsti corretti sui Positivi previsti corretti e Falsi Positvi.Ti dice la percentuale se lo leggi in percentuale degli 1 corretti su tutti gli 1 previsti.
+In sklearn
+
+```
+from sklearn.metrics import precision_score
+precision_score(y_true, y_pred)
+```
+
+**Recall detto anche sensitiity**
+
+![image](https://user-images.githubusercontent.com/18244055/235653889-bcee8302-7f5f-4d79-acfa-9df9b5869039.png)
+
+Calcola la percentuale tra Positivi previsti corretti su Positivi previsti corretti e i Positivi non previsti (falsi negativi)
+In sklearn
+
+```
+from sklearn.metrics import recall_score
+recall_score(y_true, y_pred)
+```
+
+E’ un valore che varia da 0 a 1 più è alto è meglio è.Vuol dire che ha predetto tutti gli 1
+
+
+**F-score**
+
+![image](https://user-images.githubusercontent.com/18244055/235654177-463b040f-f8f7-48e5-846e-da526595e3da.png)
+
+È la media armonica tra precision e recall.E’ la metrica da utilizzare per valutare classi sbilanciate.Più è alto come indice meglio è.
+In sklearn
+
+```
+from sklearn.metrics import f1_score
+f1_score(y_true, y_pred)
+```
 
