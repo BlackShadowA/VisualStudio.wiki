@@ -581,8 +581,36 @@ ecco cosa ottengo:
 
 In questo caso chi ha più di un prestito estinto ha più probabilità di fare uno nuovo(gt è maggiore)
 
+## Grafici Locali
+
+Possiamo analizzare ogni singola osservazione come ha lavorato il modello esempio per la prima osservazione con i force plot. *La prima cosa da fare è calcolarsi le medie delle variabili numeriche:*
+
+``` 
+print(X_train.mean())
+``` 
+
+![image](https://user-images.githubusercontent.com/18244055/235593341-8342b285-1180-48f4-989f-4c86ec9d7826.png)
 
 
+faccio il grafico per la prima osservazione del dataset di X_Test
 
+``` 
+def shap_plot(ind):
+    explainer = shap.TreeExplainer(model)
+    shap_values = explainer.shap_values(X_test)
+    # visualize the first prediction's explanation
+    shap.force_plot(explainer.expected_value, shap_values[ind,:], X_test.iloc[ind,:],show=False, matplotlib=True)
+    plt.tight_layout()
+    plt.savefig('temp.png')
+    plt.close()
+    return None
+
+shap_plot(0) #0 è il primo record se vuoi puoi mettere quale record vuoi
+``` 
+
+* **red**: positive impacts on the prediction
+* **blue**: negative impacts on the prediction
+
+![image](https://user-images.githubusercontent.com/18244055/235593508-3deb9a01-b385-40ff-81b4-b093ba085572.png)
 
 
