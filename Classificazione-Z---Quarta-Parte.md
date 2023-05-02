@@ -474,3 +474,6 @@ return spark.createDataFrame(feature_imp)
 
 Plotta le prime 20 feature importanti
 
+# Interpretabilità dei modelli
+
+
