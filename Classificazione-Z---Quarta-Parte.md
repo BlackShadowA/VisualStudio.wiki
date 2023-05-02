@@ -1218,3 +1218,17 @@ avrò come valori sul grafico i valori originali della categoria:
 > * Accuracy
 > * Precision, Recall, F-score
 
+## LogLoss
+
+Log Loss è la più importante metrica di classificazione basata sulle probabilità. È difficile interpretare i valori grezzi di log-loss, ma il log-loss è comunque una buona metrica per confrontare i modelli. Per ogni dato problema, un valore di **log-loss più basso significa previsioni migliori**.Un modello perfetto ha una logloss uguale a 0. La logloss va aldilà dell’AUC ed è particolarmente adatto per **dati squilibrati**
+Per un modello binario, la log loss viene calcolata utilizzando la seguente formula, se voglio calcolarlo per ogni singola osservazione
+
+![image](https://user-images.githubusercontent.com/18244055/235631373-4a0973c2-0a5e-4884-ab5b-668a99ce32e5.png)
+
+Nel tuo modello hai Actual Class e la p che è la probailità che ti restituisce il modello
+
+![image](https://user-images.githubusercontent.com/18244055/235632493-b03f7527-825d-4231-9ac4-585801fa9022.png)
+
+
+
+
