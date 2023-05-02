@@ -1198,3 +1198,16 @@ plt.show()
 
 **Importante**
 
+```
+encode_map = encode_map.set_index('tipo_attivita_encod').to_dict()['tipo_attivita']
+```
+mi mappa I valori numerici ai nomi categorici della variabili, cosi insieme a:
+
+```
+axes['pdp_inter_ax'].set_yticklabels([encode_map.get(col) for col in axes['pdp_inter_ax'].get_yticks()])
+```
+
+avrò come valori sul grafico i valori originali della categoria:
+
+![image](https://user-images.githubusercontent.com/18244055/235623197-4c31eab7-1041-4006-9fe6-5ec4f4dc586c.png)
+
