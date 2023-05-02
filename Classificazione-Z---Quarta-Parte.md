@@ -676,6 +676,198 @@ Ricordati il modello ti dice che per valori minori mediamente bassi di LSTAT avr
 
 Osserva bene nel primo caso il primo ndg aveva LSTAT pari a 7,34 che è molto più basso bella media della variabile ,come vedi porta il valore previsto a 23.35 ,mentre per il secodo ndg LSTAT è pari a 20.62 è più alto della media ,in questo caso il valore previsto è 5.987.
 
+## Skope-rules
+
+Per utilizzare skope-rules ti devi importare la seguente libreria in Foundry:
+
+![image](https://user-images.githubusercontent.com/18244055/235608941-6f7ba453-586b-4910-b764-10897a5aecdc.png)
+
+Ti crea un modello in cui ti dice le regole di split che sono state applicate:
+
+```
+from skrules import SkopeRules
+
+# non ci devono essere missing 
+trainingData = trainingData.fillna(0).toPandas().set_index('customer_key')
+trainingData =trainingData.drop('professione',axis =1)
+
+clf = SkopeRules(max_depth_duplication=None,
+                n_estimators=30,
+                precision_min=0.2,
+                recall_min=0.01,
+                feature_names=trainingData.columns)
+
+l =  trainingData.copy()
+X = trainingData
+y =X.pop(LABEL)
 
 
+for idx, species in enumerate(l.label):
+    clf.fit(X, y == idx)
+    rules = clf.rules_[0:3]
+    print("Rules for iris", species)
+    for rule in rules:
+        print(rule)
+    print()
+    print(20*'=')
+    print()
+
+```
+![image](https://user-images.githubusercontent.com/18244055/235609049-1babb2dd-6e38-4b11-b36e-23b4d4d91c04.png)
+
+Ti da tipo le regole di un albero.
+
+
+## Partial Dependence Plots
+
+I grafici di dipendenza parziale mostrano l'effetto marginale tra la target prevista da un modello di apprendimento automatico e un insieme di features. La dimensione dei limiti del set di funzionalità di destinazione è generalmente uno o due. Le caratteristiche di destinazione sono solitamente scelte tra le caratteristiche più importanti. Un diagramma di dipendenza parziale può catturare relazioni lineari, monotone e complesse tra la variabile target e le caratteristiche di interesse.
+
+La dipendenza parziale funziona marginalizzando l'output del modello di apprendimento automatico sulla distribuzione delle caratteristiche la cui funzione di dipendenza parziale dovrebbe essere tracciata, in modo che la funzione mostri la relazione tra quelle caratteristiche e il risultato previsto. Emarginando sulle altre caratteristiche del modello, otteniamo una funzione che dipende solo dalle caratteristiche specificate e dalle sue interazioni.
+
+
+```
+from matplotlib import pyplot as plt
+from pdpbox import pdp, get_dataset, info_plots
+from sklearn.ensemble.partial_dependence import partial_dependence, plot_partial_dependence
+# import machine learning algorithms
+from sklearn.ensemble import GradientBoostingClassifier
+from sklearn.metrics import classification_report, confusion_matrix, roc_curve, auc
+
+bg_color = (0.5, 0.5, 0.5)
+
+sns.set(rc={"font.style":"normal",
+            "axes.facecolor":bg_color,
+            "axes.titlesize":20,
+            "figure.facecolor":bg_color,
+            "text.color":"black",
+            "xtick.color":"black",
+            "ytick.color":"black",
+            "axes.labelcolor":"black",
+            "axes.grid":False,
+            'axes.labelsize':10,
+            'figure.figsize':(10.0, 10.0),
+            'xtick.labelsize':10,
+            'ytick.labelsize':10})
+sns.set_style("whitegrid")
+my_model = GradientBoostingClassifier()
+my_model.fit(X=train_X, y=train_y)
+# Here we make the plot
+my_plots = plot_partial_dependence(my_model ,       
+                                   features=[0,1, 2,3,4,5], # column numbers of plots we want to show
+                                   X=train_X,            # raw predictors data.
+                                   feature_names=['age','cp', 'thalach','ca','chol','sex'], # labels on graphs
+                                   grid_resolution=10) # number of values to plot on x axis
+plt.show()
+```
+
+![image](https://user-images.githubusercontent.com/18244055/235609279-b9bd9488-b267-49b5-88ae-fd93aa7e486e.png)
+
+
+## Grafico Mio Shap
+
+```
+def plot_prob_progression(x, y, x_intervals=7, use_quartiles=False,\
+                          xlabel=None, ylabel=None, title=None, model=None, X_df=None, x_col=None,\
+                         mean_line=False, figsize=(12,6), x_margin=0.01):
+    sns.set_style("white")
+    if isinstance(x, list): x = np.array(x)
+    if isinstance(y, list): y = np.array(y)
+    if (not isinstance(x, (str, pd.core.series.Series, np.ndarray))) or (not isinstance(y, (str, pd.core.series.Series, np.ndarray))):
+        raise Exception("x and y must be either lists, pandas series or numpy arrays. x can be string when dataset is provided seperately")
+    if (isinstance(x, (pd.core.series.Series, np.ndarray)) and (len(x.shape) != 1)) or ((isinstance(y, (pd.core.series.Series, np.ndarray))) and (len(y.shape) != 1)):
+        raise Exception("x and y must have a single dimension")
+    if (isinstance(x_intervals, (int)) and (x_intervals < 2)) or (isinstance(x_intervals, (list, np.ndarray)) and (len(x_intervals) < 2)):
+        raise Exception("there must be at least two intervals to plot")
+    if not np.isin(y.dtype, [int, float, 'int8', 'int16', 'int32', 'float16', 'float32']):
+        raise Exception("y dimension must be a list, pandas series or numpy array of integers or floats")
+    if max(y) == min(y):
+        raise Exception("y dimension must have at least two values")
+    elif len(np.unique(y)) == 2 and ((max(y) != 1) or (min(y) != 0)):
+        raise Exception("y dimension if has two values must have a max of exactly 1 and min of exactly zero")
+    elif len(np.unique(y)) > 2 and ((max(y) <= 1) or (min(y) >= 0)):
+        raise Exception("y dimension if has more than two values must have range between between 0-1")
+    x_use_continuous_bins = (model is not None) and (isinstance(x_intervals, (list, np.ndarray)))
+    x, x_bins = discretize(x, x_intervals, use_quartiles, x_use_continuous_bins)
+    x_range = [*range(len(x_bins))]
+    plot_df = pd.DataFrame({'x':x_range})
+    if (model is not None) and (X_df is not None) and (x_col is not None):
+        preds = model.predict(X_df).squeeze()
+        if len(np.unique(preds)) <= 2:
+            preds = model.predict_proba(X_df)[:,1]
+        x_, _ = discretize(X_df[x_col], x_intervals, use_quartiles, x_use_continuous_bins)
+        xy_df = pd.DataFrame({'x':x_, 'y':preds})
+    else:
+        xy_df = pd.DataFrame({'x':x,'y':y})
+    probs_df = xy_df.groupby(['x']).mean().reset_index()
+    probs_df = pd.merge(plot_df, probs_df, how='left', on='x').fillna(0)
+    
+    sns.set()
+    x_bin_cnt = len(x_bins)
+    l_width = 0.933
+    r_width = 0.05
+    w, h = figsize
+    wp = (w-l_width-r_width)/9.27356902357
+    xh_margin = ((wp-(x_margin*2))/(x_bin_cnt*2))+x_margin
+    fig, (ax0, ax1) = plt.subplots(2, 1, figsize=figsize,\
+                                   gridspec_kw={'height_ratios': [3, 1]})
+    if title is not None:
+        fig.suptitle(title, fontsize=21)
+        plt.subplots_adjust(top = 0.92, bottom=0.01, hspace=0.001, wspace=0.001)
+    else:
+        plt.subplots_adjust(top = 0.99, bottom=0.01, hspace=0.001, wspace=0.001)
+    ax0.minorticks_on()
+    sns.lineplot(data=probs_df, x='x', y='y', ax=ax0)
+    ax0.set_ylabel('Probability', fontsize=15)
+    ax0.set_xlabel('')
+    ax0.grid(b=True, axis='x', which='minor', color='w', linestyle=':')
+    #ax0.set_xticks([], [])
+    ax0.margins(x=xh_margin)
+    if mean_line:
+        ax0.axhline(y=xy_df.y.mean(), c='red', linestyle='dashed', label="mean")
+        ax0.legend()
+    sns.histplot(xy_df, x="x", stat='probability', bins=np.arange(x_bin_cnt+1)-0.5, ax=ax1)
+    ax1.set_ylabel('Observations', fontsize=15)
+    ax1.set_xlabel(xlabel, fontsize=15)
+    ax1.xaxis.set_major_locator(plticker.MultipleLocator(base=1.0))
+    ax1.set_xticklabels(['']+list(x_bins))
+    ax1.margins(x=x_margin)
+    plt.show()
+
+def discretize(v, v_intervals, use_quartiles=False, use_continuous_bins=False):
+    if isinstance(v, (pd.core.series.Series, np.ndarray)) and isinstance(v_intervals, (list, np.ndarray)) and len(np.unique(v)) != len(v_intervals):
+        raise Exception("length of interval must match unique items in array")
+        
+    if isinstance(v, (str)) and isinstance(v_intervals, (list, np.ndarray)):
+        #name of variable instead of array and list of intervals used
+        if isinstance(v_intervals, list): v_intervals = np.array(v_intervals)
+        return v, v_intervals
+    
+    if (np.isin(v.dtype, [int, float, 'int8', 'int16', 'int32', 'float16', 'float32'])) and (isinstance(v_intervals, (int))) and (len(np.unique(v)) >= v_intervals) and (max(v) > min(v)):
+        #v is discretizable, otherwise assumed to be already discretized
+        if use_continuous_bins:
+            if use_quartiles:
+                v, bins = pd.qcut(v, v_intervals, duplicates='drop', retbins=True, labels=True, precision=2)
+            else:
+                v, bins = pd.cut(v, v_intervals, duplicates='drop', retbins=True, labels=True, precision=2)
+        else:
+            if use_quartiles:
+                v = pd.qcut(v, v_intervals, duplicates='drop', precision=2)
+            else:
+                v = pd.cut(v, v_intervals, duplicates='drop', precision=2)
+        
+    if np.isin(v.dtype, [object, 'category']):
+        if not isinstance(v, (pd.core.series.Series)):
+            v = pd.Series(v)
+        bins = np.sort(np.unique(v)).astype(str)
+        v = v.astype(str)
+        bin_dict = {bins[i]:i for i in range(len(bins))} 
+        v = v.replace(bin_dict)
+    else:
+        bins = np.unique(v)
+        
+    if isinstance(v_intervals, (list, np.ndarray)) and len(bins) == len(v_intervals):
+        bins = v_intervals
+                       
+    return v, bins
+```
 
