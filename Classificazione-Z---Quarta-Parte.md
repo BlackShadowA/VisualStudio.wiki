@@ -1213,8 +1213,8 @@ avrò come valori sul grafico i valori originali della categoria:
 
 # Valutazione Modello
 ## Metriche di valutazione
-### LogLoss
-### Metriche basate sulla Matrice di confusione
-* Accuracy
-* Precision, Recall, F-score
+* ## LogLoss
+* ## Metriche basate sulla Matrice di confusione
+* **Accuracy**
+* **Precision, Recall, F-score**
 
