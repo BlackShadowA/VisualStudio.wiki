@@ -475,5 +475,114 @@ return spark.createDataFrame(feature_imp)
 Plotta le prime 20 feature importanti
 
 # Interpretabilità dei modelli
+## Grafico Shap
+
+Una volta creato il grafico globale di shap:
+
+![image](https://user-images.githubusercontent.com/18244055/235591685-b3b547a6-b3b2-4318-aa5a-11f3bc4f1c5c.png)
+
+Ad esempio vedi che tot_afi_ultimo_l1m ,shap dice che al diminuire delle afi aumenta la probabilià di acquistare un prestito ,ma c’è una soglia sotto la quale aumenta tale probabilità.
+
+Scelgo le prime variabili:
+
+``` 
+FEATURE_NAMES = {
+    'totale_afi_ultimo_l1m': 'Afi',
+    'eta': 'Eta',
+    'numero_prestiti_estinti': 'Prestiti Estinti',
+    'n_rateizzazioni_l12m': 'Rateizzazioni',
+    'numero_prestiti_caricarti': 'Prestiti richiesti',
+    'all_trans_cc_prelievoatm_L6M_a': 'Prelievi ATM',
+    'trans_cc_pos_versamenti_l6m_avg': 'Versamenti'
+}
+``` 
+
+ecco il codice totale:
+
+``` 
+import pandas as pd
+import shap
+import numpy as np
+
+FEATURE_NAMES = {
+    'totale_afi_ultimo_l1m': 'Afi',
+    'eta': 'Eta',
+    'numero_prestiti_estinti': 'Prestiti Estinti',
+    'n_rateizzazioni_l12m': 'Rateizzazioni',
+    'numero_prestiti_caricarti': 'Prestiti richiesti',
+    'all_trans_cc_prelievoatm_L6M_a': 'Prelievi ATM',
+    'trans_cc_pos_versamenti_l6m_avg': 'Versamenti'
+}
+
+def shap_thresholds(train_explainability):
+    train_explainability = train_explainability
+
+    reasons = list(FEATURE_NAMES.keys())
+    shap_reasons = [f'{c}_shap' for c in reasons]
+
+    df = train_explainability.select(*reasons, *shap_reasons).toPandas()
+    df[df[shap_reasons] < 0] = 0
+    
+    shap_thresholds = []
+    trends = []
+    min_impacts = []
+    opt = ()
+    opt_cols = []
+
+    for col, shap_col in zip(reasons, shap_reasons):
+        # positiv eshap values for shap_col
+        pos_shap = df[df[shap_col] > 0]
+
+        # quantiles definition on positive shap valus for shap_col
+        pos_shap['q'] = pd.qcut(pos_shap.loc[:, shap_col], 10, labels=False)
+        # index of elements in quantiles group chosen
+        min_impacts_index = list(pos_shap[pos_shap['q']==0].index)
+        max_impacts_index = list(pos_shap[pos_shap['q']==9].index)
+        median_impacts_index = list(pos_shap[pos_shap['q']==4].index)
+
+        # values of elements in quantiles group chosen
+        min_impacts_val = df[df.index.isin(min_impacts_index)].loc[:, col].values
+        max_impacts_val = df[df.index.isin(max_impacts_index)].loc[:, col].values
+        median_impacts_val = df[df.index.isin(median_impacts_index)].loc[:, col].values
+
+        # take the median (not considering nan) of each group of quantiles
+        min_impacts_values = np.nanmedian(min_impacts_val)
+        max_impacts_values = np.nanmedian(max_impacts_val)
+        median_impacts_values = np.nanmedian(median_impacts_val)
+       
+        if ((median_impacts_values > max_impacts_values) & (median_impacts_values > min_impacts_values)) | ((median_impacts_values < max_impacts_values) & (median_impacts_values < min_impacts_values)):
+            print('mmmmmmmmmm NOT GOOD')
+            print(min_impacts_values, median_impacts_values, max_impacts_values)
+        else:
+            print(min_impacts_values, median_impacts_values, max_impacts_values)
+       
+        if max_impacts_values >= min_impacts_values:
+            trend = 'gt'
+        else:
+            trend = 'lt'
+            
+        # print(f'{trend.upper()}: {min_impacts_values}  ----->  {max_impacts_values}\n')
+        shap_thresholds.append(median_impacts_values)
+        
+        trends.append(trend)
+        opt = opt + (median_impacts_values, trend, FEATURE_NAMES[col])
+        opt_cols = opt_cols + [col + '_th', col + '_trend', col + '_label']
+    
+    return pd.DataFrame(list((opt,)), columns=opt_cols)
+``` 
+
+ecco cosa ottengo:
+
+![image](https://user-images.githubusercontent.com/18244055/235592609-b24a0936-c720-46dd-8405-3f943eada10c.png)
+
+**Lt stà per minore ,quindi sotto gli 827 euro hai più probabilità di ricevere prestito**
+
+![image](https://user-images.githubusercontent.com/18244055/235592670-e600d84b-8ef7-4119-97b8-2b32a5425b2d.png)
+
+In questo caso chi ha più di un prestito estinto ha più probabilità di fare uno nuovo(gt è maggiore)
+
+
+
+
 
 
