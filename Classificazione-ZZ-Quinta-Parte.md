@@ -301,5 +301,5 @@ https://shihaojran.com/distributed-machine-learning-using-pyspark/
 
 I Big Data non sono una novità al giorno d'oggi, e sono state create numerose piattaforme e applicazioni per sfruttare i Big Data. Apache Spark è una delle piattaforme più popolari per gestire il Machine Learning con Big Data.  Distribuendo implicitamente i dati in cluster, Spark permette agli sviluppatori di concentrarsi maggiormente sui loro compiti analitici senza preoccuparsi del parallelismo dei dati sotto il cofano. Per imparare come funziona Apache Spark e come costruire una pipeline ML distribuita, un cluster locale sul mio desktop è implementato con PySpark. In questo post, parlerò di come realizzare pipeline ML con PySpark e la sua funzionalità di calcolo parallelo automatizzato.
 
-### 2.Xgboost
-### 3.CatBoost
+## 2.Xgboost
+## 3.CatBoost
