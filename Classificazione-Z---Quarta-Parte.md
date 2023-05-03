@@ -1516,3 +1516,139 @@ y_train_predict_proba = clf.predict_proba(X_train)[:, 1]
 print(np.mean(y_train_predict_proba))
 ```
 
+Come vedi printo la media delle probabilità restituite dalla regressione logistica **print(np.mean(y_train_predict_proba))**
+
+![image](https://user-images.githubusercontent.com/18244055/235843439-0c758016-2561-47d4-8ced-8a190082c811.png)
+
+Come vedi ha dato una probabilità media uguale a quella dell’evento.
+**Importante:** in questo dataset ho che l’evento target ha come probabilità dello 0,9% dei casi, in altri mesi potrei avere altro come incidenza del fenomeno se però applico questo modello mi darà come media 0.9%.
+Mi sono fatto restituire la probabilità
+
+```
+df['probability'] = y_train_predict_proba
+return spark.createDataFrame(df)
+```
+
+va da 0 a valori 0.99
+
+![image](https://user-images.githubusercontent.com/18244055/235843643-3d9edccb-fad5-42de-81eb-5987bc2c333f.png)
+
+I valori più bassi sono:
+
+![image](https://user-images.githubusercontent.com/18244055/235843675-9bcde8e8-1fcc-4188-92b8-f1d3115d6656.png)
+
+Se vedi è e-225 devi metterci 225 zeri prima del 6.
+Adesso utilizzo LightGBM ,dato che per usare early_stopping devo crearmi un datset di validation divido in:
+
+```
+X_train, X_val, y_train, y_val = train_test_split(df, y, test_size=0.25, random_state=42, stratify = y)
+```
+
+Adesso vedo l’incidenza della variabile target sul train_set
+
+```
+print(y_train.value_counts()) 
+```
+
+![image](https://user-images.githubusercontent.com/18244055/235844039-a00c329c-318c-42d6-9229-2cea20dafa2e.png)
+
+Se faccio 32.525/3.403.434 = **0.0095** che è più o meno lo stesso di prima visto che o stratificato per y
+Se costruisco un modello LighrGBM in modalità random forest e mi faccio printare la media della probabiltà:
+
+```
+    model = lgb.LGBMClassifier(
+        class_weight='balanced',
+        boosting_type= 'rf',
+        learning_rate=0.01,
+        n_estimators=15000,
+        subsample=1 - np.e**-1,
+        subsample_freq=1,
+        importance_type='gain',
+    )
+
+    printd('Fitting model...')
+    model.fit(X_train, y_train, eval_set=(X_val, y_val), eval_metric='auc', early_stopping_rounds=150)
+    
+    proba_train = model.predict_proba(X_train)[:, 1]
+    print(f'Predict Proba mean train = {np.mean(proba_train)}')
+```
+
+![image](https://user-images.githubusercontent.com/18244055/235844217-c3c16fce-a14d-41a3-aff1-be224b6b3a4b.png)
+
+Come vedi è 0.40 che non è l’incidenza della variabile target come prima.
+Se non uso **class_weight='balanced'**:
+
+![image](https://user-images.githubusercontent.com/18244055/235844303-4fe8719c-4cfc-448d-a137-355ad63f3d64.png)
+
+È il 3% comunque diverso dall’incidenza della variabile target.
+
+Per lo più utilizziamo Random Forest per la classificazione e otteniamo l'output come classe. Tuttavia, molte volte siamo più interessati a conoscere la probabilità di ottenere quella classe piuttosto che solo la classe, ma durante l'interazione con diversi Data Scientist ho osservato che la maggior parte di loro non sa nemmeno come vengono calcolate le probabilità in Random Forest.
+
+# Regressione Logistica
+https://stats.oarc.ucla.edu/other/mult-pkg/faq/general/faq-how-do-i-interpret-odds-ratios-in-logistic-regression/
+**La regressione logisitica è come una regressione lineare solo che per ottenere delle probabilità comprese tra 0 e 1 si fa una trasformazione all’output**
+Si consideri un modello con caratteristiche x1, x2, x3 … xn. La variabile target binaria indicata con Y, che può assumere i valori 0 o 1.Sia p la probabilità di Y = 1, possiamo denotarla come p = P(Y=1).La relazione matematica tra queste variabili può essere indicata come:
+
+![image](https://user-images.githubusercontent.com/18244055/235845007-5d8b5fef-fed8-4824-b830-5ca86e17d5fa.png)
+
+dove  l’inverso del logaritmo è l’esponenziale:
+
+![image](https://user-images.githubusercontent.com/18244055/235845169-480903b2-8cbf-41c7-ab4d-196133ab0fd3.png)
+
+**p/1-p** vengono anche detti **odds**.
+i paramtri che bo e b1 finali sono quelli che rendono minima la loss.
+La loss è fondamentalmente l'errore nel nostro valore previsto. In altre parole è una differenza tra il nostro valore previsto e il valore effettivo. Useremo la funzione di perdita L2 per calcolare l'errore. Teoricamente puoi usare qualsiasi funzione per calcolare l'errore. Questa funzione può essere suddivisa in:
+
+![image](https://user-images.githubusercontent.com/18244055/235845712-0226cf33-5c93-4bd7-960c-fefc0becb0ae.png)
+
+Ora che abbiamo l'errore, dobbiamo aggiornare i valori dei nostri parametri per ridurre al minimo questo errore. È qui che avviene effettivamente "l'apprendimento", poiché il nostro modello si sta aggiornando in base all'output precedente per ottenere un output più accurato nel passaggio successivo. Quindi ad ogni iterazione il nostro modello diventa sempre più accurato. Useremo l'algoritmo di discesa del gradiente per stimare i nostri parametri. Un altro algoritmo comunemente usato è la stima della massima verosimiglianza.
+Potresti sapere che la derivata parziale di una funzione al suo valore minimo è uguale a 0. Quindi la **discesa del gradiente** utilizza fondamentalmente questo concetto per stimare i parametri o i pesi del nostro modello riducendo al minimo la funzione di perdita. Fare clic qui per una spiegazione più dettagliata su come funziona la discesa in pendenza.Per semplicità, per il resto di questo tutorial assumiamo che il nostro output dipenda solo da una singola caratteristica x. Quindi possiamo riscrivere la nostra equazione come:
+
+**From probability to odds to log of odds**
+
+Tutto parte dal concetto di probabilità. Diciamo che la probabilità di successo di qualche evento è 0,8. Allora la probabilità di fallimento è 1 – .8 = .2. Gli odds di successo sono definite come il rapporto tra la probabilità di successo e la probabilità di fallimento. Nel nostro esempio, gli odds di successo sono .8/.2 = 4. Vale a dire che gli odds di successo sono 4 a 1. Se la probabilità di successo è .5, cioè il 50-50% di probabilità, allora il le probabilità di successo sono 1 a 1.
+La trasformazione da probabilità a odds è una trasformazione monotona, il che significa che le probabilità aumentano all'aumentare della probabilità o viceversa. La probabilità varia da 0 a 1.Gli odds variano da 0 e l'infinito positivo. Di seguito è riportata una tabella della trasformazione da probabilità a odds e abbiamo anche tracciato per l'intervallo di p minore o uguale a .9.
+
+![image](https://user-images.githubusercontent.com/18244055/235846338-631fb4a1-6bf4-4648-baf5-ee13f7b97923.png)
+
+0.001001 è dato p è la probabilità di successo 0.001 la probabilità di insuccesso è data da 1-0.001 = 0.999 gli odds abbimao detto sono il rapporto tra probabilità di successo / probabilità di insuccesso 0.001/0.999 = **0.001001.**
+
+![image](https://user-images.githubusercontent.com/18244055/235846538-80c4a64c-e4be-4e63-9c57-a0b81a599268.png)
+
+La trasformazione da odds a log of odds è la trasformazione log (in statistica, in generale, quando usiamo log quasi sempre significa logaritmo naturale). Anche in questo caso si tratta di una trasformazione monotona. Vale a dire, maggiore è l’odds, maggiore è il log dell’odds e viceversa. La tabella seguente mostra la relazione tra probabilità, probabilità e log delle probabilità. Abbiamo anche mostrato il grafico delle probabilità log contro le probabilità.
+
+![image](https://user-images.githubusercontent.com/18244055/235846568-2be6e63c-1e7c-4070-b25f-3e8f942222f9.png)
+
+per ottenere -6.906755 basta fare ln(0.001001)
+
+![image](https://user-images.githubusercontent.com/18244055/235846595-d4a25ae9-dc3f-480b-b83f-5561d11c653a.png)
+
+
+Perché trasformiamo la probabilità a log odds? Uno dei motivi è che di solito è difficile modellare una variabile con un intervallo ristretto, come la probabilità. Questa trasformazione è un tentativo di aggirare il problema dell'intervallo limitato. Mappa probabilità comprese tra 0 e 1 per log odds che vanno da infinito negativo a infinito positivo. Un altro motivo è che tra tutte le infinite scelte di trasformazione, il log odds è uno dei più facili da capire e interpretare. Questa trasformazione è chiamata trasformazione logit. L'altra scelta comune è la trasformazione probit, che non sarà trattata qui.
+
+![image](https://user-images.githubusercontent.com/18244055/235846718-5af77f25-c92a-4cf2-a35b-38eaa09b346a.png)
+
+il **logit** non sono altro che la trasformazione logodds:
+
+![image](https://user-images.githubusercontent.com/18244055/235846780-99fbbb38-3d45-4fcf-9d11-2ec2fe1c820c.png)
+
+La funzione logit assume tutti i valori reali da −∞ a +∞. 
+Per ottenere un valore della probailità compreso te 0 e 1 si fa un ultimo passaggio
+
+**Se chiamo con y la funzione logit che è uguale ai log loss**
+
+![image](https://user-images.githubusercontent.com/18244055/235847246-cca04d44-d1b0-4966-88e3-01185d5d1816.png)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
